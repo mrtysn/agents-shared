@@ -74,16 +74,29 @@ rule format; `tests/test_retail_rules.py` checks it). When a shop answers differ
 - **Say what stock was checked.** "In stock only" holds where the shop's own data states stock
   (MediaMarkt's `isAvailableAndBuyable`) or the listing page was opened. Otherwise the opening
   paragraph says stock was not opened per listing, and which shops it was read for.
-- **Order**: the verdict or read, then specs and performance, then prices, then notes, sources last.
-  Every spec claim comes from a page that was read, linked in the sources.
-- **Price tables stay narrow**: `Model | Cheapest | Other shops` with each price linked, not one
-  column per shop. A table of more than about five columns scrolls sideways and hides the right-hand
-  shops (the 2026-11-17 sticks page had nine).
+- **One table, one row per model.** Its columns: the picture and linked name, `Cheapest`,
+  `Other shops`, then each spec the user asked about, in the order they asked. Specs and
+  prices are never split into separate tables, and shops are never one column each: the
+  other shops' linked prices share one cell. The table may scroll sideways. The page is the
+  read, the table, notes, then sources. Every spec claim comes from a page that was read,
+  linked in the sources.
+- **A picture per model** in the first cell, above the name. Take its URL from the data the
+  price came from (`readers.md` names the field per shop), download each once into
+  `<page-stem>-images/` beside the page with `fetch-anything-agent get URL --output FILE`
+  (or, where the gateway is refused, from the shop's tab in Chrome), make a 160 px
+  thumbnail (`magick FILE -resize 160x160 -background white -flatten OUT.jpg`), and look at
+  all of them on one contact sheet (`magick montage … -tile 4x`) with Read. A photo of
+  another model, an accessory or a banner is not used, and the cell says so. Write it as
+  `![name](<page-stem>-images/file.jpg)`, since `page-new` escapes a raw `<img>`. Never the
+  shop's CDN URL, so the page works offline; `page-bundle` inlines the files for inventory.
 - **One topic, one page.** A later step on the same topic (a comparison, a review digest, a
   correction) is a new section of the existing page, re-rendered from its Markdown source.
   `page-new` never overwrites: render to a scratch file and copy it over the old page.
 - **Before reporting, check the HTML**: every first-column cell and every price cell holds an
-  `<a href`. A page that fails this has been sent back before.
+  `<a href`, and every first-column cell an `<img` whose `src` is a local file, or a line
+  saying why there is none. A page that fails this has been sent back before.
+
+Provenance: 2026-11-28, a shopping page sent with no pictures and specs split from prices.
 
 ## After the page: file it in inventory
 

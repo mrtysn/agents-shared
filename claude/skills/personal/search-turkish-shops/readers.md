@@ -20,6 +20,18 @@ const page = async url => new DOMParser().parseFromString(await (await fetch(url
 A regex `g` flag keeps `lastIndex` between `test` and `matchAll`; reset it, or build a fresh
 regex, before every `matchAll`.
 
+## Pictures
+
+Collect each offer's picture URL in the same pass as its price: `{name, href, price, img}`.
+
+- **Trendyol**: each entry of the search's `"products"` array has `image` and `images` keys;
+  the pictures are on `cdn.dsmcdn.com`, which `fetch-anything-agent get` reaches from the box.
+- **WooCommerce shops (Kochler)**: the Store API's `images[0].src`. The box fetches the API and
+  the images (`fetch-anything-agent get`, 2026-11-28).
+- **Hepsiburada, Amazon, others**: the card's or product page's `<img>`, or the page's
+  `og:image`. Not yet read; record the field here the first time. Hepsiburada served the box
+  its "Güvenlik" captcha page for product pages on 2026-11-28, so read it in Chrome.
+
 ## Teknosa
 
 Search HTML holds the cards. Product links match `-p-\d+`. Climb from each link to the first
