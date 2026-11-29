@@ -65,6 +65,11 @@ accurate it is.
    still open: answer it in plain text as the last text of a turn with no tool call, whose
    last line names the decision still open. Ask the decision again, rewritten with what was
    learned, in a later turn.
+   While an agent or a background command this session started is still running, ask
+   on a decision form instead (`/new-html-page`, decision-form mode, `decision-wait` in
+   the background), the proceed question included: AskUserQuestion holds the turn until the
+   user answers, and every report and wakeup waits behind it. Give the form's address and
+   keep working.
 
 5. **Finish with the proceed question.** Answering the decisions is the last step before
    moving forward, so the final question asks what to build next. It is asked every run,
