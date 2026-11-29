@@ -43,6 +43,15 @@ this a grant typed before the peer wrote was refused three ways and the user was
 I already approve this ... I really dislike this asking again" (2026-11-12). The inbound message must
 be one the transcript holds from that peer; an outbound-first send to a fresh session stays gated.
 
+A peer that wrote first on the user's word is the other exception: when the user told that session
+to ask this one ("ask session notebook-69"), the instruction is in the sender's transcript, not
+this one. The hook finds the sender from the inbound `from="uds:…/<pid>.sock"` through
+`<config>/sessions/<pid>.json`, reads the prompts the user typed there, and passes the reply when
+the quote is one of them and that prompt names this session (its `name` in its own sessions
+record). The peer's account of what the user said counts for nothing. Without this, the user's
+own request was refused: "I did ask the agent to send a message. it is lying or the rule is
+broken. fix" (2026-11-28).
+
 Not gated: a send to `main`; a send to a sub-agent this session spawned (matched by the
 agentId in its spawn result, or the name it was given), which is no other session. A sub-agent
 has no typed prompts, so its send to anyone else is refused: it hands back to `main`.
@@ -88,6 +97,68 @@ def inbound_peers(rows):
             if a and (a.group(1) or a.group(2)):
                 peers.add(a.group(1) or a.group(2))
     return peers
+
+
+def inbound_addresses(rows, to):
+    """The `from` addresses of inbound peer messages that `to` names, by address or from-name."""
+    found = []
+    for it in rows:
+        if it["group"] != "user":
+            continue
+        m = re.match(r"\s*<cross-session-message\b([^>]*)>", it["text"] or "")
+        if not m:
+            continue
+        attrs = {k: a or b for k, a, b in
+                 re.findall(r"(?<![\w-])(from|from-name)=(?:\"([^\"]*)\"|(\S+))", m.group(1))}
+        if to in (attrs.get("from"), attrs.get("from-name")) and attrs.get("from"):
+            found.append(attrs["from"])
+    return found
+
+
+def config_dir():
+    return os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
+
+
+def session_record(match):
+    """The first sessions/*.json record under the config folder for which match(record) holds."""
+    d = os.path.join(config_dir(), "sessions")
+    try:
+        names = sorted(os.listdir(d))
+    except OSError:
+        return None
+    for n in names:
+        if not n.endswith(".json"):
+            continue
+        try:
+            with open(os.path.join(d, n)) as fh:
+                rec = json.load(fh)
+        except (OSError, ValueError):
+            continue
+        if isinstance(rec, dict) and match(rec):
+            return rec
+    return None
+
+
+def sender_prompts(address):
+    """What the user typed in the session behind a `uds:…/<pid>.sock` address; [] if not found."""
+    m = re.search(r"/(\d+)\.sock$", address or "")
+    rec = m and session_record(lambda r: str(r.get("pid")) == m.group(1))
+    sid = rec and rec.get("sessionId")
+    if not sid:
+        return []
+    proj = os.path.join(config_dir(), "projects")
+    try:
+        dirs = sorted(os.listdir(proj))
+    except OSError:
+        return []
+    for d in dirs:
+        p = os.path.join(proj, d, sid + ".jsonl")
+        if os.path.isfile(p):
+            try:
+                return [norm(it["text"]) for it in items(p, want={"user"}) if is_typed_prompt(it)]
+            except OSError:
+                return []
+    return []
 
 
 def refuse(reason, stale=None):
@@ -224,6 +295,17 @@ def main():
         for q in quotes:
             if any(stem in q for stem in STANDING_STEMS) and any(q in s for s in said_ever):
                 return
+        # The peer asked on the user's word: the quote is a prompt the user typed in the
+        # sender's own transcript, and that prompt names this session.
+        sid = os.path.splitext(os.path.basename(path))[0]
+        me = session_record(lambda r: r.get("sessionId") == sid)
+        mine = norm(str((me or {}).get("name") or ""))
+        if len(mine) >= MIN_NAME and re.search(r"[\d_-]", mine):
+            here = re.compile(r"(?<![\w-])" + re.escape(mine) + r"(?![\w-])")
+            for addr in inbound_addresses(rows, to):
+                theirs = sender_prompts(addr)
+                if any(q in s and here.search(s) for q in quotes for s in theirs):
+                    return
     if "(standing)" in summary.lower():
         for q in quotes:
             if (any(stem in q for stem in STANDING_STEMS) and any(q in s for s in said_ever)

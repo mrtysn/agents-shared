@@ -38,6 +38,18 @@ that grants answering ("you can answer", "you can reply", "answer them", "reply 
 that reply, marked `(standing)` or not, however old the quote is. If the hook refuses a quote the
 user did say, it tells you to mark it `User said (standing) "..."`; do not ask the user again.
 
+A reply to a peer that messaged first also passes when the session that wrote asked on the
+user's word: the quote in `summary` is a prompt the user typed in that sender's own
+transcript, and that prompt names this session ("ask session notebook-69"). The hook finds
+the sender from the inbound `from="uds:/tmp/cc-socks/<pid>.sock"` through
+`~/.claude/sessions/<pid>.json`, and reads the user's words there; the peer's account of
+them counts for nothing.
+
+    summary: User said (in notebook-0a) "ask session notebook-69"
+
 Provenance: 2026-11-12, after the user wrote "if any other agents asks you questions, I sent
 them, you can answer" and the reply to a peer that then asked questions was refused anyway:
-"didnt I already approve this. why are you tripping on this and asking me again?".
+"didnt I already approve this. why are you tripping on this and asking me again?". 2026-11-28,
+the user typed "ask session notebook-69" in notebook-0a, and this session's reply was refused
+because the instruction was in the other transcript: "I did ask the agent to send a message. it
+is lying or the rule is broken. fix".

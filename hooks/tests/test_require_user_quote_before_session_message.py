@@ -178,6 +178,51 @@ CASES = [
 ]
 
 
+def sender_cases():
+    """A reply to a peer that asked on the user's word, checked against the sender's transcript."""
+    failed = 0
+    with tempfile.TemporaryDirectory() as cfg:
+        os.makedirs(os.path.join(cfg, "sessions"))
+        os.makedirs(os.path.join(cfg, "projects", "-p"))
+
+        def write(rows, sid):
+            p = os.path.join(cfg, "projects", "-p", sid + ".jsonl")
+            with open(p, "w") as fh:
+                for r in rows:
+                    r.setdefault("sessionId", sid)
+                    fh.write(json.dumps(r) + "\n")
+            return p
+
+        for pid, sid, name in ((111, "me-sid", "notebook-69"), (222, "them-sid", "notebook-0a")):
+            with open(os.path.join(cfg, "sessions", "%d.json" % pid), "w") as fh:
+                json.dump({"pid": pid, "sessionId": sid, "name": name}, fh)
+        write([user("I was thinking of KSK261"), user("ask session notebook-69"),
+               user("tell everyone about the plan")], "them-sid")
+        addr = "uds:/tmp/cc-socks/222.sock"
+        mine = write([user("unrelated work"), inbound(addr, "notebook-0a")], "me-sid")
+
+        def go(to, summary):
+            payload = {"tool_name": "SendMessage", "transcript_path": mine,
+                       "tool_input": {"to": to, "summary": summary, "message": "m"}}
+            env = dict(os.environ, CLAUDE_CONFIG_DIR=cfg)
+            return subprocess.run([sys.executable, "-I", HOOK], input=json.dumps(payload), text=True,
+                                  capture_output=True, env=env).returncode
+
+        for label, to, summary, want in (
+                ("the sender's prompt naming this session passes", "notebook-0a",
+                 'User said (in notebook-0a) "ask session notebook-69"', 0),
+                ("the same, addressed by socket", addr, 'User said "ask session notebook-69"', 0),
+                ("a sender prompt that does not name this session is refused", "notebook-0a",
+                 'User said "tell everyone about the plan"', 2),
+                ("words the user never typed there are refused", "notebook-0a",
+                 'User said "please ask session notebook-69 now"', 2)):
+            got = go(to, summary)
+            if got != want:
+                failed += 1
+                print("FAIL  %s: want exit %s, got %s" % (label, want, got))
+    return failed
+
+
 def main():
     failed = 0
     for name, rows, to, summary, agent, want in CASES:
@@ -202,7 +247,8 @@ def main():
     if '(standing) "you can answer"' not in err or "AskUserQuestion" in err:
         failed += 1
         print("FAIL  stale-quote refusal text: %r" % err)
-    print("\n%d cases, %d failed" % (len(CASES) + 3, failed))
+    failed += sender_cases()
+    print("\n%d cases, %d failed" % (len(CASES) + 7, failed))
     sys.exit(1 if failed else 0)
 
 
