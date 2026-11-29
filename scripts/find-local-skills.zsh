@@ -44,7 +44,16 @@ hits=(${(f)"$(grep -rilF --include=SKILL.md -- "$query" $skills/*/ 2>/dev/null)"
 for hit in $hits; do
   rel=${hit#$skills/}
   parts=(${(s:/:)rel})
-  if [[ -d $skills/$parts[1]/.claude-plugin ]]; then
+  # claude.ai's synced skills: synced/<account id>/<skill>/SKILL.md, listed as anthropic-skills:<skill>
+  if [[ $parts[1] == synced && $#parts -ge 4 ]]; then
+    name=anthropic-skills:$parts[3]
+    override=$(setting skillOverrides $name)
+    case $override in
+      off) print -r -- "off (override)"$'\t'"$name" ;;
+      slash-only|name-only) print -r -- "$override"$'\t'"$name" ;;
+      *) print -r -- "active"$'\t'"$name" ;;
+    esac
+  elif [[ -d $skills/$parts[1]/.claude-plugin ]]; then
     group=$parts[1]
     if [[ $parts[2] == off ]]; then
       print -r -- "off-in-group"$'\t'"$group/$parts[3]"
