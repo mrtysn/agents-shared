@@ -138,7 +138,9 @@ When a decision turns on something seen, or on more context than a terminal prom
    on each option that starts ticked; a "Recommended" badge alone leaves the box empty.
    `allow_other` and `skippable` default to true. Full format: `project_lifecycle/decision.py`. Screenshots go
    in the same folder. The scaffold also refuses a question with under 80 characters of context, an option
-   with no `consequence`, and a question with no recommended option.
+   with no `consequence`, and a question with no recommended option. The form lists the recommended
+   option first, so a scale (levels, sizes, ranks) carries its rank in every label ("4 of 4 · Decisive"):
+   its order differs from question to question.
 
    **Write each question from the files and the user's own messages, never from a session summary
    or an earlier spec.** After a compaction, read the current source and the user's words on that
@@ -152,6 +154,10 @@ When a decision turns on something seen, or on more context than a terminal prom
        project-lifecycle page-new --mode decision-form --spec <SPEC>.json --title "<what is decided>" \
          --repo <repo> --session <this session's id> --out <FORM>.html
 
+   Check the render now, before serving: `project-lifecycle page-check <FORM>.html --shots DIR`
+   in the foreground; if it moves to the background, wait for its completion notice. Read the
+   PNGs, fix the spec and scaffold again until it is right. Nothing is served before that.
+
 3. **Wait** with a background Bash command (`run_in_background: true`), never in the foreground:
 
        project-lifecycle decision-wait <FORM>.html --json
@@ -161,6 +167,11 @@ When a decision turns on something seen, or on more context than a terminal prom
    and hand over both, each on its own line: that address first, saying it is the one that
    submits answers back, then the form's absolute path, saying a copy opened from disk cannot
    submit. Then stop.
+
+   **Once the address is handed over, the form is the user's.** Never stop `decision-wait`, and
+   never delete, move or re-scaffold the form or its `.draft.json` while it waits: the user may
+   be typing in it. Ask before any change; on a yes, rewrite the HTML file in place (the server
+   reads it on each load and the draft refills by question id) and tell the user to reload.
 4. **On the completion notice**, read the answers from its output or `<FORM>.answers.json`:
    `{"choice": id}`, `{"choices": [ids]}` when several may be picked, `"other"` with `text` for
    free text, `text` beside a pick as a note, `{"skipped": true}`, `{"choice": null}` when
@@ -168,6 +179,10 @@ When a decision turns on something seen, or on more context than a terminal prom
 
 A rerun prints answers already given; `--revise` reopens the form with them filled in. If the
 user pastes JSON from a form opened from disk, write it to `<FORM>.answers.json` yourself.
+
+Provenance: Nov 28 2026, a client repo: an agent stopped and rebuilt a served form to fix a
+label while the user was filling it in, and the answers typed after that went to a server that
+no longer existed. The user: "why did you touch what i was working on?"
 
 ## Pitfalls
 
