@@ -52,17 +52,20 @@ and many parallel sessions, that ask is repeated all day.
 - Anything that should never be in git — secrets, local config, generated output
   the repo ignores — stays out regardless.
 
-## A public repo waits for approval
+## Pushing to a public repo
 
-**Pushing to a public repo publishes, and a force-push does not take it back.** New
-personal information goes to one only after the user approves each item: names of
-people or companies, contact addresses, clients, business terms or prices, unreleased
-projects, private repos described, pictures of private work. A private tool repo's bare
-name is fine. A name that is itself a company, client, person or unreleased project is
-never pushed to a public repo: the local denylist read by agents-shared's `githooks/pre-push`
-refuses it. Commit it locally, show
-the user the list, ask with AskUserQuestion, and push only what they approve; the rest
-waits on a branch with no upstream. `hooks/require-approval-before-public-push.py`
+**Push as usual, marked `# public-push: no personal content`, when the commits carry
+nothing personal.** That is the common case, and it needs no question. Pushing publishes,
+and a force-push does not take it back, so personal content needs the user's approval
+for each item first: names of people or companies, contact addresses, clients, business
+terms or prices, unreleased projects, private repos described, pictures of private work,
+and a quote of the user that reveals a private topic (their shopping, health, money). A
+correction quote in a provenance line that reveals none of these is not personal. Commit
+it locally, show the user the list, ask with AskUserQuestion, and push only what they
+approve, with `# public-push: user approved "<their words>"`; the rest waits on a branch
+with no upstream. A private tool repo's bare name is fine. A name that is itself a company,
+client, person or unreleased project is never pushed to a public repo: the local denylist
+read by agents-shared's `githooks/pre-push` refuses it. `hooks/require-approval-before-public-push.py`
 refuses a push to a public GitHub repo whose command carries neither
 `# public-push: no personal content` (refused anyway when an image or other media goes
 out) nor `# public-push: user approved "<their words>"`.
