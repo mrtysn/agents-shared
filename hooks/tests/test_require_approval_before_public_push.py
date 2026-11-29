@@ -97,6 +97,10 @@ def run(command, cwd, rows=()):
 
 CASES = [
     ("not a push", "git status", PUB, [], 0),
+    ("git push inside a quoted grep pattern is not a push",
+     "grep -rn 'classifier|git push|public-push' hooks docs", PUB, [], 0),
+    ("a real push after a quoted pattern is still a push",
+     "grep -n 'a|b' notes; git push", PUB, [], 2),
     ("public push with no marker", "git push", PUB, [], 2),
     ("public push via cd prefix", f"cd {PUB} && git push origin main", "/", [], 2),
     ("cd prefix from an unrelated cwd", f"cd {PUB} && git push origin main  # public-push: no personal content", PRIV, [], 0),

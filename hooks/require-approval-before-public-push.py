@@ -178,6 +178,18 @@ def outgoing(cwd, args):
     return remote, out.split()
 
 
+QUOTED = re.compile(r"'[^'\n]*'|\"(?:[^\"\\\n]|\\.)*\"")
+
+
+def unquote_separators(s):
+    """s with each quoted string that holds a command separator blanked to spaces, length kept, so
+    `grep 'a|git push'` is not read as a push while `git -C "my repo" push` still is."""
+    def blank(q):
+        t = q.group(0)
+        return t if not re.search(r"[;&|(\n]", t[1:-1]) else t[0] + " " * (len(t) - 2) + t[-1]
+    return QUOTED.sub(blank, s)
+
+
 def approved_push(command):
     """True when the command is a git push carrying the user-approved marker on that line, not a
     command that merely contains the marker text (a test file written through a heredoc)."""
@@ -214,7 +226,7 @@ def form_answers(command, cwd):
 
 def push_repo(command, cwd):
     """The owner/name a past push command went to, or None when it cannot be told."""
-    scan = HEREDOC.sub(lambda h: h.group(0).split("\n", 1)[0] + "\n", command)
+    scan = unquote_separators(HEREDOC.sub(lambda h: h.group(0).split("\n", 1)[0] + "\n", command))
     m = PUSH.search(scan)
     if not m:
         return None
@@ -273,7 +285,7 @@ def main():
     if data.get("tool_name") != "Bash":
         return
     # The command with each heredoc body dropped and its opening line kept.
-    scan = HEREDOC.sub(lambda h: h.group(0).split("\n", 1)[0] + "\n", command)
+    scan = unquote_separators(HEREDOC.sub(lambda h: h.group(0).split("\n", 1)[0] + "\n", command))
     m = PUSH.search(scan)
     if not m:
         return
