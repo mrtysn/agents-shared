@@ -34,7 +34,11 @@ snapshot="$(local-repos-list api snapshot --root "$root")" &&
 A refused fast-forward of `repo-survey`'s repo (diverged, a conflict) is settled per step 2 before
 the survey runs. If `repo-survey` answers `unknown option`, the tool is older than this skill:
 report it and stop. If `local-repos-list` is missing or its snapshot fails, stop and say so;
-never fall back to pulling every folder.
+never fall back to pulling every folder. An empty owned list, with the note "no overrides file
+at …/local-repos-list/overrides.toml", means this machine has no record of the owner's accounts,
+so every repo reads as third-party: create that file with `own_accounts` set to the GitHub
+account the commit rule names (format: `overrides.example.toml` in dev-repos-skills), say so in
+the report, and run the snapshot again.
 
 Rows whose `action` is `skipped` are folders with neither tag: third-party clones, and repos with
 no remote (which have nothing to pull). List them in the report by name only, with no state and
