@@ -70,6 +70,10 @@ Do not ask about the repo here; `/new-repo` asks its own questions.
 
 ## Pitfalls
 
+- **Keychain secrets**: a local certificate has no Team ID, so an item the app opens with `SecItem`
+  calls asks for the login password after every rebuild. Write and read it through
+  `/usr/bin/security` (the token on `security -i`'s stdin, never in arguments); any program running
+  as the user can then read it the same way, so say that to the user.
 - **Never launch the app yourself to check it**; the self-test is the check. A windowed app
   takes focus, and `quiet-open` cannot run one that quits when its window is hidden.
 - **The name is the user's**: never pick an app name, and never rename one to make the slug
