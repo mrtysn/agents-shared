@@ -108,15 +108,25 @@ profile overlay under `agents/claude/overlays/`; the README row says "personal p
 when the hook belongs in the personal one):
 
 1. Read dev-env's README section on `settings.json` before editing it.
-2. Add one entry per gap in the form the neighbouring entries use: the same
+2. Compare the live file with what dev-env would build, before changing anything:
+   `agents/claude/settings-profile.sh check "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"`. The
+   rebuild rewrites the whole file, so every difference it names other than the gap is an
+   edit made in the live file only, and the rebuild erases it. Settle each one first: port it
+   into dev-env, or ask the owner with AskUserQuestion whether it may go, naming the key and
+   what dropping it does. Never rebuild over one unasked. (Nov 2026: a rebuild for one hook
+   would have reset the default model and dropped a timeout added to the iTerm `cc-status`
+   hooks by hand.)
+3. Add one entry per gap the base lacks, in the form the neighbouring entries use: the same
    `paths.local.sh` / `$AGENTS_SHARED_DIR` guard, `exec` of the script, `exit 0`, a 5 s
-   timeout. Remove the entry of a missing script.
-3. Rebuild the live file from it with dev-env's own step, `./import.sh --steps 12
-   --non-interactive` from the dev-env folder (it backs up and rewrites each config folder's
-   `settings.json` as base plus that folder's profile overlays). Then confirm
-   `agents/claude/settings-profile.sh check "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"` exits 0
-   and `check-hooks-wired.py` exits 0.
-4. Commit and push dev-env per the commit rule.
+   timeout. Remove the entry of a missing script. The base often has the entry already, and
+   only the live file predates it: then there is nothing to add.
+4. Rebuild the live file from it with dev-env's own step, from the dev-env folder:
+   `./import.sh --steps 12 --non-interactive --answer 'claude-write-settings:~/.claude=yes'`
+   (one `--answer` per config folder it lists; without it `--non-interactive` refuses to
+   write). It backs up and rewrites each folder's `settings.json` as base plus that folder's
+   profile overlays. Then confirm `settings-profile.sh check` and `check-hooks-wired.py` both
+   exit 0.
+5. Commit and push dev-env per the commit rule.
 
 Where no such source exists (`settings-profile.sh` is absent), the live file is the source:
 edit it, and say so in the report. The new entry takes effect in sessions started afterwards.
