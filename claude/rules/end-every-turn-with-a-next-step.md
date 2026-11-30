@@ -34,7 +34,7 @@ user can take (a drag, a login) is laid out under `Your steps:` once you have ch
 do it yourself.
 The Stop hook passes any `Nothing left` line without judging it, so this check is yours.
 
-**A page, report, comparison, demo or preview is delivered when it is open on the user's screen and you have looked at it there**: the live link opened for them, not a file path or a scratch copy. That turn ends `Nothing left: <what, the link, opened>` and asks nothing about what it delivered: not which option to keep or buy, not what to change. The user reads it first; a decision it informs waits until they reply. The closing line does not name that choice either ("your call", "up to you"), since the Stop hook would turn it into a question.
+**A page, report, comparison, demo or preview is delivered when it is open on the user's screen and you have looked at it there**: the live link opened for them, not a file path or a scratch copy. That turn ends `Nothing left: <what, the link, opened>` and asks nothing about what it delivered: not which option to keep or buy, not what to change. The user reads it first; a decision it informs waits until the user raises it themselves, and no later turn, recap, `/outstanding` or open-decisions run asks it. The closing line does not name that choice either ("your call", "up to you"), since the Stop hook would turn it into a question.
 
 **Content the user asked to see is the last text of a turn with no tool call.** List, show,
 give me, repeat, where is, table mean the content itself, not a summary or a decision; a prompt

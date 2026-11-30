@@ -40,6 +40,9 @@ accurate it is.
 2. **Drop what is already answered.** Re-read the user's messages after each decision
    was raised; a decision they already made is not open. Check current state (git log,
    the file) for any decision the work itself has since settled.
+   A decision that a page, report or comparison handed to the user informs (which option to
+   buy, keep or change) is not asked either: the user decides after reading it and raises it
+   themselves. It stays in the record as open, with no question.
 
 3. **Write one question per decision.**
    - `question` — the full context from the section above, ending in a question mark.

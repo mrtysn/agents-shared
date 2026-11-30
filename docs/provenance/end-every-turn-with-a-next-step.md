@@ -153,3 +153,9 @@ version. The user: "claude I urged you to stop doing this. Creating your output 
 same turn as asking my decision about your output". The clause on comparisons covered only "which of two options to
 keep"; it now covers any page or report and the decision it informs, the closing line no longer names the choice,
 and the hook's question message says to ask nothing about output just handed over.
+
+**2026-11-30, same session, later.** Right after that fix, the user ran `/outstanding`; its last step runs
+ask-open-decisions, which asked the same band choice again. The user: "claude I fucking said I will not decide when
+you present me the info. I decide after I READ the info. what are you doing with the same question again". The
+clause now says such a decision waits until the user raises it, in any later turn, recap or open-decisions run, and
+ask-open-decisions step 2 drops it from its questions.
