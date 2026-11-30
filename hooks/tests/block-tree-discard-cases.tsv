@@ -12,6 +12,13 @@ block	git stash clear
 pass	git stash list
 pass	git stash show -p stash@{0}
 pass	git stash apply
+block	git rebase --autostash origin/main
+block	git pull --rebase --autostash
+block	git merge --autostash topic
+block	cd /tmp && git rebase --autostash main
+pass	git rebase --no-autostash origin/main
+pass	git rebase origin/main
+pass	git pull --rebase
 block	git reset --hard
 block	git checkout .
 block	git clean -fd

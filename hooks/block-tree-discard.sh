@@ -6,8 +6,10 @@
 #
 # Everything wider is blocked: whole-tree and whole-directory discards,
 # pathspec magic, globs, reset --hard, clean -f, stash (push, save, bare)
-# and stash drop/clear. A stash lifts other sessions' uncommitted work out of
-# a shared tree; a failed pop leaves it stranded.
+# and stash drop/clear, and a rebase, pull or merge that autostashes (with
+# --autostash, or with rebase.autoStash or merge.autoStash set on a dirty tree).
+# A stash lifts other sessions' uncommitted work out of a shared tree; a failed
+# pop leaves it stranded.
 #
 # A branch switch carries every session sharing the tree onto the new branch,
 # uncommitted edits included, so `git switch <branch>` and
@@ -199,6 +201,34 @@ check_segment() {
                         ;;
                 esac
             done
+            ;;
+        rebase|pull|merge)
+            # --autostash and the autoStash settings stash the tree's uncommitted changes into the
+            # stash list every worktree of the clone shares, and leave the entry there when the
+            # re-apply stops: the same harm as a bare stash.
+            local no_autostash=0
+            for a in ${rest[@]+"${rest[@]}"}; do
+                case "$(unquote "$a")" in
+                    --autostash)
+                        deny "git $sub --autostash — it stashes the tree's uncommitted changes, other sessions' included, into the shared stash list and leaves the entry there when the re-apply stops. Commit first, or work in a worktree: git worktree add <scratch dir> HEAD"
+                        ;;
+                    --no-autostash)
+                        no_autostash=1
+                        ;;
+                esac
+            done
+            if [ "$no_autostash" = "0" ] && [ "$relocated" = "0" ] && [ "$CWD_KNOWN" = "1" ] \
+                && git rev-parse --git-dir >/dev/null 2>&1 && [ -n "$(git status --porcelain 2>/dev/null)" ]; then
+                local key
+                for key in rebase.autoStash merge.autoStash; do
+                    case "$sub:$key" in
+                        rebase:merge.autoStash|merge:rebase.autoStash) continue ;;
+                    esac
+                    if [ "$(git config --bool --get "$key" 2>/dev/null)" = "true" ]; then
+                        deny "git $sub with $key set, on a tree with uncommitted changes — it stashes them into the shared stash list. Commit first, pass --no-autostash, or work in a worktree: git worktree add <scratch dir> HEAD"
+                    fi
+                done
+            fi
             ;;
         stash)
             case "$(unquote "${rest[0]-}")" in

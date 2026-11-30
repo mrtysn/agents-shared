@@ -79,5 +79,17 @@ check block "$UNTRACKED" "git switch other"
 # The single-file revert still works.
 check pass  "$DIRTY" "git checkout -- file.txt"
 
+# A rebase or merge that autostashes through the repository's settings: refused on a dirty tree,
+# allowed on a clean one, with --no-autostash, or where the setting is off.
+AUTO="$TMP/auto"; make_repo "$AUTO"; git -C "$AUTO" config rebase.autoStash true; git -C "$AUTO" config merge.autoStash true
+printf 'b\n' >> "$AUTO/file.txt"
+AUTOCLEAN="$TMP/autoclean"; make_repo "$AUTOCLEAN"; git -C "$AUTOCLEAN" config rebase.autoStash true
+check block "$AUTO" "git rebase other"
+check block "$AUTO" "git pull --rebase"
+check block "$AUTO" "git merge other"
+check pass  "$AUTO" "git rebase --no-autostash other"
+check pass  "$AUTOCLEAN" "git rebase other"
+check pass  "$DIRTY" "git rebase other"
+
 printf '\n%s cases, %s failed\n' "$total" "$failed"
 [ "$failed" = "0" ]
