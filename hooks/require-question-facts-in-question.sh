@@ -24,6 +24,9 @@
 # gif, svg, mp4, mov, webm, pdf, zip) is refused even when prose had it: the question must stand
 # alone, so it names the absolute path too. A relative md, csv, json or txt path is a code or config
 # reference, read in the terminal, and stays relative. Same reader call, same fail-open behaviour.
+# A path with spaces is one path: a piece after a space is joined back to the nearest word that
+# starts with "/" or "~/" on its line, and the join counts when it exists on disk or was sent word
+# for word in visible text; otherwise the piece is judged alone, as before.
 #
 # A third trigger needs no transcript: a label coined in the session. Refused (exit 2) when the
 # questions or their options name a letter label (capitals A to H) as "option B", "pair A",
@@ -84,12 +87,34 @@ QUESTIONS=$(printf '%s' "$INPUT" | jq -r '[.tool_input.questions[]?.question // 
 [ -n "$QUESTIONS" ] || exit 0
 
 POINTER='\b(above|the table|as listed|listed above|shown above|see above)\b'
-PATHRE='[^[:space:]"'"'"'`()<>,;]*/[^[:space:]"'"'"'`()<>,;]*\.(html|htm|png|jpg|jpeg|gif|svg|mp4|mov|webm|pdf|md|csv|json|txt|zip)\b'
+EXT='html|htm|png|jpg|jpeg|gif|svg|mp4|mov|webm|pdf|md|csv|json|txt|zip'
+PATHRE='[^[:space:]"'"'"'`()<>,;]*/[^[:space:]"'"'"'`()<>,;]*\.('"$EXT"')\b'
 
 HAS_POINTER=0
 printf '%s' "$QUESTIONS" | grep -Eqi "$POINTER" && HAS_POINTER=1
 PATHS=$(printf '%s' "$QUESTIONS" | grep -Eoi "$PATHRE" | grep -v -e '://' -e '[*?]')
-[ "$HAS_POINTER" = 1 ] || [ -n "$PATHS" ] || exit 0
+
+# A path with spaces reaches PATHRE only as its last piece ("Page_files/_t.html" out of
+# "/Users/x/Saved Web Page_files/_t.html"), and a last piece with no slash is missed.
+# Each piece after a space is printed with the run back to the nearest word starting with / or ~/,
+# as "piece<TAB>joined". Words with a "/" in the middle ("2/Web") are walked past, since a
+# spaced path can hold several such folders; resolve_paths decides whether the join is real.
+SPACED=$(printf '%s' "$QUESTIONS" | python3 -I -c '
+import re, sys
+ext = sys.argv[1]
+for line in sys.stdin.read().split("\n"):
+    for m in re.finditer(r"(?<= )[^\s\"\x27`()<>,;]+\.(?:%s)\b" % ext, line, re.I):
+        piece = m.group(0)
+        if piece.startswith(("/", "~/")) or "://" in piece or "*" in piece or "?" in piece:
+            continue
+        words = line[:m.start() - 1].split(" ")
+        for i in range(len(words) - 1, -1, -1):
+            word = words[i].lstrip("\"\x27`(<")
+            if word.startswith(("/", "~/")):
+                print(piece + "\t" + " ".join([word] + words[i + 1:] + [piece]))
+                break
+' "$EXT" 2>/dev/null) || SPACED=""
+[ "$HAS_POINTER" = 1 ] || [ -n "$PATHS" ] || [ -n "$SPACED" ] || exit 0
 
 HERE=$(cd "$(dirname "$(readlink "${BASH_SOURCE[0]}" 2>/dev/null || printf '%s' "${BASH_SOURCE[0]}")")" && pwd)   # through a symlink in the config folder too
 READER="$HERE/../scripts/extract-session-text.py"
@@ -100,16 +125,41 @@ read_visible() {
     # jq failing on the reader's output is not proof the turn was silent.
     printf '%s' "$ROWS" | jq -e -s 'type == "array"' >/dev/null 2>&1 || exit 0
     VISIBLE=$(printf '%s' "$ROWS" | jq -r -s '.[] | .text // empty' 2>/dev/null) || exit 0
+    resolve_paths
+}
+
+# RESOLVED is PATHS with each joined path swapped in for its piece. A join counts only when it
+# is a real file or was sent word for word in visible text, so prose that merely starts with a
+# directory ("/tmp holds games/b.html") is never read as one path. UNSENT holds the joins that
+# did not count, as "piece<TAB>joined", for the refusal message.
+resolve_paths() {
+    local PIECE JOIN FULL P JOINED=""
+    RESOLVED=""; UNSENT=""
+    while IFS=$'\t' read -r PIECE JOIN; do
+        [ -n "$PIECE" ] || continue
+        case "$JOIN" in "~/"*) FULL="$HOME/${JOIN#"~/"}" ;; *) FULL=$JOIN ;; esac
+        if [ -e "$FULL" ] || printf '%s' "$VISIBLE" | grep -Fq -- "$JOIN"; then
+            RESOLVED="$RESOLVED$JOIN"$'\n'; JOINED="$JOINED$PIECE"$'\n'
+        else
+            UNSENT="$UNSENT$PIECE"$'\t'"$JOIN"$'\n'
+        fi
+    done <<< "$SPACED"
+    while IFS= read -r P; do
+        [ -n "$P" ] || continue
+        printf '%s' "$JOINED" | grep -Fxq -- "$P" && continue
+        RESOLVED="$RESOLVED$P"$'\n'
+    done <<< "$PATHS"
 }
 
 # True while the evidence a refusal would rest on is missing: an absolute path not yet in
-# visible text, or a pointer with no visible text at all.
+# visible text, a path with spaces not yet sent, or a pointer with no visible text at all.
 visible_evidence_missing() {
     local P
+    [ -n "$UNSENT" ] && return 0
     while IFS= read -r P; do
         case "$P" in /*) printf '%s' "$VISIBLE" | grep -Fq -- "$P" || return 0 ;; esac
     done <<PATHLIST
-$PATHS
+$RESOLVED
 PATHLIST
     [ "$HAS_POINTER" = 1 ] && ! printf '%s' "$VISIBLE" | grep -q '[^[:space:]]' && return 0
     return 1
@@ -127,7 +177,7 @@ for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
     read_visible
 done
 
-if [ -n "$PATHS" ]; then
+if [ -n "$RESOLVED" ]; then
     while IFS= read -r P; do
         [ -n "$P" ] || continue
         case "$P" in
@@ -137,8 +187,11 @@ if [ -n "$PATHS" ]; then
             *)
                 # A relative code or config reference (a .md, .csv, .json or .txt file) is read, not opened.
                 case "$(printf '%s' "$P" | tr 'A-Z' 'a-z')" in *.md|*.csv|*.json|*.txt) continue ;; esac
+                JOIN=$(printf '%s' "$UNSENT" | awk -F'\t' -v p="$P" '$1 == p { print $2; exit }')
+                HINT=""
+                [ -n "$JOIN" ] && HINT=" If it is the end of the absolute path \"$JOIN\", send that path in a visible reply before the question: a path with spaces counts as one path only when it exists on disk or was sent word for word."
                 cat >&2 <<MSG
-BLOCKED: this question names a relative path ($P). A question stands alone, and the user opens this kind of file outside the terminal, where a relative path leads nowhere. Use the absolute path in the question text, and send it in a visible reply before the question. If this hook refuses the same question a second time, put the facts and the decision in a plain reply.
+BLOCKED: this question names a relative path ($P). A question stands alone, and the user opens this kind of file outside the terminal, where a relative path leads nowhere. Use the absolute path in the question text, and send it in a visible reply before the question.$HINT If this hook refuses the same question a second time, put the facts and the decision in a plain reply.
 MSG
                 exit 2 ;;
         esac
@@ -149,7 +202,7 @@ What this hook checks: the absolute path appears in a visible assistant text blo
 MSG
         exit 2
     done <<PATHLIST
-$PATHS
+$RESOLVED
 PATHLIST
 fi
 

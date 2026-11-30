@@ -100,6 +100,25 @@ check 'a name without a slash is not a path' 0 'Is report.html the right name?' 
 f=$(mk path-text-prose "$(u 'go')" "$(say "Saved to $ABS.")")
 check 'absolute path followed by a period in prose allows' 0 "Which of $ABS reads better?" "$f"
 
+# A path with spaces is one path. The real failure (2026-11-30): ".../Saved Web Page_files/_t.html",
+# sent absolute in prose and named absolute in the question, was cut at a space and refused as the
+# relative "Page_files/_t.html", on every retry.
+SP='/Users/x/Downloads/Saved Web Page_files/_t.html'
+SPBARE='/Users/x/Downloads/Saved Web Page.html'
+f=$(mk spaced "$(u 'go')" "$(say "The plan is in $SP and the wrapper is $SPBARE.")")
+check 'absolute path with spaces, sent in prose, allows' 0 "Is $SP the plan?" "$f"
+check 'spaced path whose last word has no slash, sent in prose, allows' 0 "Is $SPBARE the wrapper?" "$f"
+check 'relative piece after prose that starts with a directory still refuses' 2 'In /tmp the page games/b.html is newer?' "$f"
+f=$(mk spaced-unsent "$(u 'go')" "$(say 'Working on it.')")
+check 'absolute path with spaces, not sent, refuses' 2 "Is $SP the plan?" "$f"
+err=$(jq -cn --arg q "Is $SP the plan?" --arg f "$f" '{tool_name:"AskUserQuestion", transcript_path:$f, tool_input:{questions:[{question:$q}]}}' | "$HOOK" 2>&1 >/dev/null) || true
+total=$((total + 1))
+if printf '%s' "$err" | grep -Fq "\"$SP\""; then [ "$VERBOSE" = 1 ] && echo 'ok    the refusal names the whole spaced path'; else failed=$((failed + 1)); echo "FAIL  spaced refusal does not name $SP"; fi
+mkdir -p "$TMP/Saved 2"; : > "$TMP/Saved 2/Web Page.html"
+check 'spaced path on disk, bare last word, not sent, refuses' 2 "Is $TMP/Saved 2/Web Page.html right?" "$f"
+f=$(mk spaced-disk "$(u 'go')" "$(say "Saved to $TMP/Saved 2/Web Page.html")")
+check 'spaced path on disk, sent in prose, allows' 0 "Is $TMP/Saved 2/Web Page.html right?" "$f"
+
 # Third trigger: letter labels coined in the session, checked across the question and its options.
 # checkopts NAME WANT QUESTION OPTION-LABEL OPTION-DESCRIPTION
 checkopts() {
