@@ -27,7 +27,7 @@ Say which one applies rather than defaulting to bash out of habit.
 - In zsh, never name a variable `path` (nor `cdpath`, `fpath`, `manpath`): each is tied to its
   upper-case twin, so `while read name path` or `path=${x#*=}` replaces `PATH` and every later
   command fails with "command not found". Use `slug`, `file` or `p`. On 2026-11-28 a loop over
-  shop pages lost `fetch-anything-agent`, `head` and `sed` that way, twice.
+  shop pages lost its fetch command, `head` and `sed` that way, twice.
 - A list of background pids is an array: `pids=(); … & pids+=($!); kill $pids`, or `kill $(jobs -p)`.
   zsh does not word-split an unquoted string, so `pids="$pids $!"` then `kill $pids` passes the
   whole string as one bad argument and kills nothing. On 2026-10-20 a load test left 12 busy loops
