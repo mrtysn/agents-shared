@@ -15,6 +15,17 @@ a browser file picker, dragging it into an app, importing a zip as a temporary
 Firefox extension, revealing it in Finder — anywhere the path gets typed or pasted
 into a dialog that has no cwd, or a shell whose cwd you do not know.
 
+**It must also be clickable where it lands.** A path handed over is at most 100
+characters, so it fits one terminal row: a longer one wraps and Cmd-click takes only
+the fragment on the clicked row. It is never under `/tmp`, `/private` or `/var/folders`
+(the session scratchpad included), which iTerm does not Cmd-click and which vanish with
+the session: move the file to the repo's gitignored output folder or the notebook first
+([where a file lives](../../docs/on-demand/decide-file-location-and-format-by-reader.md)).
+A file that cannot move (it belongs where it is, a tool expects it there, or its repo
+path is simply long) is still given, as it is, with a fenced `open -R '<path>'` line
+under it; the path is never dropped. `hooks/refuse-unclickable-path-in-reply.py` (Stop)
+refuses, once, a reply that hands over such a path, and passes the next try.
+
 The text of an AskUserQuestion question is a message under this rule: a file it
 names is written absolute there too, and the report holding it has been sent in
 visible text first.

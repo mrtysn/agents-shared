@@ -15,7 +15,9 @@ first row. The test: if this session ended now, would anyone want this file —
 including an agent picking the work up tomorrow? If yes, it does not go in
 scratch. "Copy it out if they ask" is the failure, not the plan: by the time
 someone asks, the session may be gone, and a path under `/private` is not even
-Cmd+clickable in iTerm.
+Cmd+clickable in iTerm, and a scratchpad path runs past 130 characters, so it wraps
+and cannot be clicked at all. A file made by a command (`sips --out`, a screenshot
+tool) counts the same as one made with Write.
 
 ## The user reads pages, not Markdown
 

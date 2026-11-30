@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+# DESC: Stop hook — refuses, once, a reply that hands over a file path the user cannot Cmd-click
+"""Refuse, once, a reply that hands over a path the user cannot Cmd-click.
+
+The failure this prevents: an agent handed over two screenshots as scratchpad paths of about 135
+characters, each on its own line. In a 117-column tmux pane each path wrapped onto two rows, so
+Cmd-click took only the fragment on the clicked row, and iTerm does not Cmd-click a path under
+/private anyway. The user: "i cant cmd click them, why not? … i need links like these to be always
+cmd+clickable".
+
+A path is handed over when it stands alone: a line, a list item or a table cell holding nothing but
+the path (in backticks or angle brackets, or bare). Paths inside fenced code blocks are commands or
+quoted output, and paths inside a sentence are read, not clicked; neither is checked. A handed-over
+path is unclickable when it is longer than LIMIT characters (it wraps) or lies under /tmp, /private
+or /var/folders (iTerm does not Cmd-click it, and it vanishes with the session).
+
+It never stops a path from being given. It blocks only when stop_hook_active is false, so the
+continuation always passes: an agent whose file cannot move (a system log, a file a tool expects
+where it is, a deep repo path) gives it anyway on the next try, with an `open -R` line to reach it.
+Any read failure lets the stop through. No network, no model call.
+
+Covers claude/rules/absolute-paths-for-handoff.md. Cases: hooks/tests/run-refuse-unclickable-path-in-reply.sh.
+"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+
+LIMIT = 100
+TEMP = re.compile(r"^(?:/private)?/(?:tmp|var/folders)/|^/private/")
+# A path that stands alone: optional list marker, optional ` or <, the path, optional closer and end punctuation.
+ALONE = re.compile(r"^\s*(?:[-*+]\s+|\d+[.)]\s+)?[`<]?((?:/|~/)[^\s`<>|]*(?: [^\s`<>|/][^\s`<>|]*)*)[`>]?[.,;:]?\s*$")
+
+
+def handed_over_paths(text):
+    found, fenced = [], False
+    for line in text.splitlines():
+        if line.lstrip().startswith(("```", "~~~")):
+            fenced = not fenced
+            continue
+        if fenced:
+            continue
+        cells = [c for c in line.strip().strip("|").split("|")] if line.lstrip().startswith("|") else [line]
+        for cell in cells:
+            m = ALONE.match(cell)
+            if m and m.group(1).count("/") >= 2:
+                found.append(m.group(1))
+    return found
+
+
+def why(path):
+    reasons = []
+    if len(path) > LIMIT:
+        reasons.append(f"{len(path)} characters, so it wraps")
+    if TEMP.search(path) or "/scratchpad/" in path:
+        reasons.append("under a temporary folder iTerm does not Cmd-click")
+    return reasons
+
+
+def main():
+    try:
+        event = json.load(sys.stdin)
+    except Exception:
+        return 0
+    if event.get("stop_hook_active"):
+        return 0
+    transcript = event.get("transcript_path") or ""
+    reader = os.environ.get("TRANSCRIPT_READER") or os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "..", "scripts", "extract-session-text.py")
+    if not (os.path.isfile(transcript) and os.path.isfile(reader)):
+        return 0
+    try:
+        out = subprocess.run([sys.executable, reader, transcript, "--kinds", "user,assistant", "--json",
+                              "--max-chars", "0"], capture_output=True, text=True, timeout=20).stdout
+        rows = [json.loads(l) for l in out.splitlines() if l.strip()]
+    except Exception:
+        return 0
+    rows = [r for r in rows if not r.get("sidechain")]
+    last = max((i for i, r in enumerate(rows)
+                if r.get("group") == "user" and r.get("origin") == "human" and not r.get("meta")), default=-1)
+    if last < 0:
+        return 0
+    text = "\n".join(r.get("text") or "" for r in rows[last + 1:] if r.get("group") == "assistant")
+    bad = []
+    for path in handed_over_paths(text):
+        reasons = why(path)
+        if reasons and path not in [b[0] for b in bad]:
+            bad.append((path, reasons))
+    if not bad:
+        return 0
+    listed = "; ".join(f"{p} ({', '.join(r)})" for p, r in bad)
+    reason = (
+        f"Your reply hands over a path the user cannot Cmd-click: {listed}. A path over {LIMIT} characters wraps "
+        "in the terminal and Cmd-click takes only one row of it; iTerm does not Cmd-click /tmp, /private or "
+        "/var/folders, and those files vanish with the session (claude/rules/absolute-paths-for-handoff.md). "
+        "If the file is yours to place, move or copy it to the repo's gitignored output folder (or the notebook) "
+        "and give that path instead, on its own line. If it cannot move (it belongs where it is, a tool expects it "
+        "there, or its repo path is simply long), keep the path as it is and add a fenced `open -R '<path>'` line "
+        "under it so the user can reach it in one paste. Never drop the path."
+    )
+    print(json.dumps({"decision": "block", "reason": reason}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

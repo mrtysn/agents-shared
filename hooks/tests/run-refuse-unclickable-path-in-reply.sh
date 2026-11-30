@@ -1,0 +1,64 @@
+#!/bin/zsh
+# DESC: Run refuse-unclickable-path-in-reply.py against built transcripts and check block or pass for each case
+#
+# Each case writes a small transcript (a typed prompt, then the assistant's rows) and feeds the hook a Stop
+# payload pointing at it. -v prints every case, not just failures.
+set -uo pipefail
+
+HERE=${0:A:h}
+HOOK=$HERE/../refuse-unclickable-path-in-reply.py
+verbose=0
+[[ ${1:-} == -v ]] && verbose=1
+
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+fail=0
+total=0
+
+row() {  # type json-content
+  jq -cn --arg t $1 --argjson c "$2" '{parentUuid: null, isSidechain: false, uuid: "u", timestamp: "2026-11-30T12:00:00.000Z",
+    userType: "external", entrypoint: "cli", cwd: "/tmp/path-fixture", sessionId: "00000000-0000-4000-8000-000000000003",
+    version: "2.1.299", type: $t} + (if $t == "user" then {origin: {kind: "human"}} else {} end)
+    + {message: {role: $t, content: $c}}'
+}
+prompt() { row user "$(jq -cn --arg x "$1" '[{type: "text", text: $x}]')"; }
+say() { row assistant "$(jq -cn --arg x "$1" '[{type: "text", text: $x}]')"; }
+
+check() {  # name want active transcript-lines...
+  local name=$1 want=$2 active=$3; shift 3
+  local t=$work/$total.jsonl
+  print -rl -- "$@" > $t
+  local out got=pass
+  out=$(jq -cn --arg p $t --argjson a $active '{session_id: "s", transcript_path: $p, stop_hook_active: $a, hook_event_name: "Stop"}' | $HOOK)
+  [[ $(print -r -- "$out" | jq -r '.decision // empty' 2>/dev/null) == block ]] && got=block
+  total=$(( total + 1 ))
+  if [[ $got == $want ]]; then (( verbose )) && print "ok    $name"
+  else fail=$(( fail + 1 )); print "FAIL  $name: want $want got $got"; fi
+}
+
+SCRATCH=/private/tmp/claude-501/-Users-someone-dev-project/00000000-0000-4000-8000-000000000003/scratchpad/bar-before.png
+LONG=/Users/someone/dev/personal/some-project/with/a/very/deep/tree/of/folders/that/goes/on/and/on/and/on/report.html
+SHORT=/Users/someone/dev/project/staging/compare/index.html
+P='show me the screenshots'
+
+check "scratch path on its own line"            block false "$(prompt $P)" "$(say "Here:"$'\n\n'"$SCRATCH")"
+check "scratch path in backticks"               block false "$(prompt $P)" "$(say "Here:"$'\n\n'"\`$SCRATCH\`")"
+check "scratch path as a list item"             block false "$(prompt $P)" "$(say "Files:"$'\n'"- $SCRATCH")"
+check "scratch path in a table cell"            block false "$(prompt $P)" "$(say $'| file |\n|---|\n'"| $SCRATCH |")"
+check "short /tmp path"                         block false "$(prompt $P)" "$(say "Saved to"$'\n\n'"/tmp/out/report.html")"
+check "var folders path"                        block false "$(prompt $P)" "$(say $'\n/var/folders/ab/cd/T/x.log')"
+check "long repo path"                          block false "$(prompt $P)" "$(say "Open"$'\n\n'"$LONG")"
+check "short repo path"                         pass  false "$(prompt $P)" "$(say "Open"$'\n\n'"$SHORT")"
+check "short home-relative path"                pass  false "$(prompt $P)" "$(say $'Open\n\n~/dev/project/staging/index.html')"
+check "already continuing (stop_hook_active)"   pass  true  "$(prompt $P)" "$(say "Here:"$'\n\n'"$SCRATCH")"
+check "path inside a fenced code block"         pass  false "$(prompt $P)" "$(say $'```\nopen -R \''"$SCRATCH"$'\'\n```')"
+check "bare path inside a fenced code block"    pass  false "$(prompt $P)" "$(say $'```\n'"$SCRATCH"$'\n```')"
+check "path inside a sentence"                  pass  false "$(prompt $P)" "$(say "The scratchpad lives at $SCRATCH and is cleared on reboot.")"
+check "code reference"                          pass  false "$(prompt $P)" "$(say $'See `src/foo.ts:42`.')"
+check "path given before the last prompt"       pass  false "$(prompt $P)" "$(say $'\n'"$SCRATCH")" "$(prompt 'thanks, next')" "$(say 'Done.')"
+check "one-segment path is not a handoff"       pass  false "$(prompt $P)" "$(say $'\n/tmp')"
+check "missing transcript"                      pass  false
+
+(( verbose || fail )) && print
+print "$(( total - fail ))/$total passed"
+(( fail == 0 ))

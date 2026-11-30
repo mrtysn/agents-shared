@@ -12,3 +12,13 @@ that the name was a document on the box. The rule said "outside the terminal",
 which a second terminal window is not, so the wording excluded the case. A search
 of 992 sessions from Sep 22 found one earlier relative-path command handed to a
 terminal (`./install.sh`, 2026-09-25); the wording was widened to cover commands.
+
+2026-11-30, dev-env: two menu bar screenshots, made with `sips --out` into the
+session scratchpad, were handed over as 135-character `/private/tmp/…` paths. In a
+117-column tmux pane each wrapped onto two rows and neither could be Cmd-clicked.
+The user: "i cant cmd click them, why not? … i need links like these to be always
+cmd+clickable", then, on the fix: "this rule should not prevent the agent from giving
+me the path if it doesnt fit the criteria. think of all possbile scenarios". The
+file-location trigger watched only the Write tool, so it never fired. The clickable
+paragraph and `hooks/refuse-unclickable-path-in-reply.py`, which blocks once and
+always passes the next try, are the result.
