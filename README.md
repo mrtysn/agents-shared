@@ -205,14 +205,32 @@ visibility is unknown (gh missing, offline, an API error, a remote that is not g
 scans and prints one line saying so: unknown never passes silently.
 
 The scan reads every commit being pushed (message, author and committer, touched
-paths, added lines, binary files), annotated tag messages, and the full tree at each pushed tip,
-and refuses the push when a line matches an entry of the untracked denylist at
-`${XDG_CONFIG_HOME:-~/.config}/agents-shared/push-denylist.txt` (`$AGENTS_PUSH_DENYLIST`
-overrides): one entry per line, a whole word matched case-insensitively, or `re:<ERE>`. The
-shape is `githooks/push-denylist.txt.example`. A missing list refuses every push that is scanned
-(a private repo's push never reaches that check); a list with no entries
-lets the push through but prints a loud warning (the hook on each push, `init-global.sh` on each
-run), since it checks nothing. When git cannot list the commits, the push is refused.
+paths, added lines, binary files; a merge against its first parent), annotated tag messages, and
+the tree at each pushed tip, and refuses the push when a line matches an entry of the untracked
+denylist at `${XDG_CONFIG_HOME:-~/.config}/agents-shared/push-denylist.txt` (`$AGENTS_PUSH_DENYLIST`
+overrides): one entry per line, a name matched case-insensitively, or `re:<regex>`. A name is
+not matched inside a longer word, but `_`, digits, punctuation and a following capital are edges
+(`acme_x`, `acme2`, `AcmeNotes` hit; `acmes`, `OpenAcme` do not), and a multi-word name is found
+joined by `_ - .`, run together, or broken across lines; the rules are in the header of
+`githooks/scan-push-names`. The shape is `githooks/push-denylist.txt.example`. A missing list
+refuses every push that is scanned (a private repo's push never reaches that check); a list with
+no entries lets the push through but prints a loud warning (the hook on each push,
+`init-global.sh` on each run), since it checks nothing. When git cannot list the commits or read
+the tree, the push is refused.
+
+The denylist is compiled into one Perl-compatible pattern for `git grep -P` (a list of fixed
+strings with `-i` took about 70 s per pass over this repo's 76 MB tree; the one pattern takes
+under a second). A tree that passes is recorded under
+`${XDG_CACHE_HOME:-~/.cache}/agents-shared/push-scan-clean/`, keyed on the compiled denylist and
+the script, so a push whose tree is recorded skips the tree, and one built on a recorded tree
+(the remote's old tip, or a remote-tracking ref) reads only the files that differ from it. Each
+scan prints one line saying what it read and how long it took. Refusals are appended, hits
+included, to `${XDG_STATE_HOME:-~/.local/state}/agents-shared/push-refusals.log`
+(`$AGENTS_PUSH_REFUSAL_LOG`), mode 600.
+
+**Before making a private repo public**, which involves no push and so is never scanned, run
+`$AGENTS_SHARED/githooks/scan-push-names --history` inside it: it reads every commit reachable
+from every branch and tag, and each of their trees, and exits 1 on a hit.
 
 **A public repo whose job is to name those entries** (a CV listing its owner's employers) is exempt
 when its `OWNER/NAME` is a line of the untracked

@@ -8,6 +8,8 @@ trap 'rm -rf -- "$work"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid
 export AGENTS_PUSH_DENYLIST_EXEMPT=$work/no-exempt.txt   # the machine's own exempt list never leaks in
+export XDG_CACHE_HOME=$work/cache XDG_STATE_HOME=$work/state   # nor its clean-tree record and refusal log
+unset AGENTS_PUSH_REFUSAL_LOG
 
 git init -q --bare $work/remote.git
 git init -q -b main $work/repo
@@ -168,6 +170,72 @@ expect ok "short entry inside binary noise is not a hit"
 printf '\0\1 author Qxz Corp \0' > $work/repo/noise.bin
 git -C $work/repo add -A && git -C $work/repo commit -qm 'name in binary text'
 expect refused "short entry inside a printable run of a binary is a hit"
+reset_to_remote
+
+# ---- name edges: _, digits and a lowercase-to-uppercase step after the name are edges ----
+export AGENTS_PUSH_DENYLIST=$work/edges.txt; print -r -- $'Acme\nZed Corp' > $AGENTS_PUSH_DENYLIST
+for text in 'see acme_notes' 'see acme2' 'see AcmeNotes' 'see acme.io' 'see ZedCorp' 'see zed_corp' 'see zed-corp'; do
+  commit edge.txt $text 'add edge'
+  expect refused "edge: $text"
+  reset_to_remote
+done
+for text in 'see OpenAcme' 'see ACMES' 'see acmeville' 'see subacme' 'zed corpus'; do
+  commit edge.txt $text 'add edge'
+  expect ok "not a name: $text"
+done
+reset_to_remote
+
+# A multi-word name broken across lines: found in the tree and in a commit message.
+commit wrap.txt $'built for zed\n  # corp, and more' 'add wrap'
+expect refused "multi-word name broken across lines in a file"
+grep -q 'wrap.txt:1:' $work/err || { fail=$((fail+1)); print "FAIL wrapped name not placed at its first line"; cat $work/err; }
+reset_to_remote
+commit w2.txt 'plain' $'work for zed\ncorp'
+expect refused "multi-word name broken across lines in a commit message"
+reset_to_remote
+
+# ---- clean trees are remembered, and only changed files are read ----
+commit cc1.txt 'clean' 'add cc1'
+expect ok "setup: clean push records the tree"
+commit cc2.txt 'clean too' 'add cc2'
+expect ok "push on a clean tree"
+grep -q 'files changed since a clean tree, 1 files, clean' $work/err && pass=$((pass+1)) ||
+  { fail=$((fail+1)); print "FAIL second push read more than the changed file"; cat $work/err; }
+git -C $work/repo commit -q --allow-empty -m 'empty'
+expect ok "push of a tree already scanned"
+grep -q 'tree already scanned clean' $work/err && pass=$((pass+1)) ||
+  { fail=$((fail+1)); print "FAIL an unchanged tree was read again"; cat $work/err; }
+commit cc3.txt 'for acme' 'add cc3'
+expect refused "a name in a changed file is still found on a clean base"
+reset_to_remote
+
+# ---- a merge: lines and binaries it brings in against its first parent ----
+git -C $work/repo checkout -q -b side
+commit side.txt 'side' 'add side'
+git -C $work/repo checkout -q main
+git -C $work/repo merge -q --no-ff --no-commit side >/dev/null 2>&1
+printf '\0\1 made by ACME people \0' > $work/repo/merge.bin
+git -C $work/repo add -A && git -C $work/repo commit -qm 'merge side'
+expect refused "binary added in a merge commit"
+grep -q "commit .* (merge side) names" $work/err && pass=$((pass+1)) ||
+  { fail=$((fail+1)); print "FAIL the merge commit itself was not read"; cat $work/err; }
+reset_to_remote
+git -C $work/repo branch -q -D side
+
+# ---- refusals are logged, readable only by the owner ----
+log=$work/state/agents-shared/push-refusals.log
+[[ -s $log ]] && grep -q 'merge side' $log && pass=$((pass+1)) || { fail=$((fail+1)); print "FAIL refusals were not logged"; }
+[[ $(ls -l $log) == -rw-------* ]] && pass=$((pass+1)) || { fail=$((fail+1)); print "FAIL the refusal log is readable by others"; }
+
+# ---- --history: every commit of every branch and tag, for a repo about to go public ----
+scan=${hook:h}/scan-push-names
+git init -q -b main $work/hist
+print 'for acme' > $work/hist/h.txt; git -C $work/hist add -A; git -C $work/hist commit -qm 'old'
+print 'clean' > $work/hist/h.txt; git -C $work/hist commit -qam 'scrub'
+(cd $work/hist && $scan --history 2>$work/err) && { fail=$((fail+1)); print "FAIL --history passed a name in an old commit"; } || pass=$((pass+1))
+git init -q -b main $work/hist2
+print 'clean' > $work/hist2/h.txt; git -C $work/hist2 add -A; git -C $work/hist2 commit -qm 'clean'
+(cd $work/hist2 && $scan --history 2>$work/err) && pass=$((pass+1)) || { fail=$((fail+1)); print "FAIL --history refused a clean repo"; cat $work/err; }
 
 # ---- repo visibility: a private github.com remote is not scanned, public and unknown are ----
 # `gh` is a stub on PATH: no network. GH_STUB_ANSWER is true (private), false (public) or fail.

@@ -7,19 +7,35 @@
 # Guards public repos against names that must never reach them (an employer, a client,
 # a private project). For every ref pushed it reads:
 #   - each commit leaving: message, author and committer name and email, the paths it
-#     touches, every line it adds, and every binary file it adds or changes (its printable
-#     runs of 6+ characters, so random bytes cannot spell a short entry);
+#     touches, every line it adds (a merge: against its first parent), and every binary file
+#     it adds or changes (its printable runs of 6+ characters, so random bytes cannot spell a
+#     short entry);
 #   - an annotated tag's message and tagger;
-#   - the full tree at the pushed tip (every text file, every binary by its printable runs,
-#     and every path), so a name already in the tree is caught whatever the diffs say.
-# A match refuses the whole push and says which commit, file and line. Lines a commit
-# removes are not checked, so a push that deletes a name goes through once the tip is clean.
+#   - the tree at the pushed tip (every text file, every binary by its printable runs, and
+#     every path), so a name already in the tree is caught whatever the diffs say.
+# A match refuses the whole push, says which commit, file and line, and is appended to the
+# refusal log (below). Lines a commit removes are not checked, so a push that deletes a name
+# goes through once the tip is clean.
+#
+# Clean trees are remembered. A tree that passed is recorded under
+#     ${XDG_CACHE_HOME:-~/.cache}/agents-shared/push-scan-clean/<key>
+# where <key> hashes the compiled denylist and this script, so a new entry or a new version
+# of the scan starts from nothing. A tip whose tree is recorded is not read again; otherwise,
+# when the remote's old tip or a remote-tracking ref of this remote has a recorded tree, only
+# the files that differ from it are read (files the same as in a clean tree are clean); with
+# neither, the whole tree is read. Paths are always all checked.
 #
 # Which commits leave: when the remote's old sha is known locally, `<old>..<new>`; when it
 # is unknown here (another clone pushed) or the branch is new, every commit reachable from
 # the new tip that no remote-tracking ref of this remote holds
 # (`git rev-list <new> --not --remotes=<remote>`). It never passes a push it could not
-# read: if the commits cannot be listed, the push is refused.
+# read: if the commits or the tree cannot be read, the push is refused.
+#
+# Before making a private repo public, which involves no push and so is never scanned, run
+# from inside it:
+#     $AGENTS_SHARED/githooks/scan-push-names --history
+# It reads every commit reachable from every branch and tag, and the tree of each, the same
+# way, and exits 1 on a hit.
 #
 # Being a git hook, it runs for every push from this clone: an agent's, or the user's own
 # from a terminal. `git push --no-verify` skips it, as it skips every git hook.
@@ -27,14 +43,29 @@
 # The denylist is an untracked local file, never committed:
 #     ${XDG_CONFIG_HOME:-$HOME/.config}/agents-shared/push-denylist.txt
 # (override with $AGENTS_PUSH_DENYLIST). One entry per line; blank lines and lines
-# starting with # are skipped. An entry is matched case-insensitively as a whole word
-# (`acme` matches "Acme Corp" and "acme.io", not "acmes"); an entry starting with `re:`
-# is an extended regular expression, also case-insensitive. The shape is in
-# githooks/push-denylist.txt.example. **When the file is missing, every push is
-# refused** (when a scan runs at all: githooks/pre-push skips private repos): a guard that silently passes when unconfigured guards nothing. A file with
-# no entries (only comments or blank lines) lets the push through, since it is the
-# owner's file to fill, but the hook prints a loud warning each time: that push was
-# checked against nothing.
+# starting with # are skipped. A plain entry is matched case-insensitively as a name:
+#   - not inside a longer word: `acme` misses "acmes", "subacme" and "ACMES";
+#   - `_`, digits and punctuation are edges, so "acme_notes", "acme2" and "acme.io" hit;
+#   - a lowercase-to-uppercase step after it is an edge, so "AcmeNotes" hits (not before it:
+#     "OpenAcme" misses, so a third-party product that ends in an entry is not a hit);
+#   - the words of a multi-word entry may be joined by spaces, `_`, `-`, `.`, nothing
+#     ("AcmeCorp"), or a line break with a comment marker (#, //, *, >, ;, --) after it.
+#     A name broken across lines is found in the tree and in commit and tag messages; in a
+#     commit's added lines each line is read on its own.
+# An entry starting with `re:` is a Perl-compatible regular expression (an ERE works),
+# case-insensitive, used as written. The shape is in githooks/push-denylist.txt.example.
+# **When the file is missing, every push is refused** (when a scan runs at all:
+# githooks/pre-push skips private repos): a guard that silently passes when unconfigured
+# guards nothing. A file with no entries (only comments or blank lines) lets the push
+# through, since it is the owner's file to fill, but the hook prints a loud warning each
+# time: that push was checked against nothing.
+#
+# Refusals are appended, with the hits, to
+#     ${XDG_STATE_HOME:-~/.local/state}/agents-shared/push-refusals.log   ($AGENTS_PUSH_REFUSAL_LOG)
+# readable only by its owner, since the hits name the entries.
+#
+# Needs git built with PCRE (`git grep -P`; Apple's and Homebrew's are) and perl. A git
+# without PCRE refuses every scanned push, with git's own message.
 #
 # Wiring: see githooks/pre-push. init-global.sh sets core.hooksPath for agents-shared itself;
 # another repo, or every repo (`git config --global core.hooksPath "$AGENTS_SHARED/githooks"`),
@@ -42,11 +73,19 @@
 #
 # usage (by githooks/pre-push): scan-push-names <remote-name> <remote-url>, refs on stdin as
 #     <local-ref> <local-sha> <remote-ref> <remote-sha>
+#        (by hand, inside a repo): scan-push-names --history
 set -uo pipefail
 setopt extendedglob   # the [[:space:]]# trims below mean zero-or-more only with it
+zmodload zsh/datetime
 
+history_mode=0
+if [[ ${1:-} == --history ]]; then history_mode=1; shift; fi
 remote=${1:-origin}
+url=${2:-}
+self=${0:A}
 list=${AGENTS_PUSH_DENYLIST:-${XDG_CONFIG_HOME:-$HOME/.config}/agents-shared/push-denylist.txt}
+log=${AGENTS_PUSH_REFUSAL_LOG:-${XDG_STATE_HOME:-$HOME/.local/state}/agents-shared/push-refusals.log}
+cache_dir=${XDG_CACHE_HOME:-$HOME/.cache}/agents-shared/push-scan-clean
 zero=0000000000000000000000000000000000000000
 
 if [[ ! -r $list ]]; then
@@ -56,31 +95,93 @@ if [[ ! -r $list ]]; then
   exit 1
 fi
 
-# Build one grep pattern file each for whole-word fixed strings and for regexes.
 tmp=$(mktemp -d) || exit 1
 trap 'rm -rf -- "$tmp"' EXIT
-: > $tmp/words; : > $tmp/regexes
-local entry
-while IFS= read -r entry || [[ -n $entry ]]; do
-  entry=${entry%$'\r'}
-  entry=${${entry##[[:space:]]#}%%[[:space:]]#}
-  [[ -z $entry || $entry == \#* ]] && continue
-  if [[ $entry == re:* ]]; then print -r -- ${entry#re:} >> $tmp/regexes
-  else print -r -- $entry >> $tmp/words; fi
-done < $list
-if [[ ! -s $tmp/words && ! -s $tmp/regexes ]]; then
+
+# Compile the denylist into one Perl-compatible pattern (line 1 of $tmp/compiled), and a
+# looser one (line 2, empty when no entry has two words) that finds lines ending in a
+# non-final word of a multi-word entry: the files where a name may be broken across lines.
+# One pattern, not a list: git grep is many times slower on a list of fixed strings with -i.
+cat > $tmp/compile.pl <<'PERL'
+use strict; use warnings;
+binmode STDIN, ':encoding(UTF-8)'; binmode STDOUT, ':encoding(UTF-8)';
+my $sep = '(?:[\s_.-]*|\s*\n\s*(?:#+|/{2,}|\*|>|;+|--)?\s*)';
+my (@names, @regexes, @heads);
+while (my $e = <STDIN>) {
+  $e =~ s/\r?\n\z//; $e =~ s/^\s+|\s+\z//g;
+  next if $e eq '' || $e =~ /^#/;
+  if ($e =~ s/^re://) { push @regexes, $e; next }
+  my @w = split /\s+/, $e;
+  push @names, join($sep, map { quotemeta } @w);
+  push @heads, map { quotemeta } @w[0 .. $#w - 1] if @w > 1;
+}
+my @alt;
+push @alt, '(?<![A-Za-z])(?i:' . join('|', @names) . ')(?![a-z])(?!(?<=[A-Z])[A-Z])' if @names;
+push @alt, '(?i:' . join('|', @regexes) . ')' if @regexes;
+my $full = join '|', @alt;
+my $cand = @heads ? '(?<![A-Za-z])(?i:' . join('|', @heads) . ')[^A-Za-z0-9]*$' : '';
+if ($full ne '') { eval { qr/$full/ } or die "a re: entry does not compile: $@" }
+print "$full\n$cand\n";
+PERL
+if ! perl $tmp/compile.pl < $list > $tmp/compiled 2>$tmp/cerr; then
+  print -u2 -r -- "pre-push: refused. The push denylist $list could not be compiled: $(<$tmp/cerr)"
+  exit 1
+fi
+sed -n 1p $tmp/compiled > $tmp/pattern
+sed -n 2p $tmp/compiled > $tmp/candidate
+if [[ -z $(<$tmp/pattern) ]]; then
   print -u2 -r -- "pre-push: WARNING: THIS PUSH WAS CHECKED AGAINST NOTHING."
   print -u2 -r -- "  The push denylist $list has no entries (only comments or blank lines)."
   print -u2 -r -- "  Add one name per line (shape: githooks/push-denylist.txt.example), or nothing is guarded."
   exit 0
 fi
 
-# matches <file>: print the lines of <file> that hit any entry, with line numbers.
-matches() {
-  { [[ -s $tmp/words ]] && grep -inwF -f $tmp/words -- $1
-    [[ -s $tmp/regexes ]] && grep -inE -f $tmp/regexes -- $1
-  } | sort -t: -k1,1n -u
+# match.pl <pattern-file> <file> [lines|whole]: print `N:line` for each line of <file> that
+# holds a hit. `whole` reads the file as one text, so a name broken across lines is found
+# (reported at the line it starts on); `lines` matches each line on its own.
+# match.pl <pattern-file> <names-file> batch: the same as `whole` for many blobs in one
+# process, read as `git cat-file --batch` output on stdin, one blob per line of <names-file>;
+# prints `name:N:line`.
+cat > $tmp/match.pl <<'PERL'
+use strict; use warnings; use Encode qw(decode);
+my ($pf, $file, $mode) = @ARGV;
+$mode //= 'lines';
+open my $p, '<:encoding(UTF-8)', $pf or die; my $pat = <$p>; $pat =~ s/\n\z//;
+my $re = qr/$pat/m;
+binmode STDOUT, ':encoding(UTF-8)';
+sub whole {
+  my ($s, $prefix) = @_;
+  my @lines = split /\n/, $s, -1;
+  my (%seen, @starts); my $pos = 0;
+  push(@starts, $pos), $pos += length($_) + 1 for @lines;
+  while ($s =~ /$re/g) {
+    my $at = $-[0]; my $ln = 0;
+    $ln++ while $ln + 1 < @starts && $starts[$ln + 1] <= $at;
+    print $prefix, $ln + 1, ":$lines[$ln]\n" unless $seen{$ln}++;
+    pos($s) = $-[0] + 1;
+  }
 }
+if ($mode eq 'batch') {
+  open my $n, '<:raw', $file or die; chomp(my @names = <$n>);
+  binmode STDIN, ':raw';
+  for my $name (@names) {
+    my $head = <STDIN> // last;
+    next unless $head =~ /^\S+ \S+ (\d+)$/;
+    my ($len, $body, $nl) = ($1);
+    read(STDIN, $body, $len); read(STDIN, $nl, 1);
+    whole(decode('UTF-8', $body), decode('UTF-8', $name) . ':');
+  }
+  exit 0;
+}
+open my $in, '<:raw', $file or die; my $s = do { local $/; decode('UTF-8', <$in> // '') };
+if ($mode eq 'whole') { whole($s, '') }
+else {
+  my @lines = split /\n/, $s, -1;
+  for my $i (0 .. $#lines) { print $i + 1, ":$lines[$i]\n" if $lines[$i] =~ $re }
+}
+PERL
+
+matches() { perl $tmp/match.pl $tmp/pattern $1 ${2:-lines}; }
 
 # binary_matches <file>: the same for a binary file, read as bytes. Only its printable runs
 # of 6 or more characters are matched: random bytes would otherwise spell a short entry
@@ -91,40 +192,85 @@ binary_matches() {
   matches $tmp/runs
 }
 
-# tree_hits <tree-ish>: print `path:line:text` for every text line in the tree that hits an
-# entry, `path: (binary)` for every binary file whose bytes do, then every path that does.
-# Returns 2 when git could not read the tree: the caller refuses.
+# The record of clean trees, keyed on the compiled denylist and this script.
+key=$(cat $tmp/compiled $self | git hash-object --stdin 2>/dev/null) || key=
+clean_file=${key:+$cache_dir/$key}
+is_clean() { [[ -n $clean_file && -r $clean_file ]] && grep -qxF -- $1 $clean_file; }
+mark_clean() {
+  [[ -n $clean_file ]] || return 0
+  mkdir -p $cache_dir 2>/dev/null && print -r -- $1 >> $clean_file 2>/dev/null
+  return 0
+}
+
+# tree_hits <commit-or-tree> [<clean base tree>]: print `path:line:text` for every text line
+# that hits an entry, `path: (binary) …` for every binary file whose printable runs do, then
+# every path that does. With a base, only files that differ from it are read. Writes the
+# number of files read to $tmp/scanned (it runs in a subshell). Returns 2 when git could not read the tree.
 tree_hits() {
-  local rc cand file
-  : > $tmp/gout; : > $tmp/gall; : > $tmp/gtext
-  if [[ -s $tmp/words ]]; then
-    git grep -I -n -i -w -F -f $tmp/words $1 -- >> $tmp/gout 2>$tmp/gerr; (( $? > 1 )) && return 2
-    git grep -a -l -i -w -F -f $tmp/words $1 -- >> $tmp/gall 2>$tmp/gerr; (( $? > 1 )) && return 2
-    git grep -I -l -i -w -F -f $tmp/words $1 -- >> $tmp/gtext 2>$tmp/gerr; (( $? > 1 )) && return 2
+  local tip=$1 base=${2:-} cand file i
+  local -a scope hitfiles textfiles
+  if [[ -n $base ]]; then
+    git diff-tree -r -z --no-renames --name-only --diff-filter=d $base $tip > $tmp/changed 2>$tmp/gerr || return 2
+    scope=(${(0)"$(<$tmp/changed)"})
+    print -r -- ${#scope} > $tmp/scanned
+  else
+    git ls-tree -r --name-only $tip 2>$tmp/gerr | wc -l | tr -d ' ' > $tmp/scanned || return 2
   fi
-  if [[ -s $tmp/regexes ]]; then
-    git grep -I -n -i -E -f $tmp/regexes $1 -- >> $tmp/gout 2>$tmp/gerr; (( $? > 1 )) && return 2
-    git grep -a -l -i -E -f $tmp/regexes $1 -- >> $tmp/gall 2>$tmp/gerr; (( $? > 1 )) && return 2
-    git grep -I -l -i -E -f $tmp/regexes $1 -- >> $tmp/gtext 2>$tmp/gerr; (( $? > 1 )) && return 2
+  # grep_scope <out> <git grep options…>: run git grep over the tip, limited to the scope.
+  grep_scope() {
+    local out=$1; shift
+    : > $out
+    if [[ -z $base ]]; then
+      git --literal-pathspecs grep "$@" $tip -- >> $out 2>$tmp/gerr; (( $? > 1 )) && return 2
+      return 0
+    fi
+    for (( i = 1; i <= ${#scope}; i += 500 )); do
+      git --literal-pathspecs grep "$@" $tip -- "${(@)scope[i,i+499]}" >> $out 2>$tmp/gerr; (( $? > 1 )) && return 2
+    done
+    return 0
+  }
+  # One pass over every byte finds the files with a hit; only those are read again.
+  grep_scope $tmp/gall -P -a -l -f $tmp/pattern || return 2
+  hitfiles=(${(f)"$(sed -E 's/^[0-9a-f]{40}://' $tmp/gall)"})
+  if (( ${#hitfiles} )); then
+    git --literal-pathspecs grep -P -I -n -f $tmp/pattern $tip -- $hitfiles > $tmp/gout 2>$tmp/gerr; (( $? > 1 )) && return 2
+    sed -E 's/^[0-9a-f]{40}://' $tmp/gout
+    textfiles=(${(f)"$(sed -E 's/^[0-9a-f]{40}:([^:]*):.*/\1/' $tmp/gout | sort -u)"})
+    # Files that match only as bytes are binaries: confirm on their printable runs.
+    for file in ${hitfiles:|textfiles}; do
+      git cat-file blob "$tip:$file" > $tmp/blob 2>/dev/null || continue
+      [[ -n $(binary_matches $tmp/blob) ]] && print -r -- "$file: (binary) names an entry"
+    done
   fi
-  sed -E 's/^[0-9a-f]{40}://' $tmp/gout | sort -u
-  # Files that match only as bytes (git's -a minus -I) are binaries: confirm on their printable runs.
-  for cand in ${(f)"$(sort -u $tmp/gall | comm -23 - <(sort -u $tmp/gtext))"}; do
-    file=${cand#$1:}
-    git cat-file blob "$1:$file" > $tmp/blob 2>/dev/null || continue
-    [[ -n $(binary_matches $tmp/blob) ]] && print -r -- "$file: (binary) names an entry"
-  done
-  git ls-tree -r --name-only $1 > $tmp/paths 2>$tmp/gerr || return 2
+  # A multi-word name broken across lines: read whole only the text files with a line
+  # ending in the first part of one.
+  if [[ -s $tmp/candidate && -n $(<$tmp/candidate) ]]; then
+    grep_scope $tmp/gcand -P -I -l -f $tmp/candidate || return 2
+    : > $tmp/cands
+    for cand in ${(f)"$(sed -E 's/^[0-9a-f]{40}://' $tmp/gcand)"}; do
+      (( ${textfiles[(Ie)$cand]} )) || print -r -- $cand >> $tmp/cands
+    done
+    if [[ -s $tmp/cands ]]; then
+      sed "s|^|$tip:|" $tmp/cands | git cat-file --batch 2>$tmp/gerr |
+        perl $tmp/match.pl $tmp/pattern $tmp/cands batch || return 2
+    fi
+  fi
+  git ls-tree -r --name-only $tip > $tmp/paths 2>$tmp/gerr || return 2
   matches $tmp/paths | sed 's/^[0-9]*:/(path) /'
   return 0
 }
 
-# binary_hits <commit>: print each binary file the commit adds or changes whose bytes hit
-# an entry. A diff shows only "Binary files differ" for these, so the blob is read.
+# binary_hits <commit>: print each binary file the commit adds or changes (a merge: against
+# its first parent) whose bytes hit an entry. A diff shows only "Binary files differ" for
+# these, so the blob is read.
 binary_hits() {
   local rec file   # not `path`: in zsh a local of that name empties $PATH
   local -a recs
-  git diff-tree --root -r --no-renames --no-commit-id -z --numstat $1 > $tmp/numstat 2>$tmp/gerr || return 2
+  if git rev-parse -q --verify "$1^" >/dev/null 2>&1; then
+    git diff-tree -r --no-renames -z --numstat "$1^" $1 > $tmp/numstat 2>$tmp/gerr || return 2
+  else
+    git diff-tree --root -r --no-renames --no-commit-id -z --numstat $1 > $tmp/numstat 2>$tmp/gerr || return 2
+  fi
   recs=(${(0)"$(<$tmp/numstat)"})
   for rec in $recs; do
     [[ $rec == $'-\t-\t'* ]] || continue
@@ -135,20 +281,32 @@ binary_hits() {
   return 0
 }
 
+: > $tmp/report
+say() { print -u2 -r -- "$1"; print -r -- "$1" >> $tmp/report; }
 found=0
 refuse() {  # refuse <reason>: the push cannot be shown clean
   found=1
-  print -u2 -r -- "pre-push: $1"
+  say "pre-push: $1"
 }
 report() {  # report <heading> <hits>
   [[ -n $2 ]] || return 0
   found=1
-  print -u2 -r -- "pre-push: $1 names a denylisted entry:"
-  print -u2 -r -- $2
+  say "pre-push: $1 names a denylisted entry:"
+  say "$2"
 }
 
-local lref lsha rref rsha o t tip c hits rc
+if (( history_mode )); then
+  git rev-parse --git-dir >/dev/null 2>&1 || { print -u2 "scan-push-names --history: run it inside a git repo."; exit 2; }
+  git for-each-ref --format="%(refname) %(objectname) %(refname) $zero" refs/heads refs/tags > $tmp/refs
+  [[ -s $tmp/refs ]] || { print -u2 "scan-push-names --history: the repo has no branches or tags."; exit 2; }
+else
+  cat > $tmp/refs
+fi
+
+local lref lsha rref rsha o t tip c hits rc base btree ttree t0 how
 local -a range revs
+local -A seen
+ncommits=0
 while read -r lref lsha rref rsha; do
   [[ $lsha == $zero ]] && continue                      # deleting a remote ref adds nothing
 
@@ -158,7 +316,7 @@ while read -r lref lsha rref rsha; do
     t=$(git cat-file -t $o 2>/dev/null) || { refuse "cannot read object ${o[1,12]} of $lref; refusing a push it cannot check."; break; }
     if [[ $t == tag ]]; then
       git cat-file tag $o > $tmp/tag 2>/dev/null
-      report "tag ${lref} (${o[1,12]})" "$(matches $tmp/tag | sed 's/^[0-9]*:/  /')"
+      report "tag ${lref} (${o[1,12]})" "$(matches $tmp/tag whole | sed 's/^[0-9]*:/  /')"
       o=$(sed -n '1s/^object //p' $tmp/tag)
       [[ -n $o ]] || { refuse "tag $lref has no readable target; refusing a push it cannot check."; break; }
     else
@@ -168,7 +326,9 @@ while read -r lref lsha rref rsha; do
   [[ -n $tip ]] || { [[ $found == 1 ]] || refuse "tag chain of $lref is too deep to read; refusing."; continue; }
 
   if [[ $t == commit ]]; then
-    if [[ $rsha != $zero ]] && git cat-file -e "$rsha^{commit}" 2>/dev/null; then
+    if (( history_mode )); then
+      range=($tip)                                      # everything reachable
+    elif [[ $rsha != $zero ]] && git cat-file -e "$rsha^{commit}" 2>/dev/null; then
       range=($rsha..$tip)                               # the remote's old tip is known here
     else
       range=($tip --not --remotes=$remote)              # new branch, or old tip unknown here
@@ -180,37 +340,74 @@ while read -r lref lsha rref rsha; do
     fi
     revs=(${(f)"$(<$tmp/revlist)"})
     for c in $revs; do
+      [[ -n ${seen[$c]:-} ]] && continue
+      seen[$c]=1; (( ncommits++ ))
       { git log -1 --format=%B $c
         git log -1 --format='author: %an <%ae>%ncommitter: %cn <%ce>' $c
       } > $tmp/msg
       # Added lines and touched paths, each prefixed with its path so a hit can be placed.
-      git show --format= --no-color --unified=0 --no-ext-diff $c | awk '
+      git show --format= --no-color --unified=0 --no-ext-diff --diff-merges=first-parent $c | awk '
         /^diff --git / { path = $NF; sub(/^b\//, "", path); print path ": (path) " path; next }
         /^\+\+\+ / || /^--- / { next }
         /^\+/ { print path ": " substr($0, 2) }
       ' > $tmp/added
-      hits=$( { matches $tmp/msg | sed 's/^[0-9]*:/  message or identity: /'
+      hits=$( { matches $tmp/msg whole | sed 's/^[0-9]*:/  message or identity: /'
                 matches $tmp/added | sed 's/^[0-9]*:/  /'
                 binary_hits $c; } )
       report "commit ${c[1,12]} ($(git log -1 --format=%s $c))" "$hits"
     done
   fi
 
-  # The whole tree at the tip, whatever the diffs showed.
+  # The tree at the tip, whatever the diffs showed: skipped when already found clean, read
+  # only where it differs from a clean tree when there is one, else read whole.
   case $t in
     commit|tree)
-      hits=$(tree_hits $tip); rc=$?
+      ttree=$(git rev-parse "$tip^{tree}" 2>/dev/null) || { refuse "cannot read the tree of ${tip[1,12]}; refusing a push it cannot check."; continue; }
+      if is_clean $ttree; then
+        print -u2 -r -- "pre-push: name scan of $lref: tree already scanned clean, not read again."
+        continue
+      fi
+      base=
+      if (( ! history_mode )); then
+        for c in ${rsha:#$zero} ${(f)"$(git for-each-ref --format='%(objectname)' refs/remotes/$remote 2>/dev/null)"}; do
+          btree=$(git rev-parse -q --verify "$c^{tree}" 2>/dev/null) || continue
+          is_clean $btree && { base=$btree; break; }
+        done
+      fi
+      if [[ -z $base ]]; then
+        how="whole tree"
+        print -u2 -r -- "pre-push: name scan of $lref: reading the whole tree ($(git ls-tree -r --name-only $tip 2>/dev/null | wc -l | tr -d ' ') files)…"
+      else
+        how="files changed since a clean tree"
+      fi
+      t0=$EPOCHREALTIME
+      hits=$(tree_hits $tip $base); rc=$?
       if (( rc != 0 )); then refuse "git could not read the tree of ${tip[1,12]} ($(<$tmp/gerr)); refusing a push it cannot check."
-      elif [[ -n $hits ]]; then report "the tree at ${tip[1,12]} ($lref)" "$(print -r -- $hits | head -n 30 | sed 's/^/  /')"; fi ;;
+      elif [[ -n $hits ]]; then report "the tree at ${tip[1,12]} ($lref)" "$(print -r -- $hits | head -n 30 | sed 's/^/  /')"
+      else
+        mark_clean $ttree
+        print -u2 -r -- "pre-push: name scan of $lref: $how, $(<$tmp/scanned) files, clean in $(printf '%.1f' $(( EPOCHREALTIME - t0 ))) s."
+      fi ;;
     blob)
       git cat-file blob $tip > $tmp/blob
       report "blob ${tip[1,12]} ($lref)" "$(binary_matches $tmp/blob | sed 's/^[0-9]*:/  /')" ;;
   esac
-done
+done < $tmp/refs
 
 if (( found )); then
-  print -u2 -r -- "pre-push: refused. Remove those names (amend or rewrite the commits above), then push again."
+  if (( history_mode )); then
+    say "scan-push-names --history: names found in $(git rev-parse --show-toplevel 2>/dev/null). Rewrite them out of history before making the repo public."
+  else
+    say "pre-push: refused. Remove those names (amend or rewrite the commits above), then push again."
+  fi
   print -u2 -r -- "  Denylist: $list"
+  if ( umask 077; mkdir -p ${log:h} && {
+         print -r -- "=== $(date '+%Y-%m-%dT%H:%M:%S%z') $( (( history_mode )) && print history scan || print push to ${url:-$remote}) from $(git rev-parse --show-toplevel 2>/dev/null)"
+         cat $tmp/report
+       } >> $log ) 2>/dev/null; then
+    print -u2 -r -- "  Logged to $log"
+  fi
   exit 1
 fi
+(( history_mode )) && print -u2 -r -- "scan-push-names --history: $ncommits commits and the trees of every branch and tag are clean."
 exit 0

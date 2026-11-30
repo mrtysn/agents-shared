@@ -4,9 +4,13 @@
 # with no entries lets pushes through, with a loud warning each time, since it guards nothing.
 #
 # One entry per line. Blank lines and lines starting with # are skipped.
-#   name          matched case-insensitively as a whole word, anywhere in an added
-#                 line, a touched path or a commit message
-#   re:<ERE>      an extended regular expression, also case-insensitive
+#   name          matched case-insensitively as a name, anywhere in an added line, a
+#                 touched path, a commit message or the pushed tree. Not inside a longer
+#                 word ("acmes", "OpenAcme" miss), but _, digits, punctuation and a
+#                 following capital are edges ("acme_x", "acme2", "AcmeNotes" hit). The
+#                 words of a multi-word name may be joined by spaces, _ - . or nothing,
+#                 or broken across lines. Full rules: the header of githooks/scan-push-names.
+#   re:<regex>    a Perl-compatible regular expression (an ERE works), case-insensitive
 #
 # Examples (placeholders, not real names):
 # Example Employer
