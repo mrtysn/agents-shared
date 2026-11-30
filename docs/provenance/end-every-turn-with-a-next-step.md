@@ -145,3 +145,11 @@ inside a re-asked question, as `asking-for-decisions.md` then said to. The user 
 ask". A prompt opening with explain, why or how come now counts as a request to see content
 (`hooks/show-request-pattern.txt`), so the answer is the last text of a turn with no tool call; a typed answer that
 asks something gets a plain reply, and the decision is asked again in a later turn.
+
+**2026-11-30, notebook (shopping research).** An agent handed over a resistance-bands comparison page and closed with
+"which set to buy is your call"; the Stop hook refused that offer and told it to call AskUserQuestion with the open
+decision, so the agent asked which set to buy in the turn that delivered the page, and did it again on the next
+version. The user: "claude I urged you to stop doing this. Creating your output and reporting that to me is NOT the
+same turn as asking my decision about your output". The clause on comparisons covered only "which of two options to
+keep"; it now covers any page or report and the decision it informs, the closing line no longer names the choice,
+and the hook's question message says to ask nothing about output just handed over.
