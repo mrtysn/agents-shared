@@ -137,3 +137,11 @@ pass	Bash	{"command":"mdutil -s /"}
 note	Bash	{"command":"log show --last 5m --predicate \"process == 1\" 2>/dev/null | head"}
 pass	Bash	{"command":"/usr/bin/log show --last 5m"}
 pass	Bash	{"command":"git log --oneline -3"}
+# --- link-tool-into-bin: a symlink made in ~/bin by hand
+block	Bash	{"command":"ln -s /srv/dev/x/tool ~/bin/tool"}
+block	Bash	{"command":"cd x && ln -sfn \"$PWD/tool\" \"$HOME/bin/tool\""}
+block	Bash	{"command":"ln -s /srv/dev/x/tool ~/bin/ && ls"}
+block	Bash	{"command":"ln -sf /srv/dev/x/tool /Users/someone/bin/tool"}
+pass	Bash	{"command":"ln -s ~/bin/tool /tmp/tool"}
+pass	Bash	{"command":"ln -s /srv/dev/x/tool ~/.local/bin/tool"}
+pass	Bash	{"command":"ls -l ~/bin/tool"}
