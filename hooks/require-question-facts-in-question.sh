@@ -32,7 +32,7 @@
 # questions or their options name a letter label (capitals A to H) as "option B", "pair A",
 # "direction C" (after option, direction, pair, plan, variant, version, choice, route, design,
 # palette, approach or layout), "B or C", "A vs B" or "A/B", and that letter is not defined in
-# the same call's text as "B: …", "B = …", "B — …" or "B (…)". The letters were named on a form
+# the same call's text as "B: …", "B = …", "B — …" or "B (…)". Letters next to the word "key" are keyboard keys, not labels. The letters were named on a form
 # or in earlier prose; the user deciding from the prompt alone does not know what they stand for.
 #
 # A fourth trigger only nudges and never refuses: when the hook ends with exit 0 and a question text is over
@@ -68,10 +68,14 @@ trap 'rc=$?; [ "$rc" -eq 0 ] && [ -n "$LAYOUT" ] && emit_layout_nudge' EXIT
 ALLTEXT=$(printf '%s' "$INPUT" | jq -r '[.tool_input.questions[]? | .question, (.options[]? | .label, .description)] | map(select(type == "string")) | join("\n")' 2>/dev/null) || ALLTEXT=""
 NOUNS='option|direction|pair|plan|variant|version|choice|route|design|palette|approach|layout'
 LETTERREF="\\b(($NOUNS)s? [A-H]|[A-H] (or|and|vs\\.?) [A-H]|[A-H]/[A-H])\\b"
-REFS=$(printf '%s' "$ALLTEXT" | grep -Eo "$LETTERREF" | grep -Eo '\b[A-H]\b' | sort -u)
+# A letter next to the word "key" is a key on the keyboard, not a label: "the A and D keys",
+# "keys A and D", "the E key". Those phrases are taken out before looking for labels.
+KEYLIST='[A-H](( ?(,|/|or|and) ?)[A-Z])*'
+LABELTEXT=$(printf '%s' "$ALLTEXT" | sed -E "s#(^|[^[:alnum:]])($KEYLIST)[ -]keys?([^[:alnum:]]|$)#\1\6#g; s#(^|[^[:alnum:]])[Kk]eys? $KEYLIST([^[:alnum:]]|$)#\1\5#g")
+REFS=$(printf '%s' "$LABELTEXT" | grep -Eo "$LETTERREF" | grep -Eo '\b[A-H]\b' | sort -u)
 for L in $REFS; do
     printf '%s' "$ALLTEXT" | grep -Eq "\\b$L( ?[:=—–]| \\()" && continue
-    REF=$(printf '%s' "$ALLTEXT" | grep -Eo "$LETTERREF" | grep -E "\\b$L\\b" | head -n1)
+    REF=$(printf '%s' "$LABELTEXT" | grep -Eo "$LETTERREF" | grep -E "\\b$L\\b" | head -n1)
     cat >&2 <<MSG
 BLOCKED: this question names "$REF", but the letter $L is never defined in the question or its options. A label coined on a form or in earlier prose means nothing to a user deciding from the prompt alone.
 

@@ -142,6 +142,10 @@ checkopts 'undefined "option B" in a description refuses' 2 'Which layout?' 'Gri
 checkopts 'letters defined with a colon allow' 0 'A: two people, B: bear and bunny. Which pair?' 'A or B' 'pick one'
 checkopts 'letters defined with parentheses allow' 0 'Keep pair A (two people) or switch?' 'Keep pair A' 'as built'
 checkopts 'no letter labels allow' 0 'Render the reel now?' 'Render now' 'make the upload file'
+checkopts 'keyboard keys "A and D keys" allow' 0 'Which keys move?' 'Section keys' 'The A and D keys jump between sections'
+checkopts 'keyboard keys "keys A and D" allow' 0 'Which keys move?' 'Section keys' 'Keys A and D jump between sections'
+checkopts 'keyboard keys "A/D keys" allow' 0 'Keep the A/D keys?' 'Keep' 'as built'
+checkopts 'a label beside a key phrase still refuses' 2 'Keep the E key?' 'Keep' 'same as option B'
 checkopts 'a lone capital in prose allows' 0 'Should I add a CTA at the end?' 'Add a CTA' 'one line, A1 size'
 
 # A text block that reaches the transcript file just after the hook starts is still seen.
