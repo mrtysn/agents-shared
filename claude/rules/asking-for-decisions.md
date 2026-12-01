@@ -18,6 +18,10 @@ confirmed with the tool before they run. Ask only for names the user will type o
 see; pick the rest without asking, and every name, picked or offered, says what
 the thing does (verb-object, never a metaphor noun).
 
+**A file this session did not create is removed, moved or committed only after the user picks that
+action for it, having been told what it holds.** The Trash counts. An order that names no action
+("handle", "clean up", "sort out") is not a pick: ask which.
+
 **Steps only the user can take are laid out, never asked about.** A password, a reinstall, a
 restart, a click: all of them, numbered under a line `Your steps:`, are the last text of the
 turn, with no tool call after them, and the turn ends there. No question carries them and none
@@ -58,3 +62,5 @@ defined in [user abbreviations](user-abbreviations.md), and a reply that is one 
 row.
 
 The full rule appears the first time a session asks.
+
+Provenance: [docs/provenance/asking-for-decisions.md](../../docs/provenance/asking-for-decisions.md).
