@@ -182,7 +182,7 @@ check_segment() {
     case "$sub" in
         switch)
             switch_is_safe "$relocated" ${rest[@]+"${rest[@]}"} \
-                || deny "git switch — allowed only to an existing local branch, with no flags, from a clean tree (git status --porcelain empty)"
+                || deny "git switch — allowed only to an existing local branch, with no flags, from a clean tree (git status --porcelain empty); to build or test another commit, use git worktree add --detach <dir> <commit>"
             ;;
         reset)
             for a in ${rest[@]+"${rest[@]}"}; do
@@ -265,7 +265,7 @@ check_segment() {
             # checkout must name its paths after an explicit --, otherwise it
             # is a branch switch or an ambiguous pathspec.
             if [ "$sub" = "checkout" ] && [ "$dashdash" -lt 0 ]; then
-                deny "git checkout without an explicit -- <file>"
+                deny "git checkout without an explicit -- <file>: moving HEAD is allowed only to an existing local branch, with no flags, from a clean tree, since every session sharing this tree moves with it; to build or test another commit, use git worktree add --detach <dir> <commit>"
             fi
 
             # Collect candidate paths
