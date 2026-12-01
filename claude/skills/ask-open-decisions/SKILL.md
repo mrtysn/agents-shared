@@ -76,7 +76,15 @@ accurate it is.
 
 5. **Finish with the proceed question.** Answering the decisions is the last step before
    moving forward, so the final question asks what to build next. It is asked every run,
-   including when no decision is open.
+   including when no decision is open, unless a standing instruction already covers every item.
+   - **Work a standing instruction covers is not an item.** When the user set the session
+     running through a list ("run the units in turn", "keep going until a unit needs me", an
+     `/away` stretch), what remains of that list is already authorized, in the order the
+     session runs it: no option asks whether to go on with it or in what order. The proceed
+     question holds only work outside that instruction, and is left out when there is none;
+     say in one line what the run goes on with instead. (Dec 2026, an orchestrated run's form
+     offered its own remaining units; the owner: "i dont think you should ask me the order,
+     you are orchestrator".)
    - **Items** are the unfinished parts of what the user asked for in this session: tasks
      listed as not started or unfinished, next steps already agreed, and Blocked or Yours
      items. A Yours item is a step only the user can take that your own remaining work
