@@ -41,6 +41,7 @@ sign-a-script-app-for-permission-grants	Bash	command	x-apple\.systempreferences:
 sign-a-script-app-for-permission-grants	Bash	command	Library/(Safari|Messages|Mail|Accounts|Calendars|Reminders|Cookies|HomeKit|Group Containers|Containers/[^/ ]+)([/ '"]|$)|Application Support/(Google/Chrome|Firefox|BraveSoftware|AddressBook|CallHistoryDB)|\.photoslibrary|chat\.db|com\.apple\.TCC	-	deny-once
 interface-behaviour	Write|Edit	file_path	\.(css|scss|tsx|vue|swift|tscn|xib|gd|html)$	-	note-once
 interface-behaviour	Bash	command	\.(css|scss|tsx|vue|swift|tscn|xib|gd|html)([^A-Za-z0-9]|$)	-	note-once
+keyboard-design	Write|Edit	file_path	(^|/)[^/]*([Kk]eys?|[Kk]eybind|[Ss]hortcut|[Hh]otkey)[^/]*\.(js|mjs|ts|tsx|swift|gd|py)$	/node_modules/|/tests?/|test-	note-once
 tools-that-change-the-owners-data	Bash	command	project-lifecycle[[:space:]].*init	-	note-once
 tools-that-change-the-owners-data	Write|Edit	content	os\.remove\(|\.unlink\(|shutil\.rmtree|\brmtree\(|removeItem\(|DirAccess\.remove|fs\.rm(Sync)?\(	-	note-once
 tools-that-change-the-owners-data	Bash	command	lsof[^;&]*\|[[:space:]]*(xargs[[:space:]]+([^|;&[:space:]]+[[:space:]]+)*)?kill|kill[^;&|]*(\$\(|`)[[:space:]]*lsof	sTCP:LISTEN	deny-once
