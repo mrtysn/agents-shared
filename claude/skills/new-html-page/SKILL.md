@@ -77,7 +77,7 @@ network imports, headings for sections, a contents list of anchor links at the t
    (a card, an event, a status row) as often as needed. Outside those, plain semantic HTML
    (headings, lists, `<table>` of three or four short columns, `<blockquote>`, `<code>`). Any
    page may use any mode's components (`ws-callout`, `ws-facts`, `ws-stats--tiles`, tags with
-   `data-tone="1"`…`"6"`); README of web-shared and `components.css` list them. Add `<h3>`
+   `data-tone="1"`…`"8"`, never one tone for two categories); README of web-shared and `components.css` list them. Add `<h3>`
    inside a section freely; the contents column lists only the `<h2>` sections.
 5. **Check it and look at it** before saying it is done: `project-lifecycle page-check FILE
    --shots DIR` (DIR in the scratchpad) loads it at 375 and 1280 px in light and dark, fails on
