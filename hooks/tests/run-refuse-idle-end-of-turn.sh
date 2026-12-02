@@ -107,6 +107,12 @@ check "numbered steps for the user under Your steps, after work" pass false "$(p
 check "numbered steps under a bold Your steps heading"   pass  false "$(prompt 'walk me through removing it')" "$(bash_call 1)" "$(say $'Removed what I could.\n\n**Your steps:**\n\n1. Restart the Mac.\n2. Enter your password at the prompt.')"
 check "numbered steps for the user, then a prose offer"  block false "$(prompt 'walk me through removing it')" "$(bash_call 1)" "$(say "$HAND_STEPS"$'\n\nLet me know when you are done.')"
 check "numbered list after work, no Your steps line"     block false "$(prompt 'fix the build')" "$(bash_call 1)" "$(say $'Fixed three things:\n1. The linker flag.\n2. The stale cache.\n3. The test path.')"
+EITHER_Q=$'now that the footer text has no left and right side\ndo we keep this text left aligned or swap to right aligned'
+VERDICT=$'Keep it left-aligned: rule 13 puts the footer on the content\'s left edge.\n\nStill open: pushing 323abd1 after you look at it.'
+check "either/or question answered in text after a read" pass false "$(prompt $EITHER_Q)" "$(bash_call 1)" "$(say $VERDICT)"
+check "either/or question answered with a short verdict"  pass false "$(prompt 'should we use pnpm or npm?')" "$(bash_call 1)" "$(say 'pnpm.')"
+check "either/or question answered, then a prose offer"   block false "$(prompt $EITHER_Q)" "$(bash_call 1)" "$(say "$VERDICT"$'\n\nIf you want, I can right-align it instead.')"
+check "either/or followed by an order, report after work" block false "$(prompt 'should we bump X or not, then deploy')" "$(bash_call 1)" "$(say $VERDICT)"
 check "slash-command answer, no tool call"           pass  false "$(prompt $'<command-message>be-literal</command-message>\n<command-name>/be-literal</command-name>\n<command-args>why had you stopped?</command-args>')" "$(say 'I stopped because the answer was the whole task as I read it.')"
 check "ends asking the user to type a slash command" pass  false "$(prompt 'go')" "$(bash_call 1)" "$(say $'The skills are on for this repo.\n\nType `/reload-plugins`, and I will load them once its output is here.')"
 check "ends asking to type a slash command, full stop"  pass  false "$(prompt 'go')" "$(bash_call 1)" "$(say $'The skills are on for this repo.\n\nType /reload-plugins.')"

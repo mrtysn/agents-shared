@@ -17,6 +17,9 @@
 #      answer), and
 #      - the user's last typed prompt (an interrupt marker is a prompt that asks for nothing; a slash command's args count) asks to see content:
 #        the pattern in hooks/show-request-pattern.txt, which refuse-idle-end-of-turn.sh reads too, so the two agree;
+#        For AskUserQuestion alone, a prompt that is one question choosing between two ways counts too
+#        (hooks/either-or-question-pattern.txt: "do we keep X or swap to Y"): the answer is the verdict, and a question
+#        after it hands the user's own question back (2026-12-02, mertyas.in). Its refusal says so.
 #      - the turn already holds assistant text of 40+ characters, or a list or table, since that prompt;
 #      - no earlier call of those tools, answered, follows that text: this is the first call after it.
 #   2. draft: the call is AskUserQuestion, Skill, Agent, SendMessage, Bash, Edit or Write, whatever the prompt says, and
@@ -144,6 +147,7 @@ if [ "$SHOW" = false ] && [ "$WORK" = false ]; then grep -q '```' "$TRANSCRIPT" 
 HERE=$(cd "$(dirname "$(readlink "${BASH_SOURCE[0]}" 2>/dev/null || printf '%s' "${BASH_SOURCE[0]}")")" && pwd)   # through a symlink in the config folder too
 READER=${TRANSCRIPT_READER:-$HERE/../scripts/extract-session-text.py}
 PATTERN_FILE="$HERE/show-request-pattern.txt"
+EITHER_FILE="$HERE/either-or-question-pattern.txt"
 [ -r "$READER" ] || exit 0
 
 # Trigger 4: a message the user sent mid-turn gets a reply before the next change. Prints the message when it has none.
@@ -190,6 +194,10 @@ fi
 PATTERN=""
 if { [ "$SHOW" = true ] || [ "$WORK" = true ]; } && [ -r "$PATTERN_FILE" ]; then PATTERN=$(head -n1 "$PATTERN_FILE"); fi
 if [ -z "$PATTERN" ]; then SHOW=false; WORK=false; fi
+# A choice question ("do we keep X or swap to Y") is answered with the verdict as text; a question after it asks back
+# what the user asked. Only AskUserQuestion is refused for it, never a Skill, Agent or edit.
+EITHER=""
+if [ "$SHOW" = true ] && [ "$TOOL" = AskUserQuestion ] && [ -r "$EITHER_FILE" ]; then EITHER=$(head -n1 "$EITHER_FILE"); fi
 # A state-changing Bash, Edit or Write call with no pattern to test still runs the draft check, which needs the fence.
 if [ "$SHOW" = false ] && [ "$WORK" = false ]; then grep -q '```' "$TRANSCRIPT" 2>/dev/null || exit 0; fi
 
@@ -199,7 +207,7 @@ if [ "$SHOW" = false ] && [ "$WORK" = false ]; then grep -q '```' "$TRANSCRIPT" 
 verdict() {
     local rows
     rows=$(python3 "$READER" "$TRANSCRIPT" --kinds user,assistant,agents,calls,tools,thinking --json --max-chars 400 2>/dev/null) || return 3
-    printf '%s' "$rows" | jq -rs --arg pat "$PATTERN" --argjson show "$SHOW" --argjson work "$WORK" '
+    printf '%s' "$rows" | jq -rs --arg pat "$PATTERN" --arg either "$EITHER" --argjson show "$SHOW" --argjson work "$WORK" '
       def answered($turn; $from; $pred):
         [ range($from; $turn | length) as $i | $turn[$i]
           | select(.label | test($pred))
@@ -223,16 +231,17 @@ verdict() {
                 # A question form the user answered is the newer instruction ("give me a toggle", then "Build it").
                 or ($turn | any(.label == "RESULT AskUserQuestion" and ((.text // "") | test("answered"))))
              then "skip" else "work\t" + $time end)
-          elif ($show | not) or ($prompt | test($pat) | not) then "skip" else
+          elif ($show | not) or (($prompt | test($pat) | not) and ($either == "" or ($prompt | test($either) | not))) then "skip" else
+            (if ($prompt | test($pat)) then "show" else "either" end) as $k |
             ([ range(0; $turn | length) as $i | $turn[$i]
                | select((.group == "assistant" or .label == "NARRATION")
                         and (((.text // "") | length) >= 40
                              or ((.text // "") | test("(?m)^\\s*([-*•]|[0-9]+[.)])\\s+\\S|^\\s*\\|.*\\|")))) | $i ] | first // -1) as $t
             | if $t < 0 then "retry" else
-              if answered($turn; $t + 1; "^(ASK|CALL Skill|SENDMSG|AGENT-SPAWN)$") > 0 then "skip" else "show\t" + $time end
+              if answered($turn; $t + 1; "^(ASK|CALL Skill|SENDMSG|AGENT-SPAWN)$") > 0 then "skip" else $k + "\t" + $time end
               end
           end) as $s
-        | if ($s | startswith("show") or ($s | startswith("work"))) then $s else
+        | if ($s | startswith("show") or startswith("either") or startswith("work")) then $s else
           ([ range(0; $turn | length) as $i | $turn[$i]
              | select(.group == "user" and .origin != "human"
                       and (.label == "NOTIFY" or ((.text // "") | test("^\\s*(Stop hook feedback:|<task-notification|<agent-message)")))) | $i ] | max // -1) as $c
@@ -248,7 +257,7 @@ OUT=""
 for attempt in 0 1 2 3; do
     OUT=$(verdict); rc=$?
     [ "$rc" = 3 ] && exit 0
-    case "$OUT" in show*|draft*|work*) break ;; esac
+    case "$OUT" in show*|either*|draft*|work*) break ;; esac
     # Only the four tools wait for text still being written, and only when the prompt asked for content.
     [ "$OUT" = retry ] && [ "$attempt" != 3 ] || exit 0
     sleep 1
@@ -265,6 +274,10 @@ mkdir -p "$DIR" 2>/dev/null && : > "$DIR/$KEY" 2>/dev/null || exit 0
 if [ "$KIND" = work ]; then
 cat >&2 <<MSG
 BLOCKED: you were asked to show content and have not delivered it: this call changes state before the content is in the turn. Deliver the requested content as text first (the list, table or answer itself; a short announcement does not count), then continue with the work. Content written in the same message as a tool call can be stored, and shown, as a short summary, and then it is not counted as delivered. Reading calls (ls, cat, grep, git status or log) that gather the data for the answer are fine.
+MSG
+elif [ "$KIND" = either ]; then
+cat >&2 <<MSG
+BLOCKED: the user asked which of two ways to go, and you answered: asking them to choose now hands their own question back to them. Do not offer the options, the recommended one included. End this turn with your answer as plain text and no tool call; they reply if they disagree. Anything else unfinished is one plain line in that text, with no offer.
 MSG
 elif [ "$KIND" = draft ]; then
 cat >&2 <<MSG

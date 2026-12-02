@@ -1,0 +1,10 @@
+(?i)\A[^.!?]*\b(?:(?:should|shall|do)\s+(?:i|we)|which|is\s+it\s+better)\b[^.!?;]*\bor\b[^.!?,;]*\??\s*\z
+Line 1 is the pattern; the hooks read only that line. It matches a prompt that is one question asking which of two
+ways to go ("do we keep this text left aligned or swap to right aligned", "which is better, left or right?"), and
+nothing that holds a sentence before it or an order after the choice ("fix the lint. should we bump it or not",
+"should we bump X or not, then deploy"). The answer to such a prompt is the agent's verdict, as plain text ending the
+turn: refuse-requested-content-before-tool-call.sh (trigger 1, AskUserQuestion only) refuses a question asked after it,
+and refuse-idle-end-of-turn.sh lets the text end the turn. Kept apart from show-request-pattern.txt, which also refuses
+edits (trigger 3) and short text-only answers, neither of which fits a choice question.
+Provenance: 2026-12-02, mertyas.in: "do we keep this text left aligned or swap to right aligned" got the answer and then
+an AskUserQuestion with the alignments as options. The user: "you must be mistaken, this is the question I asked you."

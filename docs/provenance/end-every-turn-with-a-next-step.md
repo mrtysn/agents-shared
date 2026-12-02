@@ -159,3 +159,13 @@ ask-open-decisions, which asked the same band choice again. The user: "claude I 
 you present me the info. I decide after I READ the info. what are you doing with the same question again". The
 clause now says such a decision waits until the user raises it, in any later turn, recap or open-decisions run, and
 ask-open-decisions step 2 drops it from its questions.
+
+**2026-12-02, mertyas.in.** The user asked "do we keep this text left aligned or swap to right aligned". The agent
+answered (keep left, per the site's rule 13), then ended with an AskUserQuestion offering the alignments, its own
+answer marked recommended. The user: "you must be mistaken, this is the question I asked you." The rule said a turn
+never ends on an answer and that an answer pointing at work ends with a question; describing what the rejected option
+would take counted as that work. The content clause now covers a question choosing between two ways, a separate
+pattern (`hooks/either-or-question-pattern.txt`, kept out of `show-request-pattern.txt` because that file also refuses
+edits and short answers) makes the content hook refuse the AskUserQuestion after the answer, and the Stop hook lets
+the answer end the turn as text. A Fable review shaped the hook part: one regex in the shared file would have refused
+"fix the lint. should we bump it or not" edits, so the choice clause must open the prompt and end it.

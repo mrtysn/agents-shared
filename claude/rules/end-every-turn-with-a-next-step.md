@@ -41,7 +41,10 @@ give me, repeat, where is, table mean the content itself, not a summary or a dec
 that opens with explain, why or how come asks for the explanation the same way. Text
 written before a tool call (AskUserQuestion, Skill, Agent or any other) can be collapsed on
 the user's screen to one summary line, so deliver it in a turn that ends in text only; that
-turn needs no proceed question, which comes in the next turn.
+turn needs no proceed question, which comes in the next turn. A question choosing between
+two ways ("should I X or Y", "do we keep X or swap to Y") asks for your verdict the same way:
+answer it as the last text of a turn with no tool call, and offer none of the options as a
+question, the recommended one included; the user replies if they disagree.
 
 **An answer that points at work still ends with the question.** Answering authorizes
 no edits ([question handling](question-handling.md)); offering the work as an option
@@ -61,7 +64,7 @@ it again, reworded or not, even when a Stop hook refuses the turn; say in one li
 through that ends on numbered steps under `Your steps:`, and lets
 a text-only turn through when the user asked to see content, unless the prompt said "and continue" ("show X and continue"): then the turn must also arm a ScheduleWakeup or start the remaining work in the background, so the work resumes;
 `hooks/refuse-requested-content-before-tool-call.sh` (PreToolUse) refuses, once, that content
-written ahead of a question, skill or agent call, and a copy-ready draft (a fenced block) written ahead of any tool call; it also refuses, once, the first Edit, Write or state-changing Bash call of a turn whose prompt asked to see content that is not delivered yet (a one-line announcement is not delivery; reads that gather the data are fine); `hooks/end-turn-for-queued-slash-command.py`
+written ahead of a question, skill or agent call, and a copy-ready draft (a fenced block) written ahead of any tool call; it also refuses, once, the first Edit, Write or state-changing Bash call of a turn whose prompt asked to see content that is not delivered yet (a one-line announcement is not delivery; reads that gather the data are fine); on a choice question (`hooks/either-or-question-pattern.txt`) it refuses, once, an AskUserQuestion after the answer, and the Stop hook lets the answer end the turn as text; `hooks/end-turn-for-queued-slash-command.py`
 says when a slash command is queued and refuses the question or the skill call meanwhile.
 
 Provenance: [docs/provenance/end-every-turn-with-a-next-step.md](../../docs/provenance/end-every-turn-with-a-next-step.md).

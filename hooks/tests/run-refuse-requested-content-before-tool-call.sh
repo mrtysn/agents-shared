@@ -61,6 +61,7 @@ check() {
         [ "$kind" = draft ] && remedy='End this turn with the draft as the last text and no tool call'
         [ "$kind" = work ] && remedy='Deliver the requested content as text first'
         [ "$kind" = question ] && remedy='Reply to it in text first'
+        [ "$kind" = either ] && remedy='End this turn with your answer as plain text and no tool call'
         if [ "$want" = 2 ] && ! printf '%s' "$err" | grep -q "$remedy"; then
             failed=$((failed + 1)); printf 'FAIL  %s: refusal gives no remedy\n' "$name"
         fi
@@ -333,6 +334,22 @@ printf '#!/bin/sh\nexit 1\n' > "$TMP/bad-reader.py"; chmod +x "$TMP/bad-reader.p
 got=0; jq -cn --arg f "$TMP/list-ask.jsonl" '{tool_name:"AskUserQuestion", session_id:"s-badreader", transcript_path:$f}' | TRANSCRIPT_READER="$TMP/bad-reader.py" "$HOOK" >/dev/null 2>&1 || got=$?
 total=$((total + 1))
 if [ "$got" = 0 ]; then [ "$VERBOSE" = 1 ] && echo 'ok    failing reader allows'; else failed=$((failed + 1)); echo "FAIL  failing reader: got $got"; fi
+
+# A choice question ("do we keep X or swap to Y") is answered as text; only an AskUserQuestion after the answer is refused.
+EITHER_Q=$'now that the footer text has no left and right side\ndo we keep this text left aligned or swap to right aligned'
+VERDICT=$'Keep it left-aligned: rule 13 puts the footer on the content\'s left edge, like the nav and the text above it.'
+f=$(mk either-ask "$(prompt "$EITHER_Q")" "$(say "$VERDICT")" "$(ask q1)")
+check 'either/or question answered, then AskUserQuestion refuses' 2 AskUserQuestion "$f" s-either either
+f=$(mk either-narr "$(prompt "$EITHER_Q")" "$(think "$VERDICT")" "$(ask q1)")
+check 'either/or answer stored as narration, then AskUserQuestion refuses' 2 AskUserQuestion "$f" s-either-n either
+f=$(mk either-skill "$(prompt "$EITHER_Q")" "$(say "$VERDICT")" "$(call k1 Skill '{"skill":"x"}')")
+check 'either/or question answered, then a Skill call allows' 0 Skill "$f"
+f=$(mk either-edit "$(prompt "$EITHER_Q")" "$(call e1 Edit '{"file_path":"/x"}')")
+check 'either/or question, Edit before any answer allows' 0 Edit "$f"
+f=$(mk either-order "$(prompt 'fix the lint. should we also bump the version or is that automatic')" "$(say "$VERDICT")" "$(ask q1)")
+check 'either/or after an order allows AskUserQuestion' 0 AskUserQuestion "$f"
+f=$(mk either-then "$(prompt 'should we bump X or not, then deploy')" "$(say "$VERDICT")" "$(ask q1)")
+check 'either/or followed by an order allows AskUserQuestion' 0 AskUserQuestion "$f"
 
 # Late text: the content reaches the transcript file a moment after the hook starts, and is still caught.
 f=$(mk late "$(prompt 'list me all the names')")
