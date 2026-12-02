@@ -34,7 +34,8 @@ this hook does not confidently recognise (`add -A`, `.` or `-u`, `--amend`, `-i`
 rebase, stash, `-C`, any other command that may stage or commit) falls back to every changed, staged and untracked file.
 Heredoc bodies are text, not commands,
 and are skipped when looking for a push. Private, internal and non-GitHub remotes pass. Visibility comes from `gh repo view`,
-cached a day under ${XDG_CACHE_HOME:-~/.cache}/agents-shared/repo-visibility/; when it cannot be
+cached a day under ${XDG_CACHE_HOME:-~/.cache}/agents-shared/repo-visibility/ (a cached PUBLIC is
+asked again before a refusal, so a repo just made private is not refused for a day); when it cannot be
 found the push is refused. Provenance: 2026-11-10, a site rebuild full of new personal content
 went to a public repo in a routine push, and the user said "we will only commit such sensitive
 data after my individual approvals".
@@ -86,7 +87,16 @@ HOW = (
 )
 
 
+# The repo whose PUBLIC answer came from the cache. A repo made private keeps a cached PUBLIC for up
+# to CACHE_SECONDS, so before refusing on it the hook asks gh once more; if gh fails, the cache stands.
+CACHED_PUBLIC = None
+
+
 def refuse(reason):
+    if CACHED_PUBLIC:
+        live = visibility(*CACHED_PUBLIC, fresh=True)
+        if live and live.upper() != "PUBLIC":
+            sys.exit(0)
     print("BLOCKED: " + reason + "\n\n" + HOW, file=sys.stderr)
     sys.exit(2)
 
@@ -143,13 +153,18 @@ def github_slug(url):
     return (m.group(1), m.group(2)) if m else None
 
 
-def visibility(owner, name):
+def visibility(owner, name, fresh=False):
+    """The repo's visibility from gh, cached a day; `fresh` skips the cache. Sets CACHED_PUBLIC when
+    the answer is a cached PUBLIC, so a refusal re-checks it first."""
+    global CACHED_PUBLIC
     base = os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache")
     path = os.path.join(base, "agents-shared", "repo-visibility", f"{owner}__{name}")
     try:
-        if time.time() - os.path.getmtime(path) < CACHE_SECONDS:
+        if not fresh and time.time() - os.path.getmtime(path) < CACHE_SECONDS:
             with open(path) as fh:
-                return fh.read().strip()
+                vis = fh.read().strip()
+            CACHED_PUBLIC = (owner, name) if vis.upper() == "PUBLIC" else None
+            return vis
     except OSError:
         pass
     try:

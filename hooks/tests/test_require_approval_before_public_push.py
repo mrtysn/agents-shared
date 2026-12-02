@@ -12,7 +12,7 @@ HOOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "require-a
 TMP = tempfile.mkdtemp()
 CACHE = os.path.join(TMP, "cache")
 os.makedirs(os.path.join(CACHE, "agents-shared", "repo-visibility"))
-for slug, vis in (("t__pub", "PUBLIC"), ("t__priv", "PRIVATE"), ("t__site-kit", "PUBLIC")):
+for slug, vis in (("t__pub", "PUBLIC"), ("t__priv", "PRIVATE"), ("t__site-kit", "PUBLIC"), ("t__madeprivate", "PUBLIC")):
     with open(os.path.join(CACHE, "agents-shared", "repo-visibility", slug), "w") as fh:
         fh.write(vis + "\n")
 
@@ -117,13 +117,19 @@ with open(os.path.join(TMP, "form.answers.json"), "w") as fh:
 FORM_CALL = [call("f1", "Bash", {"command": f"project-lifecycle decision-wait {FORM} --json"}), result("f1", "running")]
 
 
-def run(command, cwd, rows=()):
+def run(command, cwd, rows=(), gh=None):
     with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False, dir=TMP) as fh:
         for r in rows:
             r.setdefault("sessionId", "s")
             fh.write(json.dumps(r) + "\n")
     payload = {"tool_name": "Bash", "cwd": cwd, "transcript_path": fh.name, "tool_input": {"command": command}}
     env = {**os.environ, "XDG_CACHE_HOME": CACHE, "PUSH_TEST_PUB": PUB}
+    if gh:  # a stand-in gh that answers `gh repo view … -q .visibility` with `gh`
+        bindir = tempfile.mkdtemp(dir=TMP)
+        with open(os.path.join(bindir, "gh"), "w") as f:
+            f.write(f"#!/bin/sh\necho {gh}\n")
+        os.chmod(os.path.join(bindir, "gh"), 0o755)
+        env["PATH"] = bindir + os.pathsep + env["PATH"]
     return subprocess.run([sys.executable, "-I", HOOK], input=json.dumps(payload), text=True,
                           capture_output=True, env=env).returncode
 
@@ -248,4 +254,12 @@ for name, command, cwd, rows, want in CASES:
     ok = got == want
     failed += not ok
     print(("ok   " if ok else "FAIL ") + f"{name} (want {want}, got {got})")
+
+# A repo made private keeps a cached PUBLIC for a day; the refusal asks gh again first.
+MADE_PRIVATE = repo("madeprivate", "git@github.com:t/madeprivate.git", ["c.ts"])
+for name, gh, want in (("a cached PUBLIC that gh now calls PUBLIC is still refused", "PUBLIC", 2),
+                       ("a cached PUBLIC that gh now calls PRIVATE passes", "PRIVATE", 0)):
+    got = run("git push", MADE_PRIVATE, gh=gh)
+    failed += got != want
+    print(("ok   " if got == want else "FAIL ") + f"{name} (want {want}, got {got})")
 sys.exit(1 if failed else 0)
