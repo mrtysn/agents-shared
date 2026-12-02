@@ -19,7 +19,7 @@
 #        the pattern in hooks/show-request-pattern.txt, which refuse-idle-end-of-turn.sh reads too, so the two agree;
 #        For AskUserQuestion alone, a prompt that is one question choosing between two ways counts too
 #        (hooks/either-or-question-pattern.txt: "do we keep X or swap to Y"): the answer is the verdict, and a question
-#        after it hands the user's own question back (2026-12-02, mertyas.in). Its refusal says so.
+#        after it hands the user's own question back (2026-12-02, a website repo). Its refusal says so.
 #      - the turn already holds assistant text of 40+ characters, or a list or table, since that prompt;
 #      - no earlier call of those tools, answered, follows that text: this is the first call after it.
 #   2. draft: the call is AskUserQuestion, Skill, Agent, SendMessage, Bash, Edit or Write, whatever the prompt says, and

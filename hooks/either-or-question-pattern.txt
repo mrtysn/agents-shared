@@ -6,5 +6,5 @@ nothing that holds a sentence before it or an order after the choice ("fix the l
 turn: refuse-requested-content-before-tool-call.sh (trigger 1, AskUserQuestion only) refuses a question asked after it,
 and refuse-idle-end-of-turn.sh lets the text end the turn. Kept apart from show-request-pattern.txt, which also refuses
 edits (trigger 3) and short text-only answers, neither of which fits a choice question.
-Provenance: 2026-12-02, mertyas.in: "do we keep this text left aligned or swap to right aligned" got the answer and then
+Provenance: 2026-12-02, a website repo: "do we keep this text left aligned or swap to right aligned" got the answer and then
 an AskUserQuestion with the alignments as options. The user: "you must be mistaken, this is the question I asked you."
