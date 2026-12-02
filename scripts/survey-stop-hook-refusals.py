@@ -21,6 +21,35 @@ HOOK = "hooks/refuse-idle-end-of-turn.sh"
 QUESTION = re.compile(r"\?|^\s*(why|what|how|where|when|who|which|is|are|do|does|did|can|could|would|should|will)\b", re.I)
 NUDGE = re.compile(r"(?i)^\s*(continue|lets continue|let's continue|okay lets continue|ok lets continue|proceed|keep going|go on|next unit|why did you stop|why have you stopped|why you stopped|why stop|why are you stopping|what now)\W*$|why (did|have) you (stop|stopped)|you stopped|dont stop|don't stop")
 REJECTED = re.compile(r"(?i)doesn.t want to proceed|tool use was rejected")
+READ_TOOLS = {"Read", "Grep", "Glob", "WebFetch", "WebSearch", "ToolSearch", "Skill", "ListAgents", "TaskOutput", "LSP"}
+MCP_WRITE = re.compile(r"(?i)create|update|save|send|delete|trash|reply|forward|merge|submit|upload|share|move|run_model|exec")
+READ_COMMAND = re.compile(r"(?i)^(ls|cat|head|tail|wc|grep|rg|find|stat|readlink|file|pwd|echo|printf|which|command|pgrep|ps|date|du|df|jq|sort|uniq|cut|awk|diff|"
+                          r"sed\s+-n|git\s+(-C\s+\S+\s+)?(status|log|diff|show|branch|remote|rev-parse|config\s+--(get|show|list|file)|ls-files|blame|describe|worktree\s+list)|"
+                          r"gh\s+(api|repo\s+view|pr\s+(view|list|diff|checks)|run\s+(view|list)))\b")
+
+
+def reads_only(calls: list[dict]) -> bool:
+    """True when no call in the turn changed anything, by name and by the head of each Bash command: an estimate."""
+    for c in calls:
+        tool = c.get("tool") or (c.get("label") or "")[5:].strip()
+        if tool in READ_TOOLS:
+            continue
+        if tool.startswith("mcp__"):
+            if MCP_WRITE.search(tool.split("__")[-1]):
+                return False
+            continue
+        if tool == "Bash":
+            cmd = str((c.get("input") or {}).get("command") or c.get("text") or "")
+            if (c.get("input") or {}).get("run_in_background"):
+                return False
+            parts = [x.strip() for x in re.split(r"&&|\|\||;|\n|\|", cmd) if x.strip()]
+            if not parts or re.search(r">\s*[^&\s]|\brm\b|\bmv\b|\bgit\s+(-C\s+\S+\s+)?(add|commit|push|pull|fetch|checkout|reset|rebase|merge)\b", cmd):
+                return False
+            if all(READ_COMMAND.search(re.sub(r"^(cd\s+\S+|[A-Z_]+=\S+)\s*", "", x)) or x.startswith("cd ") or re.match(r"^[A-Z_]+=\S*$", x) for x in parts):
+                continue
+            return False
+        return False
+    return True
 
 
 def rows_of(args: list[str]) -> list[dict]:
@@ -55,7 +84,8 @@ def episodes(rows: list[dict]) -> list[dict]:
         k = i - 1
         while k >= 0 and not human(rows[k]):
             k -= 1
-        ncalls = sum(1 for x in rows[k + 1:i] if (x.get("label") or "").startswith("CALL"))
+        calls = [x for x in rows[k + 1:i] if (x.get("label") or "").startswith("CALL")]
+        ncalls = len(calls)
         after = []
         for x in rows[i + 1:]:
             if human(x) or refusal(x):
@@ -72,8 +102,13 @@ def episodes(rows: list[dict]) -> list[dict]:
         else:
             first = "text-only"
         kind = "idle" if "ending the turn idle" in r["text"] else ("prose-offer" if "offering work" in r["text"] else "other")
-        out.append({"time": r["time"], "kind": kind, "first": first, "tool_calls_in_turn": ncalls,
-                    "opened_by_question": bool(k >= 0 and QUESTION.search((rows[k].get("text") or "")[:300]))})
+        prompt = (rows[k].get("text") or "") if k >= 0 else ""
+        args = re.search(r"<command-args>([\s\S]*?)</command-args>", prompt)
+        name = re.search(r"<command-name>([\s\S]*?)</command-name>", prompt)
+        prompt = ((name.group(1) + " ") if name else "") + (args.group(1) if args else ("" if name else prompt))
+        out.append({"time": r["time"], "session": r.get("session", ""), "kind": kind, "first": first, "tool_calls_in_turn": ncalls,
+                    "reads_only": reads_only(calls), "prompt": re.sub(r"\s+", " ", prompt).strip()[:200],
+                    "opened_by_question": bool(prompt and not prompt.startswith("/") and QUESTION.search(prompt[:300]))})
     return out
 
 
@@ -82,6 +117,8 @@ def main() -> None:
     ap.add_argument("--days", type=int, default=40)
     ap.add_argument("--hook-date", help="first day the hook existed (default: date of the hook's first commit)")
     ap.add_argument("--exclude-session", default="", help="a session to leave out, normally this one")
+    ap.add_argument("--episodes", action="store_true",
+                    help="also print one line per idle refusal on a turn with tool calls: time, session, calls, reads only, question, what came next, prompt")
     a = ap.parse_args()
     hook_date = a.hook_date or subprocess.run(
         ["git", "-C", str(ROOT), "log", "--diff-filter=A", "--format=%ad", "--date=short", "--", HOOK],
@@ -102,6 +139,17 @@ def main() -> None:
     for tier, test in (("no tool call", lambda e: e["tool_calls_in_turn"] == 0), ("tool calls", lambda e: e["tool_calls_in_turn"] > 0)):
         sel = [e for e in eps if e["kind"] == "idle" and test(e)]
         print(f"  {tier}: {len(sel)}  {dict(collections.Counter(e['first'] for e in sel))}")
+    print("\nidle-end refusals on turns with tool calls, by the prompt's shape and the calls (reads only is an estimate):")
+    withcalls = [e for e in eps if e["kind"] == "idle" and e["tool_calls_in_turn"] > 0]
+    for q in (True, False):
+        for ro in (True, False):
+            sel = [e for e in withcalls if e["opened_by_question"] == q and e["reads_only"] == ro]
+            print(f"  {'question' if q else 'not a question'}, {'reads only' if ro else 'did work'}: {len(sel)}  {dict(collections.Counter(e['first'] for e in sel))}")
+    if a.episodes:
+        print()
+        for e in sorted(withcalls, key=lambda e: e["time"]):
+            print("\t".join([e["time"][:16], e["session"][:8], str(e["tool_calls_in_turn"]), "reads" if e["reads_only"] else "work",
+                             "question" if e["opened_by_question"] else "other", e["first"], e["prompt"][:150]]))
 
     prompts = [r for r in rows_of(base + ["--kinds", "user", "--max-chars", "300"]) if human(r)]
     per_day = collections.defaultdict(lambda: [0, 0, 0])
