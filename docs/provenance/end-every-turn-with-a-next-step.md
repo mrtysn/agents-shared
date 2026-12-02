@@ -178,3 +178,14 @@ docker desktop yourself", and on the fix: "if it is something that might block s
 of that tho and not auto launch by default maybe?" The clause on steps only the user can take now says that starting
 an installed local app is the agent's step, that a heavy service is started only for work the user asked for,
 announced and stopped afterwards, and that "unlock X" is never written before checking that X runs.
+
+**2026-12-03.** In a work repo the Stop hook kept refusing plain questions that the agent had answered after
+looking something up ("whats left", "where was this ...", "do i have to ..."): the turn had tool calls, the prompt
+did not open with explain or why, and the answer was refused as idle. The agent then added a hollow `Nothing left`
+line or forced a question. A 30-day survey (`scripts/survey-stop-hook-refusals.py --days 30 --episodes`) found 147
+idle refusals on turns with tool calls; read in context, a refusal helped only when the reply named the agent's own
+unfinished step ("I have not searched ... yet", "Still pending: ...") or the prompt asked for more work. The owner
+picked the fix from a proposal that showed the wording: a plain question now ends with its answer after reads too,
+unless the reply names work of the agent's own still undone (`hooks/plain-question-pattern.txt`,
+`hooks/own-pending-work-pattern.txt`). Replayed on the 147, the change passes 26: it removes 17 of the 46 that only
+produced noise and loses 9 the survey counts as helpful, of which 1 to 2 were real help.

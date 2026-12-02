@@ -44,7 +44,9 @@ The Stop hook passes any `Nothing left` line without judging it, so this check i
 
 **Content the user asked to see is the last text of a turn with no tool call.** List, show,
 give me, repeat, where is, table mean the content itself, not a summary or a decision; a prompt
-that opens with explain, why or how come asks for the explanation the same way. Text
+that opens with explain, why or how come asks for the explanation the same way, and so does a plain
+question ("whats left", "should I delete it", "how do I turn X off"), even after reads: the answer
+is the last text, with no `Nothing left` line, unless it names work of yours still undone. Text
 written before a tool call (AskUserQuestion, Skill, Agent or any other) can be collapsed on
 the user's screen to one summary line, so deliver it in a turn that ends in text only; that
 turn needs no proceed question, which comes in the next turn. A question choosing between

@@ -1,0 +1,7 @@
+(?i)\b(?:i (?:have not|haven['’]?t|did not|didn['’]?t|could not|couldn['’]?t) (?:yet )?(?:search|check|read|open|look|test|run|verif|push|commit|find|reach|chang|edit|fix|built|build)\w*|not (?:yet )?(?:searched|checked|read|opened|pushed|committed|verified|tested|done|sent|built|logged|recorded)|(?:still|yet) to (?:do|check|push|commit|update|fix|send|log)|still (?:open|pending|unknown|undecided|to do|unchecked|untested)|apart from|(?:which|that) i can\b|i['’]?ll (?:now |also |then |next )?(?:check|look|search|read|push|commit|fix|update|correct|write|add|run|ask|draft|log)|i['’]?m (?:now |also )?(?:checking|correcting|updating|fixing|writing|pushing|committing|adding|running|logging)|now i['’]?m|waits? behind|next,? i|unfinished)\b
+Line 1 is the pattern; refuse-idle-end-of-turn.sh reads only that line, against the last 600 characters of the reply with
+fenced blocks and quoted text removed. It matches a reply that names work of the agent's own still undone: "that I have
+not searched yet", "my commit waits behind them", "Still pending: logging the reply", "which I can offer next". A plain
+question answered with such a line is still refused as idle: the refusal is what makes the agent do it or ask.
+Provenance: 2026-12-02, survey episodes where the refusal helped: "a page in Notion ... I have not searched yet" (the
+refusal made the agent search and find the chart), "Still pending: logging ..." (it logged it).

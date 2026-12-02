@@ -1,0 +1,12 @@
+(?i)\A(?![\s\S]*(?:(?:^|\s)/[a-z][\w:-]+|\bplease\b|\bpls\b|\bwhat else (?:can|could|should|shall|do) (?:we|i)\b))(?!\s*(?:let['’]?s|let us|can you|could you|would you|will you)\b)(?![\s\S]*(?:\A|[.!?;\n]|\d[-.)])\s*(?:check|fix|add|remove|delete|rename|make|build|commit|push|send|write|rewrite|update|merge|run|install|find|search|look up|research|scour|get|give|show|list|draft|open|go ahead|continue|proceed|let['’]?s|do it)\b)(?:[\s\S]*\?\s*\z|\s*(?:is|are|was|were|does|did|do|can|could|should|shall|would|will|have|has|am)\b|\s*(?:(?:okay|ok|so|and|but|hmm|claude|then|also|btw|wait|oh|now|well|right|yes|no|alright)[\s,.:!]+|[^.?!\n]{0,40}[.:]\s+){0,3}(?:what|what['’]?s|whats|where|which|who|when|how|why)\b|[\s\S]*\b(?:what|where|who|which|how|why|when)(?:['’]?s|\s+(?:is|was|are|were|do|does|did|can|should|would|will))\b[^.!?\n]{0,60}\z)
+Line 1 is the pattern; refuse-idle-end-of-turn.sh reads only that line, and only for prompts of 400 characters or fewer.
+It matches a typed prompt that is a plain question: it ends in "?", opens with an auxiliary ("should I delete it", "is
+this your doing"), has a wh-word among its first four words ("macos27 tips app. how do i disable its notifs", "who
+deploys the backend what"), or ends in a wh-clause ("okay now that those are gone whats left", "what was it"). It does
+not match a prompt that carries an order: a slash command, "please", an opening "let's" or "can you", a sentence that
+starts with an imperative ("... check the latest state"), or "what else can we" (a request for more work).
+The answer to such a prompt ends the turn as text, unless the reply names work of its own still undone
+(own-pending-work-pattern.txt). Kept apart from show-request-pattern.txt, which refuse-requested-content-before-tool-call.sh
+also reads to refuse edits (trigger 3): a question-shaped order ("can the name contain no spaces?") must stay free to edit.
+Provenance: 2026-12-02, scripts/survey-stop-hook-refusals.py --days 30 --episodes: 51 idle refusals on question turns with
+tool calls; read in context, most ended in a hollow "Nothing left" or a restatement of the answer.

@@ -218,6 +218,31 @@ check "show and continue, content reply also offers"   block false "$(prompt 'li
 check "show request alone still passes"                pass  false "$(prompt 'ok, list me /outstanding')" "$(say $SC)"
 check "continue alone, text only, still idle"          block false "$(prompt 'ok, continue')" "$(bash_call 1)" "$(say $SC)"
 
+# A plain question answered after reads ends with the answer (hooks/plain-question-pattern.txt), unless the reply names
+# work of its own still undone (hooks/own-pending-work-pattern.txt). Survey 2026-12-02: of 51 idle refusals on question
+# turns with tool calls, most ended in a hollow "Nothing left" or a restatement.
+LEFT=$'What is left:\n1. Vanta: policies, trainings, handbook\n2. 1:1s with the team\n3. Onboarding reading'
+DELETE_YES=$'Yes, delete it. Nothing depends on it: no repos, no followers, and git no longer uses it.'
+TIPS=$'Go to System Settings, then Notifications, then Tips, and switch off Allow notifications.'
+check "plain question, wh-clause at the end, after reads" pass  false "$(prompt 'okay now that those are gone whats left')" "$(bash_call 1)" "$(say $LEFT)"
+check "plain question opening with should, after reads" pass  false "$(prompt 'should I delete the old account i created')" "$(bash_call 1)" "$(say $DELETE_YES)"
+check "plain question after a statement, after reads"  pass  false "$(prompt 'macos27 tips app. how do i disable its notifs')" "$(bash_call 1)" "$(say $TIPS)"
+check "plain question ending in ?, over two lines"     pass  false "$(prompt $'role: member\nwe sure of this?')" "$(bash_call 1)" "$(say $'Yes, Member is right: it is the lowest organization role, and invites default to it.')"
+check "plain question after a pasted image"             pass  false "$(prompt $'[Image #3] who deploys the backend')" "$(bash_call 1)" "$(say $'Not written down anywhere I have: review is in one channel, deploys in another.')"
+check "plain question, answer names a search not made" block false "$(prompt 'do you have the org chart?')" "$(bash_call 1)" "$(say $'No chart in the repo. It may be a page in Notion that I have not searched yet.')"
+check "plain question, answer names its pending step"  block false "$(prompt 'what other stuff could be asked about')" "$(bash_call 1)" "$(say $'Three things could come up: the remote desktop, the file sync and the certificate.\n\nStill pending: logging the reply in status.md.')"
+check "plain question, own commit waits behind others" block false "$(prompt 'where was this line from?')" "$(bash_call 1)" "$(say $'It was never requested. The plan is corrected, and my commit waits behind two unpushed ones.')"
+check "plain question, answer offers more"             block false "$(prompt 'does this tool grow its data forever?')" "$(bash_call 1)" "$(say $'Yes: nothing prunes the log, about 21 MB a year, which I can offer to fix next.')"
+check "plain question, prose offer still blocks"       block false "$(prompt 'should I delete the old account i created')" "$(bash_call 1)" "$(say "$DELETE_YES"$'\n\nWant me to remove its denylist entry too?')"
+check "plain question, answer under 40 characters"     block false "$(prompt 'should I delete the old account i created')" "$(bash_call 1)" "$(say 'Yes, delete it.')"
+check "question followed by an order"                  block false "$(prompt 'is that option also in the right click menu? check it.')" "$(bash_call 1)" "$(say $TIPS)"
+check "order phrased as a question (can you)"          block false "$(prompt 'can you open the correct link?')" "$(bash_call 1)" "$(say $TIPS)"
+check "order phrased as a question (please)"           block false "$(prompt 'can the name contain no spaces please?')" "$(bash_call 1)" "$(say $TIPS)"
+check "order phrased as a question (find)"             block false "$(prompt 'find videos with known ground truths?')" "$(bash_call 1)" "$(say $TIPS)"
+check "question asking for more work"                  block false "$(prompt 'okay what else can we look into')" "$(bash_call 1)" "$(say $TIPS)"
+check "question carrying a slash command"              block false "$(prompt 'how do we fix it /fix-it-at-its-source')" "$(bash_call 1)" "$(say $TIPS)"
+check "plain statement, not a question"                block false "$(prompt 'the m2 should be done with the instructions you sent over')" "$(bash_call 1)" "$(say $TIPS)"
+
 AWAY_OBLIGATION=$work/away-open check "away stretch open"  pass  false "$(prompt 'build it')" "$(say $REPORT)"
 
 # Real tails: cut the recorded transcript at the last line of the turn and run the hook on it.

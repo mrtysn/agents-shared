@@ -96,10 +96,14 @@ EITHER_PATTERN=""
 [[ -r $HERE/either-or-question-pattern.txt ]] && EITHER_PATTERN=$(head -n1 $HERE/either-or-question-pattern.txt)
 CONTINUE_PATTERN=""
 [[ -r $HERE/continue-request-pattern.txt ]] && CONTINUE_PATTERN=$(head -n1 $HERE/continue-request-pattern.txt)
+QUESTION_PATTERN=""
+[[ -r $HERE/plain-question-pattern.txt ]] && QUESTION_PATTERN=$(head -n1 $HERE/plain-question-pattern.txt)
+OWN_WORK_PATTERN=""
+[[ -r $HERE/own-pending-work-pattern.txt ]] && OWN_WORK_PATTERN=$(head -n1 $HERE/own-pending-work-pattern.txt)
 
 ROWS=$(python3 "$READER" "$TRANSCRIPT" --kinds user,assistant,agents,calls,tools --launch-receipts --json --max-chars 400 2>/dev/null) || exit 0
 
-VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATTERN" --arg either "$EITHER_PATTERN" --arg cont "$CONTINUE_PATTERN" '
+VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATTERN" --arg either "$EITHER_PATTERN" --arg cont "$CONTINUE_PATTERN" --arg question "$QUESTION_PATTERN" --arg ownwork "$OWN_WORK_PATTERN" '
   def offer: "say the word|say go ahead|(do you |would you )?want me to|would you like me to|shall i |should i (go|proceed|build|run|start|do|edit|add|make|commit|fix|wire|set)|let me know (if|when|whether|which)|(?<!will )(?<!ll )(?<!to )(?<!would )(?<!can )(?<!could )(?<!it )(?<!that )tell me (to|if|when|which)|if you.?d like|if you want|if you prefer|ready (to (go|proceed) )?when you are|your call|up to you|(waits?|waiting) (for|on) your (word|go|call|ok)|on your (word|go-ahead|say-so)|the (choice|decision|question)( that [a-z ]+)? (is|here is)|which (one|would you|do you)|(in|with|on) (my|the|your) next (message|reply|turn|response)";
   [ .[] | select(type == "object" and (.sidechain | not)) ] as $rows
   | ([ range(0; $rows | length) as $i | $rows[$i]
@@ -190,6 +194,11 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
         then "continue" else "pass" end
       # "do we keep X or swap to Y": the answer is the verdict, and it ends the turn as text with no question.
       elif $either != "" and ($prompt | test($either)) and ($text | test("\\S")) then "pass"
+      # A plain question ("whats left", "should I delete it", "how do i disable its notifs"), answered in 40+ characters
+      # after reads, ends with the answer, unless the reply names work of its own still undone ("I have not searched
+      # Notion yet", "Still pending: ..."): that one is still refused, since the refusal is what gets it done or asked.
+      elif $question != "" and $ownwork != "" and ($prompt | length) <= 400 and ($prompt | test($question))
+           and ($text | length) >= 40 and ($tail | test($ownwork) | not) then "pass"
       elif $turnCalls == 0 and ($text | length) > 0 and ($show == "" or ($prompt | test($show) | not)) then "pass"
       elif $pending > 0 or $workflowsPending > 0 then "pass"
       elif ($lastLine | test("^[\\s*_>#-]*nothing (else |more )?(is )?left\\b"; "i")) then
