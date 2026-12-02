@@ -169,3 +169,12 @@ pattern (`hooks/either-or-question-pattern.txt`, kept out of `show-request-patte
 edits and short answers) makes the content hook refuse the AskUserQuestion after the answer, and the Stop hook lets
 the answer end the turn as text. A Fable review shaped the hook part: one regex in the shared file would have refused
 "fix the lint. should we bump it or not" edits, so the choice clause must open the prompt and end it.
+
+**2026-12-02.** In a work repo, five local tasks waited on database tests. An agent's command to start a throwaway
+Postgres had been denied by the auto-mode check, and the session read that one denial as "containers are off-limits":
+it listed "Start Docker Desktop" under `Your steps:` for several turns without trying. It also wrote "unlock
+1Password" for a failing signed commit when the app was not running at all. The user: "you should be allowed to start
+docker desktop yourself", and on the fix: "if it is something that might block system resources, it should be mindful
+of that tho and not auto launch by default maybe?" The clause on steps only the user can take now says that starting
+an installed local app is the agent's step, that a heavy service is started only for work the user asked for,
+announced and stopped afterwards, and that "unlock X" is never written before checking that X runs.
