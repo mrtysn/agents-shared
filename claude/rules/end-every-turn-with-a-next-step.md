@@ -23,7 +23,8 @@ it is running; if not, launch it with `open-app-for-user` and hand over only wha
 of the user (a fingerprint, a password). Never write "unlock X" before checking that X is
 running. A heavy service (Docker Desktop, a database, a dev server) is started only when work
 the user asked for needs it: say in one line that it was started and what it takes, and stop
-it when that work is done if this session started it. It is never an option in a question: all such steps, numbered under a line
+it when that work is done if this session started it, never while the user is looking at it: a dev server
+opened in their browser stays up until they say they are done with it, and "looks fine" is not that. It is never an option in a question: all such steps, numbered under a line
 `Your steps:`, are the last text of the turn, which ends there with nothing asked
 ([asking for decisions](asking-for-decisions.md)). A step of the user's with a later date is not an item: write it where the repo
 keeps open items, and name it on the closing line: `Nothing left: <delivered>. Yours by

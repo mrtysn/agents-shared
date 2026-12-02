@@ -64,7 +64,7 @@ refresh_shells() { # runs detached from the prompt: list the shells, then replac
         # Top-level lines only: the lister indents a shell's children.
         n=$(printf '%s\n' "$stale" | grep -c '^[^ ]')
         first=$(printf '%s\n' "$stale" | head -1 | cut -c1-120)
-        warn="This session has $n background shell(s) running over 60 minutes (first: $first). Check whether each is still needed and stop the rest."
+        warn="This session has $n background shell(s) running over 60 minutes (first: $first). Check whether each is still needed and stop the rest, except a server the user has open in their browser: that one stays up until they say they are done with it."
     fi
     printf '%s' "$warn" > "$SHELLS_CACHE.tmp.$$" 2>/dev/null && mv "$SHELLS_CACHE.tmp.$$" "$SHELLS_CACHE" 2>/dev/null
     rmdir "$SHELLS_LOCK" 2>/dev/null
