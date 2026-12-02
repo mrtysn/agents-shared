@@ -73,9 +73,6 @@ def inbound(frm, name="peer-b"):
             '<cross-session-message from="%s" from-name="%s" from-mode="prompting">a question</cross-session-message>' % (frm, name)}}
 
 
-# The grant typed, a send to peer A, then peer B writes first.
-REPLY = [user(ANSWER), send("r1", "peer-a", 'User said "tell them about the CI"'), result("r1", "ok"),
-         user("carry on"), inbound(SOCK)]
 QUOTE = 'User said "you can answer"'
 
 CASES = [
@@ -111,12 +108,6 @@ CASES = [
     ("a send to a sub-agent does not use up the instruction",
      SPAWN + [user("tell the session about the CI"), send("s1", "reviewer"), result("s1", "ok")],
      "x", 'User said "tell the session about the CI"', None, 0),
-    ("a standing grant covers later sends to the peer it was first quoted to",
-     GRANT + [user("okay, carry on")], "peer", 'User said (standing) "you guys collaborate among each other"', None, 0),
-    ("a standing grant does not reach another peer",
-     GRANT, "other", 'User said (standing) "you guys collaborate among each other"', None, 2),
-    ("a grant already quoted to a peer needs no (standing) marker for that peer",
-     GRANT, "peer", 'User said "you guys collaborate among each other"', None, 0),
     ("an instruction covers the conversation with its peer",
      [user("answer to that other session i sent them"),
       send("s1", "peer", 'User said "answer to that other session i sent them"'), result("s1", "ok"),
@@ -143,84 +134,23 @@ CASES = [
      [user("tell the session about the CI"), send("s1", "peer", 'User said "tell the session about the CI"'),
       result("s1", "PreToolUse:SendMessage hook error: BLOCKED"), send("s2", "other", 'User said "x y z w v u"'), result("s2", "ok")],
      "peer", 'User said "tell the session about the CI"', None, 2),
-    ("a standing grant given between sends covers a peer already messaged",
-     [send("s0", "peer", 'User said "something else entirely"'), result("s0", "ok"),
-      user("no need to prompt me like that again. please collaborate fully"),
-      send("s1", "peer", 'User said "another instruction here"'), result("s1", "ok")],
-     "peer", 'User said (standing) "please collaborate fully"', None, 0),
-    ("a grant in casual wording counts",
-     [send("s0", "peer", 'User said "something else entirely"'), result("s0", "ok"),
-      user("lets continue, continue collabing with the other session"), send("s1", "peer"), result("s1", "ok")],
-     "peer", 'User said (standing) "continue collabing with the other session"', None, 0),
-    ("a standing grant does not open a first message to a peer",
-     [user("you guys collaborate among each other"), send("s1", "other"), result("s1", "ok")],
-     "peer", 'User said (standing) "you guys collaborate among each other"', None, 2),
-    ("a refused send does not count as having messaged the peer",
-     [user("you guys collaborate among each other"),
-      send("s1", "peer", 'User said "you guys collaborate among each other"'),
-      result("s1", "PreToolUse:SendMessage hook error: BLOCKED"), send("s2", "other"), result("s2", "ok")],
-     "peer", 'User said (standing) "you guys collaborate among each other"', None, 2),
-    ("a standing grant must be the user's words",
-     GRANT, "peer", 'User said (standing) "collaborate freely with every session"', None, 2),
-    ("a standing grant covers a reply to an inbound peer, by address", REPLY, SOCK, QUOTE, None, 0),
-    ("a standing grant covers a reply to an inbound peer, by from-name", REPLY, "peer-b", QUOTE, None, 0),
-    ("the reply passes marked (standing) too", REPLY, SOCK, 'User said (standing) "you can answer"', None, 0),
-    ("a grant with no inbound message from that peer is refused", REPLY[:-1], SOCK, QUOTE, None, 2),
-    ("an inbound message from X does not open a reply to Y", REPLY, "peer-y", QUOTE, None, 2),
-    ("an inbound peer with a quote that has no stem is refused",
-     [user("tell them hi please"), send("r1", "peer-a", 'User said "tell them hi please"'), result("r1", "ok"),
-      user("carry on"), inbound(SOCK)], SOCK, 'User said "tell them hi please"', None, 2),
-    ("a stale quote is refused with the (standing) hint, not an ask",
-     REPLY[:-1], SOCK, QUOTE, None, 2),
+    ("a reply to a peer that wrote first needs no quote, by address",
+     [user("carry on"), inbound(SOCK)], SOCK, "", None, 0),
+    ("a reply to a peer that wrote first needs no quote, by from-name",
+     [user("carry on"), inbound(SOCK)], "peer-b", "", None, 0),
+    ("a reply passes however many sends came before",
+     [user("tell them about the CI"), send("r1", "peer-a", 'User said "tell them about the CI"'), result("r1", "ok"),
+      inbound(SOCK), send("r2", SOCK), result("r2", "ok")], SOCK, "x", None, 0),
+    ("an inbound message from X does not open a send to Y",
+     [user("carry on"), inbound(SOCK)], "peer-y", "", None, 2),
+    ("a first send to a peer that never wrote stays gated",
+     [user("carry on")], "peer-q", "", None, 2),
+    ("a sub-agent does not reply to a peer either",
+     [user("carry on"), inbound(SOCK)], SOCK, "", "sub-1", 2),
     ("a sub-agent never messages a peer", [user("tell the session about the CI")], "x",
      'User said "tell the session about the CI"', "sub-1", 2),
     ("a sub-agent may hand back to main", [], "main", "", "sub-1", 0),
 ]
-
-
-def sender_cases():
-    """A reply to a peer that asked on the user's word, checked against the sender's transcript."""
-    failed = 0
-    with tempfile.TemporaryDirectory() as cfg:
-        os.makedirs(os.path.join(cfg, "sessions"))
-        os.makedirs(os.path.join(cfg, "projects", "-p"))
-
-        def write(rows, sid):
-            p = os.path.join(cfg, "projects", "-p", sid + ".jsonl")
-            with open(p, "w") as fh:
-                for r in rows:
-                    r.setdefault("sessionId", sid)
-                    fh.write(json.dumps(r) + "\n")
-            return p
-
-        for pid, sid, name in ((111, "me-sid", "notebook-69"), (222, "them-sid", "notebook-0a")):
-            with open(os.path.join(cfg, "sessions", "%d.json" % pid), "w") as fh:
-                json.dump({"pid": pid, "sessionId": sid, "name": name}, fh)
-        write([user("I was thinking of KSK261"), user("ask session notebook-69"),
-               user("tell everyone about the plan")], "them-sid")
-        addr = "uds:/tmp/cc-socks/222.sock"
-        mine = write([user("unrelated work"), inbound(addr, "notebook-0a")], "me-sid")
-
-        def go(to, summary):
-            payload = {"tool_name": "SendMessage", "transcript_path": mine,
-                       "tool_input": {"to": to, "summary": summary, "message": "m"}}
-            env = dict(os.environ, CLAUDE_CONFIG_DIR=cfg)
-            return subprocess.run([sys.executable, "-I", HOOK], input=json.dumps(payload), text=True,
-                                  capture_output=True, env=env).returncode
-
-        for label, to, summary, want in (
-                ("the sender's prompt naming this session passes", "notebook-0a",
-                 'User said (in notebook-0a) "ask session notebook-69"', 0),
-                ("the same, addressed by socket", addr, 'User said "ask session notebook-69"', 0),
-                ("a sender prompt that does not name this session is refused", "notebook-0a",
-                 'User said "tell everyone about the plan"', 2),
-                ("words the user never typed there are refused", "notebook-0a",
-                 'User said "please ask session notebook-69 now"', 2)):
-            got = go(to, summary)
-            if got != want:
-                failed += 1
-                print("FAIL  %s: want exit %s, got %s" % (label, want, got))
-    return failed
 
 
 def main():
@@ -241,14 +171,13 @@ def main():
     if "CLAUDE_CODE_CHILD_SESSION" not in missing.stderr:
         failed += 1
         print("FAIL  missing-transcript refusal does not name the cause: %r" % missing.stderr)
-    # A stale quote's refusal says to mark it (standing), and does not tell the agent to ask the user.
+    # A stale quote's refusal says how a named recipient passes, and does not tell the agent to ask the user.
     stale = [user(ANSWER), send("r1", "peer-a"), result("r1", "ok"), user("carry on")]
-    err = run_err(stale, SOCK, QUOTE)
-    if '(standing) "you can answer"' not in err or "AskUserQuestion" in err:
+    err = run_err(stale, "peer-z", QUOTE)
+    if "named this recipient" not in err or "AskUserQuestion" in err:
         failed += 1
         print("FAIL  stale-quote refusal text: %r" % err)
-    failed += sender_cases()
-    print("\n%d cases, %d failed" % (len(CASES) + 7, failed))
+    print("\n%d cases, %d failed" % (len(CASES) + 3, failed))
     sys.exit(1 if failed else 0)
 
 

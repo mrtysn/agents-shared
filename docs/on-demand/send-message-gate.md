@@ -1,7 +1,7 @@
 # Before a message goes to another session
 
-`hooks/require-user-quote-before-session-message.py` refuses the call when its `summary` does
-not quote the user. Two questions decide whether the quote exists:
+`hooks/require-user-quote-before-session-message.py` refuses a first message to a session when
+its `summary` does not quote the user; a reply to a session that wrote first is not gated. Two questions decide whether the quote exists:
 
 1. **Did the user tell you, in words, to send this or pass it on?** A question or a
    remark about another session ("isn't session X working on that?") is not an
@@ -25,31 +25,15 @@ user's prompt names it: an instruction that names several sessions covers a send
 from that same prompt, in any order (2026-11-20: one prompt named three sessions and the third
 send was refused as stale).
 
-A standing grant reaches further. When the user hands coordination to the
-sessions for good ("you guys collaborate among each other", "no need to ask me"), every
-further send to a peer this session has already messaged may quote it as
-`User said (standing) "…"`, whenever in the session the user typed it. A peer never messaged
-before needs a fresh quote first, and an ordinary instruction cannot be marked standing: the
-quote has to say so in its own words.
-
-A reply to a peer that messaged this session first needs no earlier send. The peer's own
-`<cross-session-message>` identifies it (its `from` address or `from-name`), and a standing quote
-that grants answering ("you can answer", "you can reply", "answer them", "reply to them") covers
-that reply, marked `(standing)` or not, however old the quote is. If the hook refuses a quote the
-user did say, it tells you to mark it `User said (standing) "..."`; do not ask the user again.
-
-A reply to a peer that messaged first also passes when the session that wrote asked on the
-user's word: the quote in `summary` is a prompt the user typed in that sender's own
-transcript, and that prompt names this session ("ask session notebook-69"). The hook finds
-the sender from the inbound `from="uds:/tmp/cc-socks/<pid>.sock"` through
-`~/.claude/sessions/<pid>.json`, and reads the user's words there; the peer's account of
-them counts for nothing.
-
-    summary: User said (in notebook-0a) "ask session notebook-69"
+A reply needs no quote. When the session you are sending to wrote to this one first (the
+transcript holds its `<cross-session-message>`), address it by that message's `from` and send:
+the hook lets it through. Answer its questions in full; never put a credential in a reply.
 
 Provenance: 2026-11-12, after the user wrote "if any other agents asks you questions, I sent
 them, you can answer" and the reply to a peer that then asked questions was refused anyway:
 "didnt I already approve this. why are you tripping on this and asking me again?". 2026-11-28,
 the user typed "ask session notebook-69" in notebook-0a, and this session's reply was refused
 because the instruction was in the other transcript: "I did ask the agent to send a message. it
-is lying or the rule is broken. fix".
+is lying or the rule is broken. fix". 2026-12-02: a peer's question about which files this session held went
+unanswered for want of a quote; the user: "fully answers questions coming from other agent
+sessions. those are also my instructions". Replies now pass with no quote.
