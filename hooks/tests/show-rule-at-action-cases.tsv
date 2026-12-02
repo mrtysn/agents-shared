@@ -101,7 +101,23 @@ pass	Bash	{"command":"cat notes.md"}
 # --- run-tests-before-the-commit-command: a commit chained after a piped test run
 block	Bash	{"command":"hooks/tests/run-x.sh 2>&1 | tail -1 && git commit -q -m \"x\" -- hooks/x.sh && git push -q"}
 block	Bash	{"command":"npm test | grep -c passed && git -C /p/app commit -m x -- src/a.ts"}
-pass	Bash	{"command":"hooks/tests/run-x.sh 2>&1 | tail -1"}
+note	Bash	{"command":"hooks/tests/run-x.sh 2>&1 | tail -1"}
+# --- read-the-test-exit-code: a test run piped into tail, head or grep, with no commit after it
+note	Bash	{"command":"cd /p/app && pytest -q 2>&1 | tail -5"}
+note	Bash	{"command":"npm test 2>&1 | tail"}
+note	Bash	{"command":"pnpm run test | grep -E 'passed|failed'"}
+note	Bash	{"command":"cd /p/x && ./test-app-settings.zsh 2>&1 | tail -1"}
+note	Bash	{"command":"project-lifecycle test 2>&1 | tail -15"}
+note	Bash	{"command":"go test ./... | head -40"}
+pass	Bash	{"command":"out=$(mktemp); pytest -q >\"$out\" 2>&1; echo \"exit $?\"; tail -n 5 \"$out\""}
+pass	Bash	{"command":"set -o pipefail; pytest -q | tail -5"}
+pass	Bash	{"command":"npm test | tail -3; echo ${PIPESTATUS[0]}"}
+pass	Bash	{"command":"git log --oneline | head -3"}
+pass	Bash	{"command":"grep -rn test src | head"}
+pass	Bash	{"command":"cat tests/test_x.py | head -20"}
+note	Bash	{"command":"cd /p && PYTHONPATH=. uv run pytest -x 2>&1 | tail -3"}
+note	Bash	{"command":"zsh hooks/tests/run-refuse-idle-end-of-turn.sh | tail -2"}
+pass	Bash	{"command":"pytest -q && git log | head -3"}
 pass	Bash	{"command":"git log --oneline | head -3 && git status --short"}
 # --- interface-behaviour: a screen file in any kind of project
 note	Write	{"file_path":"/x/scenes/menu.gd","content":"extends Control\n"}
