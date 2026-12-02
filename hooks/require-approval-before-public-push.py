@@ -26,8 +26,13 @@ A push to a public repo passes when the command carries one of two markers, in a
 A push that sends no new commits (a rewind, a branch delete, an up-to-date push) passes with
 no marker. The hook runs before the command, so when a commit is made earlier in the same
 command (commit, merge, pull, cherry-pick, revert, am or rebase, then the push) that commit
-does not exist yet: it counts as outgoing, and for the media check the changed, staged and
-untracked files in the working tree stand in for it. Heredoc bodies are text, not commands,
+does not exist yet: it counts as outgoing (even when other commits are already unpushed, and both
+are checked), and for the media check what it will contain is derived from the command itself: a
+pathspec commit takes the named paths, `commit -a` the modified tracked files, a bare commit what is
+staged now, and untracked files count only when a `git add` earlier in the command names them. A form
+this hook does not confidently recognise (`add -A`, `.` or `-u`, `--amend`, `-i`, `git mv`, merge, pull,
+rebase, stash, `-C`, any other command that may stage or commit) falls back to every changed, staged and untracked file.
+Heredoc bodies are text, not commands,
 and are skipped when looking for a push. Private, internal and non-GitHub remotes pass. Visibility comes from `gh repo view`,
 cached a day under ${XDG_CACHE_HOME:-~/.cache}/agents-shared/repo-visibility/; when it cannot be
 found the push is refused. Provenance: 2026-11-10, a site rebuild full of new personal content
@@ -54,8 +59,21 @@ PUSH = re.compile(r"(?:^|[;&|(\n])\s*git((?:\s+-[Cc]\s+\S+)*)\s+push\b([^;&|\n#]
 MAKES_COMMITS = re.compile(r"(?:^|[;&|(\n])\s*git(?:\s+-[Cc]\s+\S+)*\s+(?:commit|merge|pull|cherry-pick|revert|am|rebase)\b")
 # A heredoc: its opening line, then its body up to the line holding only its delimiter.
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n.*?\n\s*\2\s*(?:\n|$)", re.S)
+# `$(cat <<'EOF' ... EOF)` as a commit message: replaced by a plain word before the command is read.
+CAT_HEREDOC = re.compile(r"\$\(\s*cat\s*<<-?\s*(['\"]?)(\w+)\1[^\n]*\n.*?\n[ \t]*\2[ \t]*\n?\s*\)", re.S)
+REDIRECT = re.compile(r"(?:^|\s)\d*(?:>>?|<)&?\s*(?:[^\s&|;<>]+)?")
+GIT_CMD = re.compile(r"^(?:\w+=\S*\s+)*git((?:\s+-[Cc]\s+\S+)*)\s+([a-z][\w-]*)\b(.*)$", re.S)
+# Git commands that neither stage nor commit anything.
+READ_ONLY = {"status", "diff", "log", "show", "fetch", "rev-parse", "remote", "ls-files", "describe", "config", "tag", "push"}
+COMMIT_FLAGS = {"--quiet", "--verbose", "--no-verify", "--allow-empty", "--allow-empty-message", "--signoff",
+                "--no-gpg-sign", "--only", "--no-post-rewrite", "--no-edit"}
+COMMIT_VALUE_FLAGS = {"--message", "--file"}
+ADD_FLAGS = {"-v", "--verbose", "--ignore-errors", "-N", "--intent-to-add"}
 MARK_CODE = re.compile(r"#\s*public-push:\s*no personal content", re.I)
 MARK_USER = re.compile(r'#\s*public-push:\s*user approved\s+"([^"]+)"', re.I)
+
+COMMIT_FIRST = ("Commit first, then push as a separate command, so the hook reads the commit itself "
+                "instead of guessing what this command will commit.")
 
 HOW = (
     "Before pushing, list what the outgoing commits make public that was not public before:\n"
@@ -190,6 +208,134 @@ def unquote_separators(s):
     return QUOTED.sub(blank, s)
 
 
+def names(d, *args):
+    """File names `git -C d <args>` prints with -z, or None when git fails."""
+    out = git(d, *args)
+    return None if out is None else [f for f in out.split("\0") if f]
+
+
+def broad_files(d):
+    """Every changed, staged or untracked file: the stand-in for a commit this hook cannot read."""
+    return set(names(d, "ls-files", "-z", "--modified", "--others", "--exclude-standard") or []) | \
+        set(names(d, "diff", "--cached", "-z", "--name-only", "--no-renames", "--diff-filter=AM") or [])
+
+
+def parse_commit(args):
+    """(all, paths) for a `git commit` whose every flag is recognised, else None."""
+    try:
+        words = shlex.split(args)
+    except ValueError:
+        return None
+    every, paths, rest, i = False, [], False, 0
+    while i < len(words):
+        w = words[i]
+        i += 1
+        if rest:
+            paths.append(w)
+        elif w == "--":
+            rest = True
+        elif w.startswith("--"):
+            name = w.split("=", 1)[0]
+            if name in COMMIT_VALUE_FLAGS:
+                i += "=" not in w
+            elif name == "--all":
+                every = True
+            elif name not in COMMIT_FLAGS:
+                return None
+        elif w.startswith("-") and len(w) > 1:
+            for j, c in enumerate(w[1:], 2):
+                if c in "mF":
+                    i += j >= len(w)
+                    break
+                elif c == "a":
+                    every = True
+                elif c not in "qvnsoS":
+                    return None
+        else:
+            paths.append(w)
+    return every, paths
+
+
+def parse_add(args):
+    """The paths of a `git add` of named paths only, else None (`-A`, `.`, `-u`, `-p`, `-f`, no path)."""
+    try:
+        words = shlex.split(args)
+    except ValueError:
+        return None
+    paths, rest = [], False
+    for w in words:
+        if rest or not w.startswith("-"):
+            paths.append(w)
+        elif w == "--":
+            rest = True
+        elif w not in ADD_FLAGS:
+            return None
+    return paths or None
+
+
+def plain_paths(paths):
+    """False for a path the shell would rewrite or that names the whole tree."""
+    return all(p not in (".", "..", ":/") and not p.endswith("/.") and not re.search(r"[$`]|^~", p) for p in paths)
+
+
+def pending_files(d, before):
+    """The files the commit made earlier in this command will contain, read from the command itself;
+    every changed, staged and untracked file when a step is not confidently recognised."""
+    text = REDIRECT.sub(" ", before)
+    adds, commits = [], []
+    for seg in re.split(r"&&|\|\||[;&|\n()]", text):
+        seg = seg.strip()
+        if not seg:
+            continue
+        m = GIT_CMD.match(seg)
+        if not m:
+            # Only plainly harmless commands are skipped: anything else (a script, `sh -c`) may stage or commit.
+            if not re.match(r"(?:\w+=\S*\s*$|(?:cd|echo|printf|export|true|false|test|\[|ls|pwd|cat|grep|sleep|set)\b)", seg) \
+                    or re.search(r"\bgit\b", seg):
+                return broad_files(d)
+            continue
+        opts, sub, args = m.groups()
+        if re.search(r"-C\b", opts):
+            return broad_files(d)
+        if sub in READ_ONLY:
+            continue
+        if sub == "add":
+            paths = parse_add(args)
+            if paths is None or not plain_paths(paths):
+                return broad_files(d)
+            adds.append(paths)
+        elif sub == "commit":
+            parsed = parse_commit(args)
+            if parsed is None or not plain_paths(parsed[1]):
+                return broad_files(d)
+            commits.append(parsed)
+        else:
+            return broad_files(d)
+    if not commits:
+        return broad_files(d)
+    listing = ("ls-files", "-z", "--modified", "--others", "--exclude-standard")
+    added = set()
+    for paths in adds:
+        got = names(d, *listing, "--", *paths)
+        if got is None:
+            return broad_files(d)
+        added |= set(got)
+    files = set()
+    for every, paths in commits:
+        if not paths or every:
+            got = names(d, "diff", "-z", "--name-only", "--no-renames", "--diff-filter=AM", *(["HEAD"] if every else ["--cached"]))
+            if got is None:
+                return broad_files(d)
+            files |= set(got) | added
+        if paths:
+            got = names(d, "diff", "HEAD", "-z", "--name-only", "--no-renames", "--diff-filter=AM", "--", *paths)
+            named = names(d, *listing, "--", *paths) if added else []
+            if got is None or named is None:
+                return broad_files(d)
+            files |= set(got) | (added & set(named))
+    return files
+
+
 def approved_push(command):
     """True when the command is a git push carrying the user-approved marker on that line, not a
     command that merely contains the marker text (a test file written through a heredoc)."""
@@ -292,7 +438,7 @@ def main():
 
     d = repo_dir(scan, m.start(1), m.group(1), cwd)
     remote, commits = outgoing(d, m.group(2))
-    pending = not commits and bool(MAKES_COMMITS.search(scan[:m.start()]))
+    pending = bool(MAKES_COMMITS.search(scan[:m.start()]))
     url = git(d, "remote", "get-url", "--push", remote)
     slug = github_slug(url) if url else None
     if not slug or not (commits or pending):
@@ -322,14 +468,18 @@ def main():
         media = ""
         if commits:
             media += git(d, "log", "--format=", "--name-only", "--diff-filter=AM", *commits[:200], "--no-walk") or ""
+        files = set(f for f in media.split("\n") if f)
         if pending:
-            media += "\n" + (git(d, "ls-files", "--modified", "--others", "--exclude-standard") or "")
-            media += "\n" + (git(d, "diff", "--cached", "--name-only", "--diff-filter=AM") or "")
-        found = sorted({f for f in media.split() if MEDIA.search(f)})
+            neat = CAT_HEREDOC.sub("x", command)
+            neat = unquote_separators(HEREDOC.sub(lambda h: h.group(0).split("\n", 1)[0] + "\n", neat))
+            pm = PUSH.search(neat)
+            files |= pending_files(d, neat[:pm.start()] if pm else scan[:m.start()])
+        found = sorted({f for f in files if MEDIA.search(f)})
         if not found:
             return
         refuse(f"{repo} is public and this push adds or changes media, which needs the user's approval: "
-               + ", ".join(found[:8]) + ("…" if len(found) > 8 else "") + ".")
+               + ", ".join(found[:8]) + ("…" if len(found) > 8 else "") + ".\n"
+               + (COMMIT_FIRST if pending else ""))
     what = f"{len(commits)} new commit(s)" if commits else "the commit made earlier in this command"
     refuse(f"{repo} is PUBLIC, and this push sends {what} with no `# public-push:` marker.")
 

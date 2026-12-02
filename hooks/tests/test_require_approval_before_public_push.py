@@ -49,6 +49,39 @@ with open(os.path.join(SAME_IMG, "new.png"), "w") as fh:
     fh.write("png")
 
 
+def synced(name, url, tracked):
+    """A repo whose origin already has every tracked file: nothing is outgoing."""
+    d = repo(name, url, [])
+    for f in tracked:
+        with open(os.path.join(d, f), "w") as fh:
+            fh.write(f)
+        sh(d, "git", "add", f)
+    sh(d, "git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "files")
+    sh(d, "git", "update-ref", "refs/remotes/origin/main", "HEAD")
+    return d
+
+
+def touch(d, f, text="changed"):
+    with open(os.path.join(d, f), "a") as fh:
+        fh.write(text)
+
+
+# Tracked a.js, b.js and pic.png; b.js is modified, junk.png was never added.
+DIRTY = synced("dirty", "git@github.com:t/pub.git", ["a.js", "b.js", "pic.png"])
+touch(DIRTY, "b.js")
+touch(DIRTY, "junk.png")
+# The same, with the tracked image modified instead.
+DIRTY_PIC = synced("dirtypic", "git@github.com:t/pub.git", ["a.js", "b.js", "pic.png"])
+touch(DIRTY_PIC, "pic.png")
+# One staged image and nothing else.
+STAGED_IMG = synced("stagedimg", "git@github.com:t/pub.git", ["a.js"])
+touch(STAGED_IMG, "shot.png")
+sh(STAGED_IMG, "git", "add", "shot.png")
+# One unpushed commit already exists and an untracked image waits.
+HOLE = repo("hole", "git@github.com:t/pub.git", ["a.ts"])
+touch(HOLE, "new.png")
+
+
 def user(text):
     return {"type": "user", "message": {"role": "user", "content": text}}
 
@@ -159,8 +192,50 @@ CASES = [
     ("commit and push in one command, nothing outgoing yet", "git commit -q -m x -- b.ts && git push -q", SAME, [], 2),
     ("commit and push in one command with the marker",
      "git commit -q -m x && git push  # public-push: no personal content", SAME, [], 0),
-    ("commit and push in one command with a new image",
-     "git commit -q -m x && git push  # public-push: no personal content", SAME_IMG, [], 2),
+    ('a bare commit cannot take an untracked image',
+     'git commit -q -m x && git push  # public-push: no personal content', SAME_IMG, [], 0),
+    ('a pathspec commit takes only the named paths',
+     'git commit -q -m x -- b.js && git push  # public-push: no personal content', DIRTY, [], 0),
+    ('a pathspec commit naming a modified image is refused',
+     'git commit -q -m x -- pic.png && git push  # public-push: no personal content', DIRTY_PIC, [], 2),
+    ('a pathspec commit that leaves the modified image out passes',
+     'git commit -q -m x -- b.js && git push  # public-push: no personal content', DIRTY_PIC, [], 0),
+    ('a path written before the flags is a path too',
+     'git commit pic.png -m x && git push  # public-push: no personal content', DIRTY_PIC, [], 2),
+    ('commit -a takes the modified tracked files, not untracked ones',
+     'git commit -am x && git push  # public-push: no personal content', DIRTY, [], 0),
+    ('commit -a with a modified tracked image is refused',
+     'git commit -a -m x && git push  # public-push: no personal content', DIRTY_PIC, [], 2),
+    ('a bare commit with nothing staged passes',
+     'git commit -m x && git push  # public-push: no personal content', DIRTY, [], 0),
+    ('a bare commit with a staged image is refused',
+     'git commit -m x && git push  # public-push: no personal content', STAGED_IMG, [], 2),
+    ('a commit message from a heredoc is read like any other',
+     'git commit -m "$(cat <<\'EOF\'\nadd things\nEOF\n)" -- b.js && git push  # public-push: no personal content', DIRTY, [], 0),
+    ('add of a code file then commit passes',
+     'git add b.js && git commit -m x && git push  # public-push: no personal content', DIRTY, [], 0),
+    ('add of an untracked image then commit is refused',
+     'git add junk.png && git commit -m x && git push  # public-push: no personal content', DIRTY, [], 2),
+    ('add of an untracked image then a pathspec commit naming it is refused',
+     'git add junk.png && git commit -m x -- junk.png && git push  # public-push: no personal content', DIRTY, [], 2),
+    ('add of an image then a pathspec commit of another file passes',
+     'git add junk.png && git commit -m x -- b.js && git push  # public-push: no personal content', DIRTY, [], 0),
+    ('add -A falls back to every untracked file',
+     'git add -A && git commit -m x && git push  # public-push: no personal content', DIRTY, [], 2),
+    ('add . falls back to every untracked file',
+     'git add . && git commit -m x && git push  # public-push: no personal content', DIRTY, [], 2),
+    ('commit --amend falls back to every untracked file',
+     'git commit --amend --no-edit && git push  # public-push: no personal content', DIRTY, [], 2),
+    ('stash pop then commit falls back to every untracked file',
+     'git stash pop && git commit -m x && git push  # public-push: no personal content', DIRTY, [], 2),
+    ('a script that commits falls back to every untracked file',
+     './ship.sh && git commit -m x -- b.js && git push  # public-push: no personal content', DIRTY, [], 2),
+    ('an unrecognised commit flag falls back to every untracked file',
+     'git commit --fixup HEAD && git push  # public-push: no personal content', DIRTY, [], 2),
+    ('one unpushed commit plus an image added in the same command is refused',
+     'git add new.png && git commit -m x && git push  # public-push: no personal content', HOLE, [], 2),
+    ('one unpushed commit plus a code file added in the same command passes',
+     'git add a.ts && git commit -m x && git push  # public-push: no personal content', HOLE, [], 0),
     ("commit and push to a private repo", "git commit -q -m x && git push", PRIV_SAME, [], 0),
     ("a push written inside a heredoc body is text",
      "cat > n.md <<'X'\nso in git commit && git push the commit does\nX\necho done", PUB, [], 0),
