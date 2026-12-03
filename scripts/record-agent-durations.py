@@ -12,7 +12,7 @@ session, a hook or a rule: the only reader is the page this script rebuilds.
 State, under ${XDG_STATE_HOME:-~/.local/state}/agents-shared/agent-durations/:
   items.json       one row per activation of a sub-agent: its brief or a later message to it, up to its hand-back
   sessions.json    per session: when its own transcript was active, and each question to the user with its answer time
-  gates.json       one row per gate record of an adapter repo
+  gates.json       one row per gate record of an adapter repo, passed or (from its "failed" folder) not
   power.jsonl      the Mac's Sleep and Wake lines, copied each run (the system keeps about a week)
   forecasts.jsonl  append-only: one forecast per item and per unit, written when it is first seen
   files.json       the size of each transcript when it was last read
@@ -207,15 +207,16 @@ def read_gates(adapter, gates):
         if not folder:
             continue
         folder = folder if os.path.isabs(folder) else os.path.join(repo, folder)
-        for path in glob.glob(os.path.join(folder, "*.json")):
-            key = f"{repo}:{os.path.basename(path)}"
+        # A gate that also records runs that did not pass keeps them in a "failed" folder beside the passes.
+        for path in glob.glob(os.path.join(folder, "*.json")) + glob.glob(os.path.join(folder, "failed", "*.json")):
+            key = f"{repo}:{os.path.relpath(path, folder)}"
             if key in gates:
                 continue
             record = load(path, None)
             if not isinstance(record, dict) or "time" not in record:
                 continue
             checks = record.get("checks", [])
-            gates[key] = {"repo": repo, "end": record["time"],
+            gates[key] = {"repo": repo, "end": record["time"], "passed": record.get("passed", True),
                           "seconds": sum(c.get("seconds", 0) for c in checks),
                           "waited": sum(c.get("waitedSeconds", 0) for c in checks)}
 
@@ -546,7 +547,11 @@ def self_test():
             entry("assistant", "2026-01-01T12:00:00Z", [{"type": "tool_use", "id": "q1", "name": "AskUserQuestion", "input": {"questions": []}}], sidechain=False),
             entry("user", "2026-01-01T13:30:00Z", [{"type": "tool_result", "tool_use_id": "q1", "content": "ok"}], sidechain=False),
         ]) + "\n")
-        adapter = {"repos": {"/made-up/repo": {"unit_pattern": r"unit (\d+)"}}}
+        gate_folder = Path(tmp) / "gates"
+        (gate_folder / "failed").mkdir(parents=True)
+        (gate_folder / "t1.json").write_text(json.dumps({"time": "2026-01-01T03:00:00Z", "checks": [{"seconds": 60, "waitedSeconds": 30}]}))
+        (gate_folder / "failed/t2-x.json").write_text(json.dumps({"time": "2026-01-01T04:00:00Z", "passed": False, "checks": [{"seconds": 45}]}))
+        adapter = {"repos": {"/made-up/repo": {"unit_pattern": r"unit (\d+)", "gate_records": str(gate_folder)}}}
         state = Path(tmp) / "state"
         now = parse_time("2026-01-02T00:00:00Z").timestamp()
         for path in glob.glob(str(sub / "*.jsonl")):
@@ -574,6 +579,10 @@ def self_test():
         ]
         before = (state / "forecasts.jsonl").read_text()
         run(state, adapter, [str(Path(tmp) / "cfg")], 30, now, pmset, page=False)
+        gate_rows = load(state / "gates.json", {})
+        checks.append(("a passed gate run is kept with its seconds and lock wait", gate_rows["/made-up/repo:t1.json"]["seconds"] == 60
+                       and gate_rows["/made-up/repo:t1.json"]["waited"] == 30 and gate_rows["/made-up/repo:t1.json"]["passed"]))
+        checks.append(("a gate run that did not pass is kept too, marked", gate_rows["/made-up/repo:failed/t2-x.json"]["passed"] is False))
         checks.append(("a second run writes no forecast twice", (state / "forecasts.jsonl").read_text() == before))
         checks.append(("a second run keeps the sleep log as it was", len((state / "power.jsonl").read_text().splitlines()) == 2))
         run(state, adapter, [str(Path(tmp) / "cfg")], 30, now + 2 * 86400, pmset, page=False)

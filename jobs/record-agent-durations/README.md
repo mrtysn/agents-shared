@@ -13,7 +13,8 @@ nothing it writes is read by a session, a hook or a rule. Its one reader is the 
 | the adapter file, when present | per repo: which unit a sub-agent's label names, where a unit's design file is, where gate records are |
 
 The adapter file is `${XDG_CONFIG_HOME:-~/.config}/agents-shared/agent-durations.json`; copy
-`agent-durations.example.json` and fill in real paths. Without it the job still records every
+`agent-durations.example.json` and fill in real paths. A gate folder's `failed` subfolder, where a
+repo keeps records of runs that did not pass, is read as well. Without it the job still records every
 sub-agent, and forecasts no units.
 
 ## What a forecast is
