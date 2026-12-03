@@ -87,5 +87,8 @@ a new build: 2.1.335 was already scanned when it was installed. After the next u
 `syspolicyd` `performScan` query in `jobs/warm-new-claude-build/README.md`: a scan at the job's run
 time and none at the next launch confirms it. A warm-up of about 0.01 s with a scan at the launch
 means `--version` from launchd does not pay the scan, and the job should be removed with
-`project-lifecycle uninstall`. Diagnosis session: 0114a3e5-74c0-4f61-93b6-8999d6dd436b.
+`project-lifecycle uninstall`. A new build shows as a new folder in `~/.local/share/claude/versions/`.
+Run the query within a day of the update: the unified log on this Mac kept only about a day of
+`syspolicyd` lines, so an empty window older than that means no data, not no scan. Diagnosis session:
+0114a3e5-74c0-4f61-93b6-8999d6dd436b.
 
