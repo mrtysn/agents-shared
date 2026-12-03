@@ -78,3 +78,14 @@ was meant to solve. In `.zshrc.base` with a `.zshrc.c02` override it would
 travel correctly, but hook resolution would then depend on the CLI having been
 launched from a login shell, which is not true for desktop-app launches.
 
+## Confirm jobs/warm-new-claude-build on the next Claude Code update
+
+The job (installed Dec 3 2026, every 600 s) runs each new native build once with `--version` so
+macOS's first-launch Gatekeeper scan happens there, not on the next `clo` launch. It has not yet met
+a new build: 2.1.335 was already scanned when it was installed. After the next update, read
+`~/Library/Logs/warm-new-claude-build.log` for `warmed <version> … in ~2 s`, then run the
+`syspolicyd` `performScan` query in `jobs/warm-new-claude-build/README.md`: a scan at the job's run
+time and none at the next launch confirms it. A warm-up of about 0.01 s with a scan at the launch
+means `--version` from launchd does not pay the scan, and the job should be removed with
+`project-lifecycle uninstall`. Diagnosis session: 0114a3e5-74c0-4f61-93b6-8999d6dd436b.
+
