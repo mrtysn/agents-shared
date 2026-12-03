@@ -461,12 +461,13 @@ def build_page(state, item_rows, units, sessions, gates, power):
                       f"{'×' + str(s['miss']) if s else 'none yet'} | {str(s['held']) + '%' if s else 'none yet'} |")
     md += ["", "## Units", "",
            "Units of repos whose adapter names a unit pattern. The miss is split into a count term (more or fewer "
-           "sub-agent activations than its size predicted) and a per-activation term (each ran longer or shorter).", "",
-           "| Unit | Forecast min | Actual min | Count term | Per-activation term |", "|---|---|---|---|---|"]
+           "sub-agent activations than its size predicted) and a per-activation term (each ran longer or shorter). "
+           "Forecast and actual are working minutes.", "",
+           "| Unit | Forecast | Actual | Count | Each |", "|---|---|---|---|---|"]
     by_target = {f["target"]: f for f in forecasts}
     for key, unit in sorted(units.items(), key=lambda kv: kv[1]["start"], reverse=True)[:40]:
         f = by_target.get("unit:" + key, {})
-        name = f"{os.path.basename(unit['repo'])} {unit['unit']}{'' if unit['closed'] else ' (open)'}"
+        name = f"{os.path.basename(unit['repo'])[:20]} {unit['unit']}{'' if unit['closed'] else ', open'}"
         if f.get("minutes") and f.get("agents") and unit["closed"]:
             count = unit["agents"] / f["agents"]
             each = (unit["working_min"] / unit["agents"]) / (f["minutes"] / f["agents"])
@@ -476,14 +477,14 @@ def build_page(state, item_rows, units, sessions, gates, power):
     md += ["", "## Where the hours went", "",
            "Each minute of a session with sub-agents, given to the first clock that fits: some transcript active, "
            "else a recorded gate running, else a question open to the user, else silent. Asleep is the part of "
-           "silent the Mac's sleep log covers.", "",
-           "| Session | Wall h | Working | Gate | Question | Silent | Of it asleep |", "|---|---|---|---|---|---|---|"]
+           "silent the Mac's sleep log covers. All in hours.", "",
+           "| Session | Wall | Working | Gate | Question | Silent | Asleep |", "|---|---|---|---|---|---|---|"]
     asleep = asleep_spans(power)
     rows = []
     for session, sess in sessions.items():
         c = clocks(session, sess, list(item_rows.values()), gates, asleep)
         if c and c["wall_h"] >= 1:
-            rows.append((c["end"], f"| {os.path.basename(sess['cwd']) or '?'} {session[:8]} | {c['wall_h']:.0f} | {c['working_h']:.0f} | "
+            rows.append((c["end"], f"| {(os.path.basename(sess['cwd']) or '?')[:20]} {session[:4]} | {c['wall_h']:.0f} | {c['working_h']:.0f} | "
                          f"{c['gate_h']:.0f} | {c['question_h']:.0f} | {c['silent_h']:.0f} | {c['asleep_h']:.0f} |"))
     md += [row for _, row in sorted(rows, reverse=True)[:30]]
     md += ["", "## Not recorded", "",
