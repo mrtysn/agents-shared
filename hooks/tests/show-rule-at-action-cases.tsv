@@ -161,3 +161,9 @@ block	Bash	{"command":"ln -sf /srv/dev/x/tool /Users/someone/bin/tool"}
 pass	Bash	{"command":"ln -s ~/bin/tool /tmp/tool"}
 pass	Bash	{"command":"ln -s /srv/dev/x/tool ~/.local/bin/tool"}
 pass	Bash	{"command":"ls -l ~/bin/tool"}
+# --- give-a-wait-for-a-line-an-exit: an unbounded wait for a line in a log
+note	Bash	{"command":"until grep -q \"Time Elapsed\" gate.log; do sleep 5; done; tail gate.log"}
+note	Bash	{"command":"cd x && until grep -qF done build.log; do sleep 2; done"}
+pass	Bash	{"command":"until grep -q done build.log || ! kill -0 $pid; do sleep 2; done"}
+pass	Bash	{"command":"grep -q done build.log"}
+pass	Bash	{"command":"echo until grep -q x"}
