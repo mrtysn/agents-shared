@@ -21,9 +21,14 @@ moved: a pull there changes code that a local environment was built for (Nov 202
 ComfyUI 677 commits past the packages in its `.venv`, and it was rolled back), and the owner
 updates those by hand. The tags come from each folder's `origin`, plus any the owner set in the app.
 
+With no argument and no `$DEV_ROOT`, ask which folder holds the repos before running the block.
+`repo-survey` takes one root per run: for several folders, repeat the block's last two commands
+for each. Its exit 1 means a repo is still behind, diverged or dirty, not that the run failed.
+
 ```bash
 git -C "$(dirname "$(dirname "$(readlink -f "$(command -v repo-survey)")")")" pull --ff-only -q
 root="${ARGUMENTS:-$DEV_ROOT}"
+[ -n "$root" ] || { echo "sync-repos: no folder given and DEV_ROOT is unset: ask which" >&2; exit 2; }
 owned="$(mktemp)"
 snapshot="$(local-repos-list api snapshot --root "$root")" &&
   jq -r '.folders[] | select(.tags | any(. == "my" or . == "fork")) | .path' <<< "$snapshot" > "$owned" &&
@@ -44,7 +49,7 @@ Rows whose `action` is `skipped` are folders with neither tag: third-party clone
 no remote (which have nothing to pull). List them in the report by name only, with no state and
 no next step.
 
-With no argument and no `$DEV_ROOT`, ask which folder holds the repos. One JSON object per repo:
+One JSON object per repo:
 `name`, `path`, `branch`, `upstream`, `ahead`, `behind`, `state` (`clean`, `dirty`, `staged`,
 `untracked`, `NO REMOTE`, an operation marker), `action` (`pulled`, `held`, `none`, `skipped`), `reason`
 for a held repo, `pulled.from`/`pulled.to` for a moved one. The script fast-forwards only a repo
