@@ -92,3 +92,25 @@ Run the query within a day of the update: the unified log on this Mac kept only 
 `syspolicyd` lines, so an empty window older than that means no data, not no scan. Diagnosis session:
 0114a3e5-74c0-4f61-93b6-8999d6dd436b.
 
+
+## Trips met in a work session on 2026-12-02 (pointers, not fixes)
+
+Each line: what tripped, where the fix belongs, the evidence. Session
+c12824ff-d242-4ffa-988f-405af1c2973c.
+
+- `hooks/require-absolute-rm.sh` read a redirection written after an absolute target (the usual
+  one that sends errors to the null device) as a second, relative target and blocked the call
+  with "relative path". The fix belongs in that hook's operand parsing, with a case in its tests.
+- An agent spawned with `isolation: worktree` could not write its report to a path outside its
+  worktree: Write and Edit were refused, twice. The reports were written inside the worktree, or
+  returned as text, and copied by the parent. The fix belongs where spawn briefs are described
+  (`docs/size-subagents-to-the-task.md`, or the note of the Agent sizing hook): an isolated agent
+  writes inside its worktree and names the path.
+- `project-lifecycle test` stops at `scripts/check-hooks-wired.py` on a machine whose live settings
+  lack entries the base settings hold (there: `limit-signed-releases.py` under PostToolUse and
+  PostToolUseFailure), while every other step passes. The fix belongs in dev-env's settings import
+  for a live file that was edited in place, or in a message from the check that says to rebuild.
+- Manual steps were handed to the user under `Your steps:` with no reason, and the user asked why
+  three times (17:08 to 18:17 UTC in that session). Candidate home: the `Your steps:` clause of
+  `claude/rules/asking-for-decisions.md`. A project memory for it was refused by
+  `hooks/memory-lint.sh` as not project-scoped.
