@@ -282,12 +282,13 @@ def units_of(item_rows, now):
             continue
         u = units.setdefault(f"{it['repo']}#{it['unit']}", {
             "repo": it["repo"], "unit": it["unit"], "start": it["start"], "last_start": it["start"],
-            "working_min": 0.0, "agents": 0, "closed": True})
+            "working_min": 0.0, "agents": 0, "closed": True, "running": False})
         u["start"] = min(u["start"], it["start"])
         u["last_start"] = max(u["last_start"], it["start"])
         u["working_min"] += it["working_min"]
         u["agents"] += 1
         u["closed"] = u["closed"] and it["closed"]
+        u["running"] = u["running"] or not it["closed"]
     for u in units.values():
         u["closed"] = u["closed"] and (now - parse_time(u["last_start"]).timestamp()) > UNIT_QUIET_H * 3600
     return units
@@ -445,63 +446,125 @@ def run(state_dir, adapter, config_dir_list, days, now, pmset_text, page=True):
     save(state / "units.json", lines_seen)
     summary = f"read {read} sub-agent transcripts, {len(changed_sessions)} sessions; {len(item_rows)} items, {len(new_forecasts)} new forecasts"
     if page:
-        summary += "; " + build_page(state, item_rows, units, sessions, gates, power)
+        summary += "; " + build_page(state, item_rows, units, sessions, gates, power, adapter, now)
     return summary
 
 
-def build_page(state, item_rows, units, sessions, gates, power):
+def unit_name(unit, adapter):
+    """A unit as the reader knows it: its number and the words of its design file's name."""
+    pattern = adapter.get("repos", {}).get(unit["repo"], {}).get("design_glob")
+    try:
+        found = glob.glob(os.path.join(unit["repo"], pattern.format(unit=int(unit["unit"])))) if pattern else []
+    except ValueError:
+        found = []
+    words = re.sub(r"^\d+-", "", os.path.basename(found[0]).rsplit(".", 1)[0]).replace("-", " ") if found else ""
+    return f"{unit['unit']} {words}".strip()[:44]
+
+
+def hours(minutes_value):
+    return f"{minutes_value / 60:.1f} h"
+
+
+def build_page(state, item_rows, units, sessions, gates, power, adapter, now):
     forecasts = [json.loads(line) for line in (state / "forecasts.jsonl").read_text().splitlines() if line.strip()] \
         if (state / "forecasts.jsonl").exists() else []
-    md = ["# Agent durations", ""]
-    md += ["## Forecast scores", "",
-           "A forecast is written when an item or a unit is first seen. Live means it was written while the work was "
-           "still open; replay means the work had already ended, and only earlier work was used. Typical miss is the "
-           "median factor between forecast and actual working minutes, in either direction.", "",
-           "| Forecast | When written | Scored | Typical miss | 80% bound held |", "|---|---|---|---|---|"]
-    for title, prefix, lookup in (("One sub-agent activation, from earlier ones of its kind (control)", "item:", item_rows),
-                                  ("One unit, from its design's length (provisional)", "unit:", units)):
-        for replay in (False, True):
-            rows = []
-            for f in forecasts:
-                target = lookup.get(f["target"][len(prefix):]) if f["target"].startswith(prefix) else None
-                if target and target["closed"] and f["replay"] == replay and f.get("minutes"):
-                    rows.append((target["working_min"], f["minutes"], f["bound80"]))
-            s = score(rows)
-            md.append(f"| {title} | {'replay' if replay else 'live'} | {s['n'] if s else 0} | "
-                      f"{'×' + str(s['miss']) if s else 'none yet'} | {str(s['held']) + '%' if s else 'none yet'} |")
-    md += ["", "## Units", "",
-           "Units of repos whose adapter names a unit pattern. The miss is split into a count term (more or fewer "
-           "sub-agent activations than its size predicted) and a per-activation term (each ran longer or shorter). "
-           "Forecast and actual are working minutes.", "",
-           "| Unit | Forecast | Actual | Count | Each |", "|---|---|---|---|---|"]
     by_target = {f["target"]: f for f in forecasts}
-    for key, unit in sorted(units.items(), key=lambda kv: kv[1]["start"], reverse=True)[:40]:
+    ordered = sorted(units.items(), key=lambda kv: kv[1]["last_start"], reverse=True)
+    # In progress: not closed yet. Running, listed first: a sub-agent of the unit has not handed back. The rest
+    # are between sub-agents, and the ledger cannot tell a pause from the end until the unit has stayed quiet.
+    open_units = [(k, u) for k, u in ordered if u["running"]] + [(k, u) for k, u in ordered if not u["running"] and not u["closed"]]
+    running = [(k, u) for k, u in open_units if u["running"]]
+    closed_units = [(k, u) for k, u in ordered if u["closed"]]
+
+    def scored(prefix, lookup, replay):
+        rows = []
+        for f in forecasts:
+            target = lookup.get(f["target"][len(prefix):]) if f["target"].startswith(prefix) else None
+            if target and target["closed"] and f["replay"] == replay and f.get("minutes"):
+                rows.append((target["working_min"], f["minutes"], f["bound80"]))
+        return score(rows)
+
+    def open_row(key, unit):
         f = by_target.get("unit:" + key, {})
-        name = f"{os.path.basename(unit['repo'])[:20]} {unit['unit']}{'' if unit['closed'] else ', open'}"
-        if f.get("minutes") and f.get("agents") and unit["closed"]:
-            count = unit["agents"] / f["agents"]
-            each = (unit["working_min"] / unit["agents"]) / (f["minutes"] / f["agents"])
-            md.append(f"| {name} | {f['minutes']:.0f} | {unit['working_min']:.0f} | ×{count:.2f} | ×{each:.2f} |")
-        else:
-            md.append(f"| {name} | {format(f['minutes'], '.0f') if f.get('minutes') else 'no basis'} | {unit['working_min']:.0f} | | |")
-    md += ["", "## Where the hours went", "",
-           "Each minute of a session with sub-agents, given to the first clock that fits: some transcript active, "
-           "else a recorded gate running, else a question open to the user, else silent. Asleep is the part of "
-           "silent the Mac's sleep log covers. All in hours.", "",
-           "| Session | Wall | Working | Gate | Question | Silent | Asleep |", "|---|---|---|---|---|---|---|"]
+        mark = " · running" if unit["running"] else ""
+        if not f.get("minutes"):
+            return f"| {unit_name(unit, adapter)}{mark} | no basis | {hours(unit['working_min'])} | |"
+        left = f["minutes"] - unit["working_min"]
+        state_words = f"{hours(left)} left" if left >= 0 else f"**over by {hours(-left)}**"
+        return f"| {unit_name(unit, adapter)}{mark} | {hours(f['minutes'])} | {hours(unit['working_min'])} | {state_words} |"
+
+    def closed_row(key, unit):
+        f = by_target.get("unit:" + key, {})
+        if not (f.get("minutes") and f.get("agents")):
+            return f"| {unit_name(unit, adapter)} | no basis | {hours(unit['working_min'])} | | |"
+        count = unit["agents"] / f["agents"]
+        each = (unit["working_min"] / unit["agents"]) / (f["minutes"] / f["agents"])
+        why = f"{count:.1f}× the sub-agents" if abs(math.log(count)) > abs(math.log(each)) else f"each ran {each:.1f}× as long"
+        return (f"| {unit_name(unit, adapter)} | {hours(f['minutes'])} | {hours(unit['working_min'])} | "
+                f"×{unit['working_min'] / f['minutes']:.2f} | {why} |")
+
     asleep = asleep_spans(power)
-    rows = []
+    session_rows = []
     for session, sess in sessions.items():
         c = clocks(session, sess, list(item_rows.values()), gates, asleep)
         if c and c["wall_h"] >= 1:
-            rows.append((c["end"], f"| {(os.path.basename(sess['cwd']) or '?')[:20]} {session[:4]} | {c['wall_h']:.0f} | {c['working_h']:.0f} | "
-                         f"{c['gate_h']:.0f} | {c['question_h']:.0f} | {c['silent_h']:.0f} | {c['asleep_h']:.0f} |"))
-    md += [row for _, row in sorted(rows, reverse=True)[:30]]
-    md += ["", "## Not recorded", "",
-           "- Time a prompt was held for a permission answer: no file records it, so it sits inside silent.",
-           "- Whether a silent stretch was the user away or a stall, beyond what the sleep log explains.",
-           "- Gate runs that failed, where a repo's gate writes a record for passed runs only.",
-           f"- The sleep log reaches back about a week before its first copy; {len(power)} lines are kept so far.", ""]
+            session_rows.append((c["end"], f"| {(os.path.basename(sess['cwd']) or '?')[:20]} {session[:4]} | {c['wall_h']:.0f} | "
+                                 f"{c['working_h']:.0f} | {c['gate_h']:.0f} | {c['question_h']:.0f} | {c['silent_h']:.0f} |"))
+    session_rows = [row for _, row in sorted(session_rows, reverse=True)]
+
+    live_unit, replay_unit = scored("unit:", units, False), scored("unit:", units, True)
+    over = [(u["working_min"] - by_target["unit:" + k]["minutes"], k, u) for k, u in running
+            if by_target.get("unit:" + k, {}).get("minutes") and u["working_min"] > by_target["unit:" + k]["minutes"]]
+    read_at = dt.datetime.fromtimestamp(now).strftime("%b %-d, %H:%M")
+    md = ["# Agent durations", "", "## Now", ""]
+    if over:
+        worst = max(over)
+        md.append(f"**Look at unit {unit_name(worst[2], adapter)}: it is {hours(worst[0])} over its forecast and still running.** "
+                  f"{len(over)} of {len(running)} running units are over.")
+    elif running:
+        md.append(f"**All {len(running)} running units are inside their forecast.** Nothing needs a look.")
+    else:
+        md.append("**No unit is running.**")
+    md += ["", f"- Last read: {read_at}. {len(item_rows)} sub-agent activations in the ledger.",
+           f"- Units forecast before the work and since scored: {live_unit['n'] if live_unit else 0}"
+           + (f", typical miss ×{live_unit['miss']}." if live_unit else ". The first score appears when such a unit closes."),
+           f"- Units forecast in replay, over past work: {replay_unit['n'] if replay_unit else 0}"
+           + (f", typical miss ×{replay_unit['miss']}, bound held {replay_unit['held']}%." if replay_unit else "."), ""]
+
+    md += ["## Units in progress", "",
+           "Working hours, forecast from the design's length. Running units first, then those between sub-agents: "
+           "the ledger cannot tell a pause from the end until a unit has been quiet for two days.", "",
+           "| Unit | Forecast | So far | Left |", "|---|---|---|---|"]
+    md += [open_row(k, u) for k, u in open_units[:5]] or ["| none | | | |"]
+    if len(open_units) > 5:
+        md += ["", f"{len(open_units) - 5} more are in the full list at the end."]
+
+    md += ["", "## Last closed units", "", "Quiet for two days, so scored: how far each landed from its forecast, and the larger reason.", "",
+           "| Unit | Forecast | Actual | Miss | Why |", "|---|---|---|---|---|"]
+    md += [closed_row(k, u) for k, u in closed_units[:5]] or ["| none | | | | |"]
+
+    md += ["", "## Where the hours went", "",
+           "The five sessions with sub-agents that were active last. Hours: some transcript active, a gate running, "
+           "a question open to you, and silent.", "",
+           "| Session | Wall | Working | Gate | Question | Silent |", "|---|---|---|---|---|---|"]
+    md += session_rows[:5] or ["| none | | | | | |"]
+
+    control = scored("item:", item_rows, True)
+    md += ["", "## What it cannot see", "",
+           "- Time a prompt was held for a permission answer. It sits inside silent.",
+           "- Whether a silent stretch was you away or a stall, beyond what the Mac's sleep log explains.",
+           "- Gate runs that failed, in a repo whose gate records passes only.", "",
+           "## Full lists", "",
+           f"Control, for comparison: forecasting one sub-agent activation from earlier ones of its kind misses by "
+           f"×{control['miss'] if control else '?'} over {control['n'] if control else 0} activations. "
+           "The unit forecast has to stay below that to be worth keeping.", "",
+           "### Every unit in progress", "", "| Unit | Forecast | So far | Left |", "|---|---|---|---|"]
+    md += [open_row(k, u) for k, u in open_units] or ["| none | | | |"]
+    md += ["", "### Every closed unit", "", "| Unit | Forecast | Actual | Miss | Why |", "|---|---|---|---|---|"]
+    md += [closed_row(k, u) for k, u in closed_units] or ["| none | | | | |"]
+    md += ["", "### Every session", "", "| Session | Wall | Working | Gate | Question | Silent |", "|---|---|---|---|---|---|"]
+    md += session_rows[:40] or ["| none | | | | | |"]
+    md.append("")
     (state / "agent-durations.md").write_text("\n".join(md))
     tool = shutil.which("project-lifecycle")
     if not tool:
