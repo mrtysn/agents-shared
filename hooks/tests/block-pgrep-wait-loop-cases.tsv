@@ -1,0 +1,63 @@
+# Cases for block-pgrep-wait-loop.py — one per line: <verdict><TAB><command>
+#
+# verdict is `pass` (hook exits 0) or `block` (hook exits 2); `pass-monitor` and `block-monitor`
+# send the case as a Monitor call. `\n` in a command is a newline, `\\` a backslash.
+# --- refused: a wait while a listing finds a fixed text
+block	while pgrep -f "check-commit.zsh docs/modules" >/dev/null; do sleep 20; done; cat out.txt
+block	while pgrep -f check-commit.zsh; do sleep 30; done; tail -5 gate.log
+block	while pgrep -lf "check-commit" > /dev/null; do sleep 5; done
+block	while pgrep -fl "check-commit" > /dev/null; do sleep 5; done
+block	while pgrep -af 'check-commit' >/dev/null 2>&1; do sleep 5; done
+block	while pgrep -u $USER -f "check-commit" >/dev/null; do sleep 5; done
+block	while [ -n "$(pgrep -f check-commit)" ]; do sleep 10; done
+block	while [[ -n "$(pgrep -f "check-commit")" ]]; do sleep 10; done
+block	while test -n "$(pgrep -f check-commit)"; do sleep 10; done
+block	until [ -z "$(pgrep -f check-commit)" ]; do sleep 10; done
+block	until ! pgrep -f "check-commit" >/dev/null; do sleep 10; done
+block	while ps aux | grep check-commit | grep -v grep >/dev/null; do sleep 10; done
+block	while ps -ef | grep "check-commit"; do sleep 10; done
+block	while ps aux | grep -q "[c]heck-commit"; do sleep 10; done
+block	while pgrep -f "[c]heck-commit" >/dev/null; do sleep 10; done
+block	cd /repo && while pgrep -f "check-commit" >/dev/null\ndo\n  sleep 20\ndone
+block	echo start; while pgrep -f x; do sleep 1; done
+block	(while pgrep -f x; do sleep 1; done) &
+block	if true; then while pgrep -f "x y"; do sleep 1; done; fi
+block	while [ $(pgrep -f check-commit | wc -l) -gt 0 ]; do sleep 5; done
+block	while pgrep -f "check-commit" >/dev/null; do sleep 5; done; echo "done # not a comment"
+block	echo "it's"; while pgrep -f check-commit; do sleep 5; done
+block-monitor	while pgrep -f "check-commit" >/dev/null; do sleep 20; done; echo finished
+block-monitor	until ! pgrep -f check-commit; do sleep 20; done
+# --- passed: other waits
+pass	while pgrep -x node >/dev/null; do sleep 5; done
+pass	while kill -0 $pid 2>/dev/null; do sleep 10; done
+pass	while kill -0 "$pid"; do sleep 10; done
+pass	while ps -p $pid >/dev/null; do sleep 10; done
+pass	while ps -p $pid -o stat= | grep -q R; do sleep 10; done
+pass	until pgrep -f "check-commit" >/dev/null; do sleep 2; done
+pass	until [ -n "$(pgrep -f check-commit)" ]; do sleep 2; done
+pass	while ! pgrep -f "check-commit" >/dev/null; do sleep 2; done
+pass	while [ -z "$(pgrep -f check-commit)" ]; do sleep 2; done
+pass	for i in $(seq 1 30); do pgrep -f "check-commit" >/dev/null || break; sleep 10; done
+pass	pat="check-commit"; while pgrep -f "$pat" >/dev/null; do sleep 5; done
+pass	while pgrep -f $PATTERN >/dev/null; do sleep 5; done
+pass	while ps aux | grep "$pat" | grep -v "$self"; do sleep 5; done
+pass	until grep -q "Time Elapsed" gate.log; do sleep 5; done
+# --- passed: every non-loop use of pgrep, and text that only mentions a loop
+pass	pgrep -f "check-commit"
+pass	pgrep -fl check-commit | head -3
+pass	if pgrep -f check-commit >/dev/null; then echo running; fi
+pass	ps aux | grep check-commit
+pass	pkill -f "check-commit"
+pass	echo "while pgrep -f check-commit; do sleep 5; done"
+pass	echo 'while pgrep -f check-commit; do sleep 5; done'
+pass	grep -n "while pgrep -f" notes.md
+pass	grep 'until ! pgrep -f x' hooks/*.sh
+pass	git commit -m "refuse while pgrep -f loops"
+pass	git commit -m "refuse\n\nwhile pgrep -f x; do sleep 1; done\n"
+pass	cat > w.sh <<'EOT'\nwhile pgrep -f check-commit; do sleep 5; done\nEOT\nbash w.sh --check
+pass	cat <<EOT\nuntil ! pgrep -f x; do sleep 1; done\nEOT
+pass	cat <<-EOT\n\twhile pgrep -f x; do sleep 1; done\n\tEOT
+pass	# while pgrep -f x; do sleep 1; done\nls
+pass	echo ok # while pgrep -f x; do sleep 1; done
+pass-monitor	while kill -0 $pid; do sleep 5; done; echo finished
+pass-monitor	until grep -q "Time Elapsed" gate.log; do sleep 5; done
