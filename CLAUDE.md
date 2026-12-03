@@ -35,7 +35,8 @@ are self-describing and a hand-kept list drifts. Use `ls`.
   show at the action
 - `jobs/<name>/` — scheduled jobs kept by launchd through `project-lifecycle`, one
   manifest each (`jobs/rule-failure-survey/` counts rule failures daily;
-  `jobs/warm-new-claude-build/` runs each new Claude Code build once so macOS scans it early)
+  `jobs/warm-new-claude-build/` runs each new Claude Code build once so macOS scans it early;
+  `jobs/record-agent-durations/` records how long sub-agent work takes and scores its own forecasts)
 
 ## Command File Format
 

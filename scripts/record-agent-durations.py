@@ -1,0 +1,599 @@
+#!/usr/bin/env python3
+"""Record how long agent work takes, forecast it before it ends, and score the forecasts.
+
+Reads Claude Code transcripts through transcript_items (sub-agent transcripts, and the main
+transcript of every session that has sub-agents), the gate records and design files of repos
+named in a local adapter file, and the Mac's sleep and wake log. Nothing here is read by a
+session, a hook or a rule: the only reader is the page this script rebuilds.
+
+  record-agent-durations.py run [--days N] [--no-page]   read what changed, forecast, rebuild the page
+  record-agent-durations.py self-test                    prove the ledger on made-up transcripts
+
+State, under ${XDG_STATE_HOME:-~/.local/state}/agents-shared/agent-durations/:
+  items.json       one row per activation of a sub-agent: its brief or a later message to it, up to its hand-back
+  sessions.json    per session: when its own transcript was active, and each question to the user with its answer time
+  gates.json       one row per gate record of an adapter repo
+  power.jsonl      the Mac's Sleep and Wake lines, copied each run (the system keeps about a week)
+  forecasts.jsonl  append-only: one forecast per item and per unit, written when it is first seen
+  files.json       the size of each transcript when it was last read
+  agent-durations.html  the page
+
+Adapter file, ${XDG_CONFIG_HOME:-~/.config}/agents-shared/agent-durations.json (optional; see
+jobs/record-agent-durations/agent-durations.example.json):
+  {"repos": {"<repo root>": {"unit_pattern": "<regex, group 1 is the unit>",
+                             "design_glob": "<path under the root, {unit} is the number>",
+                             "gate_records": "<folder of gate record .json files>"}}}
+
+A forecast written while its item is still open is "live". One written for an item that was
+already closed when first seen is "replay": it uses only items that started earlier, and is
+scored apart. An item is closed when a later activation of the same sub-agent exists, or when
+its last entry is the sub-agent's reply or hand-back and the transcript has been unchanged for 20 minutes.
+A message that reaches a sub-agent after it handed back starts a new activation; one that arrives
+while it works does not.
+A sub-agent that is merely quiet (waiting on a test run or a lock) stays open; one whose transcript
+has not changed for a day with no hand-back is closed as abandoned and stays in the ledger.
+"""
+
+import argparse
+import datetime as dt
+import glob
+import json
+import math
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from claude_dirs import config_dirs  # noqa: E402
+from transcript_items import items  # noqa: E402
+
+GAP_MIN = 15          # a longer silence between two entries is not working time
+QUIET_SEC = 1200      # a transcript unchanged this long, ending on a reply, is a closed activation
+ABANDONED_SEC = 86400 # a transcript unchanged this long with no hand-back was abandoned
+UNIT_QUIET_H = 48     # a unit with no activation started this recently, all closed, is closed
+ITEM_BASIS = 5        # earlier items needed before an item is forecast
+UNIT_BASIS = 3        # earlier units needed before a unit is forecast
+KINDS = [
+    ("second opinion", r"^vet|blind review|critique|second opinion"),
+    ("trace", r"\btrace"),
+    ("review", r"^review|fix.check|^check |audit"),
+    ("fix", r"\bfix"),
+    ("design", r"^(design|amend|rewrite|reconcile)"),
+    ("build", r"build|^continue|^finish|pieces? \d|implement"),
+]
+ALL_GROUPS = {"user", "assistant", "agents", "calls", "tools"}
+MESSAGE = "The coordinator sent a message"   # how a message to a sub-agent opens in its own transcript
+
+
+def parse_time(s):
+    return dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
+
+
+def iso(t):
+    return t.astimezone(dt.timezone.utc).isoformat(timespec="seconds")
+
+
+def minutes(a, b):
+    return (b - a).total_seconds() / 60
+
+
+def intervals(times):
+    """Stretches of activity: consecutive entries at most GAP_MIN apart, as [start, end] pairs."""
+    out = []
+    for t in sorted(times):
+        if out and minutes(out[-1][1], t) <= GAP_MIN:
+            out[-1][1] = t
+        else:
+            out.append([t, t])
+    return out
+
+
+def median(xs):
+    xs = sorted(xs)
+    return xs[len(xs) // 2]
+
+
+def quantile(xs, q):
+    xs = sorted(xs)
+    return xs[min(len(xs) - 1, int(q * len(xs)))]
+
+
+def load(path, default):
+    try:
+        return json.loads(Path(path).read_text())
+    except (OSError, json.JSONDecodeError):
+        return default
+
+
+def save(path, value):
+    path = Path(path)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(value, ensure_ascii=False, indent=0))
+    tmp.replace(path)
+
+
+def kind_of(label):
+    low = label.lower()
+    for kind, pattern in KINDS:
+        if re.search(pattern, low):
+            return kind
+    return "other"
+
+
+def repo_of(cwd, adapter):
+    """The repo an item belongs to: the adapter root its cwd is under, else its cwd without a worktree suffix."""
+    root = cwd.split("/.claude/worktrees/")[0]
+    for known in adapter.get("repos", {}):
+        if root == known or root.startswith(known.rstrip("/") + "/"):
+            return known
+    return root
+
+
+def unit_of(label, repo, adapter):
+    pattern = adapter.get("repos", {}).get(repo, {}).get("unit_pattern")
+    m = re.search(pattern, label, re.I) if pattern else None
+    return m.group(1) if m else None
+
+
+def handed_back(rows):
+    """True when the last entry that is not injected text is the sub-agent's reply or its hand-back call."""
+    for it in reversed(rows):
+        if it["group"] == "user":
+            continue
+        return it["group"] == "assistant" or "SubagentHandback" in it["label"]
+    return False
+
+
+def read_subagent(path, meta, session, adapter, now, mtime):
+    """The activations of one sub-agent transcript, as item rows."""
+    rows = [it for it in items(path, want=ALL_GROUPS) if it["time"]]
+    if not rows:
+        return []
+    agent = os.path.basename(path)[len("agent-"):-len(".jsonl")]
+    starts = [0] + [i for i in range(1, len(rows)) if rows[i]["text"].startswith(MESSAGE) and handed_back(rows[:i])]
+    out = []
+    for n, first in enumerate(starts):
+        last = starts[n + 1] if n + 1 < len(starts) else len(rows)
+        part = rows[first:last]
+        spans = intervals(parse_time(it["time"]) for it in part)
+        if n == 0:
+            label = meta.get("description") or part[0]["text"].strip().split("\n")[0][:80]
+        else:
+            label = (part[0]["text"].split("\n", 1) + [""])[1].strip().split("\n")[0][:80]
+        cwd = next((it["cwd"] for it in part if it["cwd"]), "")
+        repo = repo_of(cwd, adapter)
+        later = n + 1 < len(starts)
+        done = later or (handed_back(part) and now - mtime > QUIET_SEC)
+        abandoned = not done and now - mtime > ABANDONED_SEC
+        closed = done or abandoned
+        out.append({
+            "id": f"{agent}:{n}", "agent": agent, "session": session, "repo": repo, "label": label,
+            "kind": kind_of(label), "unit": unit_of(label, repo, adapter), "model": meta.get("model", ""),
+            "start": iso(spans[0][0]), "end": iso(spans[-1][1]),
+            "working_min": round(sum(minutes(a, b) for a, b in spans), 1),
+            "quiet_min": round(minutes(spans[0][0], spans[-1][1]) - sum(minutes(a, b) for a, b in spans), 1),
+            "spans": [[iso(a), iso(b)] for a, b in spans], "closed": closed,
+            "outcome": "abandoned" if abandoned else "handed back" if done else "open",
+        })
+    return out
+
+
+def read_session(path):
+    """When a session's own transcript was active, and each question to the user with the time of its answer."""
+    times, questions, open_ask, cwd = [], [], None, ""
+    for it in items(path, want=ALL_GROUPS):
+        if not it["time"]:
+            continue
+        t = parse_time(it["time"])
+        times.append(t)
+        cwd = cwd or it["cwd"]
+        if it["label"] == "ASK":
+            open_ask = t
+        elif it["label"] == "RESULT AskUserQuestion" and open_ask:
+            questions.append([iso(open_ask), iso(t)])
+            open_ask = None
+    if open_ask:
+        questions.append([iso(open_ask), None])
+    return {"cwd": cwd, "spans": [[iso(a), iso(b)] for a, b in intervals(times)], "questions": questions}
+
+
+def read_gates(adapter, gates):
+    for repo, conf in adapter.get("repos", {}).items():
+        folder = conf.get("gate_records")
+        if not folder:
+            continue
+        folder = folder if os.path.isabs(folder) else os.path.join(repo, folder)
+        for path in glob.glob(os.path.join(folder, "*.json")):
+            key = f"{repo}:{os.path.basename(path)}"
+            if key in gates:
+                continue
+            record = load(path, None)
+            if not isinstance(record, dict) or "time" not in record:
+                continue
+            checks = record.get("checks", [])
+            gates[key] = {"repo": repo, "end": record["time"],
+                          "seconds": sum(c.get("seconds", 0) for c in checks),
+                          "waited": sum(c.get("waitedSeconds", 0) for c in checks)}
+
+
+def read_power(path, pmset_text):
+    """Append the Sleep and Wake lines not yet kept. Returns every kept line as (time, event)."""
+    kept = []
+    if os.path.exists(path):
+        kept = [json.loads(line) for line in Path(path).read_text().splitlines() if line.strip()]
+    seen = {(r["time"], r["event"]) for r in kept}
+    new = []
+    for line in pmset_text.splitlines():
+        m = re.match(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) ([+-]\d{4}) (Sleep|Wake) ", line)
+        if not m:
+            continue
+        t = iso(dt.datetime.strptime(m.group(1) + m.group(2), "%Y-%m-%d %H:%M:%S%z"))
+        if (t, m.group(3)) not in seen:
+            seen.add((t, m.group(3)))
+            new.append({"time": t, "event": m.group(3)})
+    if new:
+        with open(path, "a") as fh:
+            for r in new:
+                fh.write(json.dumps(r) + "\n")
+    return sorted(kept + new, key=lambda r: r["time"])
+
+
+def asleep_spans(power):
+    out, since = [], None
+    for r in power:
+        if r["event"] == "Sleep":
+            since = since or parse_time(r["time"])
+        elif since:
+            out.append((since, parse_time(r["time"])))
+            since = None
+    return out
+
+
+def design_lines(repo, conf, unit, before):
+    """Lines of a unit's design file as committed before a time; the working file when git has none."""
+    pattern = conf.get("design_glob")
+    if not pattern:
+        return 0
+    try:
+        number = int(unit)
+    except ValueError:
+        return 0
+    found = glob.glob(os.path.join(repo, pattern.format(unit=number)))
+    if not found:
+        return 0
+    rel = os.path.relpath(found[0], repo)
+    sha = subprocess.run(["git", "-C", repo, "log", "-1", "--format=%H", "--before=" + before, "--", rel],
+                         capture_output=True, text=True).stdout.strip()
+    if sha:
+        return subprocess.run(["git", "-C", repo, "show", f"{sha}:{rel}"], capture_output=True, text=True).stdout.count("\n")
+    return Path(found[0]).read_text(errors="replace").count("\n")
+
+
+def units_of(item_rows, now):
+    """Units as the sum of their activations: key -> row."""
+    units = {}
+    for it in item_rows:
+        if not it["unit"]:
+            continue
+        u = units.setdefault(f"{it['repo']}#{it['unit']}", {
+            "repo": it["repo"], "unit": it["unit"], "start": it["start"], "last_start": it["start"],
+            "working_min": 0.0, "agents": 0, "closed": True})
+        u["start"] = min(u["start"], it["start"])
+        u["last_start"] = max(u["last_start"], it["start"])
+        u["working_min"] += it["working_min"]
+        u["agents"] += 1
+        u["closed"] = u["closed"] and it["closed"]
+    for u in units.values():
+        u["closed"] = u["closed"] and (now - parse_time(u["last_start"]).timestamp()) > UNIT_QUIET_H * 3600
+    return units
+
+
+def forecast_item(it, item_rows):
+    """The control forecast: the median of earlier closed items of the same repo and kind, widening when too few."""
+    earlier = [x for x in item_rows if x["closed"] and x["end"] < it["start"]]
+    for basis, pool in (("repo and kind", [x for x in earlier if x["repo"] == it["repo"] and x["kind"] == it["kind"]]),
+                        ("kind", [x for x in earlier if x["kind"] == it["kind"]]),
+                        ("all items", earlier)):
+        if len(pool) >= ITEM_BASIS:
+            values = [x["working_min"] for x in pool]
+            return {"basis": basis, "n": len(pool), "minutes": round(median(values), 1), "bound80": round(quantile(values, 0.8), 1)}
+    return {"basis": None, "n": len(earlier), "minutes": None, "bound80": None}
+
+
+def forecast_unit(unit, units, lines):
+    """A unit's working time from its design's length: lines times the minutes per line of earlier closed units."""
+    earlier = [u for u in units.values() if u["repo"] == unit["repo"] and u["closed"] and u.get("lines")
+               and u["last_start"] < unit["start"]]
+    if not lines or len(earlier) < UNIT_BASIS:
+        return {"basis": None, "n": len(earlier), "minutes": None, "bound80": None, "lines": lines}
+    rate = median([u["working_min"] / u["lines"] for u in earlier])
+    ratios = [u["working_min"] / (rate * u["lines"]) for u in earlier]
+    return {"basis": "design lines", "n": len(earlier), "lines": lines, "minutes": round(rate * lines, 1),
+            "bound80": round(rate * lines * quantile(ratios, 0.8), 1),
+            "agents": round(median([u["agents"] / u["lines"] for u in earlier]) * lines, 2)}
+
+
+def score(rows):
+    """Typical miss factor and how often the 80% bound held, over (actual, forecast, bound) triples."""
+    rows = [r for r in rows if r[0] > 0 and r[1]]
+    if not rows:
+        return None
+    errors = [abs(math.log(a / f)) for a, f, _ in rows]
+    return {"n": len(rows), "miss": round(math.exp(median(errors)), 2),
+            "held": round(100 * sum(1 for a, _, b in rows if a <= b) / len(rows))}
+
+
+def clocks(session, sess, item_rows, gates, asleep):
+    """Each minute of a session, given to the first clock that fits: working, gate, question open, silent."""
+    spans = [(parse_time(a), parse_time(b)) for a, b in sess["spans"]]
+    for it in item_rows:
+        if it["session"] == session:
+            spans += [(parse_time(a), parse_time(b)) for a, b in it["spans"]]
+    if not spans:
+        return None
+    t0, t1 = min(a for a, _ in spans), max(b for _, b in spans)
+    n = int(minutes(t0, t1)) + 1
+    state = [0] * n   # 0 silent, 1 question, 2 gate, 3 working
+
+    def paint(a, b, value):
+        for m in range(max(0, int(minutes(t0, a))), min(n, int(minutes(t0, b)) + 1)):
+            state[m] = max(state[m], value)
+
+    repo_roots = {it["repo"] for it in item_rows if it["session"] == session}
+    for a, b in ((parse_time(q[0]), parse_time(q[1]) if q[1] else t1) for q in sess["questions"]):
+        paint(a, b, 1)
+    for g in gates.values():
+        if g["repo"] in repo_roots:
+            end = parse_time(g["end"])
+            paint(end - dt.timedelta(seconds=g["seconds"] + g["waited"]), end, 2)
+    for a, b in spans:
+        paint(a, b, 3)
+    asleep_min = 0
+    for a, b in asleep:
+        for m in range(max(0, int(minutes(t0, a))), min(n, int(minutes(t0, b)) + 1)):
+            asleep_min += state[m] == 0
+    stretches, run = [], 0
+    for value in state + [3]:
+        if value == 0:
+            run += 1
+        else:
+            if run > 30:
+                stretches.append(run)
+            run = 0
+    return {"start": iso(t0), "end": iso(t1), "wall_h": n / 60, "working_h": state.count(3) / 60,
+            "gate_h": state.count(2) / 60, "question_h": state.count(1) / 60, "silent_h": state.count(0) / 60,
+            "asleep_h": asleep_min / 60, "long_silences_h": sorted((round(x / 60, 1) for x in stretches), reverse=True)}
+
+
+def run(state_dir, adapter, config_dir_list, days, now, pmset_text, page=True):
+    state = Path(state_dir)
+    state.mkdir(parents=True, exist_ok=True)
+    item_rows = load(state / "items.json", {})
+    sessions = load(state / "sessions.json", {})
+    gates = load(state / "gates.json", {})
+    sizes = load(state / "files.json", {})
+    known_forecasts = set()
+    if (state / "forecasts.jsonl").exists():
+        known_forecasts = {json.loads(line)["target"] for line in (state / "forecasts.jsonl").read_text().splitlines() if line.strip()}
+    cutoff = now - days * 86400
+    changed_sessions, read = set(), 0
+    for cfg in config_dir_list:
+        for path in sorted(glob.glob(f"{cfg}/projects/*/*/subagents/agent-*.jsonl")):
+            stat = os.stat(path)
+            session_dir = os.path.dirname(os.path.dirname(path))
+            agent = os.path.basename(path)[len("agent-"):-len(".jsonl")]
+            last = f"{agent}:"
+            still_open = any(k.startswith(last) and not v["closed"] for k, v in item_rows.items())
+            if stat.st_mtime < cutoff or (sizes.get(path) == stat.st_size and not still_open):
+                continue
+            meta = load(path[:-len(".jsonl")] + ".meta.json", {})
+            session = os.path.basename(session_dir)
+            for row in read_subagent(path, meta, session, adapter, now, stat.st_mtime):
+                row["first_seen"] = item_rows.get(row["id"], {}).get("first_seen", iso(dt.datetime.fromtimestamp(now, dt.timezone.utc)))
+                row["seen_open"] = item_rows.get(row["id"], {}).get("seen_open", not row["closed"])
+                item_rows[row["id"]] = row
+            sizes[path] = stat.st_size
+            changed_sessions.add(session_dir)
+            read += 1
+    for session_dir in sorted(changed_sessions):
+        main = session_dir + ".jsonl"
+        if os.path.exists(main):
+            sessions[os.path.basename(session_dir)] = read_session(main)
+    read_gates(adapter, gates)
+    power = read_power(state / "power.jsonl", pmset_text)
+
+    ordered = sorted(item_rows.values(), key=lambda r: r["start"])
+    new_forecasts = []
+    for it in ordered:
+        if "item:" + it["id"] in known_forecasts:
+            continue
+        new_forecasts.append({"target": "item:" + it["id"], "written": iso(dt.datetime.fromtimestamp(now, dt.timezone.utc)),
+                              "replay": not it["seen_open"], **forecast_item(it, ordered)})
+    units = units_of(ordered, now)
+    lines_seen = load(state / "units.json", {})
+    for key, unit in sorted(units.items(), key=lambda kv: kv[1]["start"]):
+        if key not in lines_seen:
+            lines_seen[key] = design_lines(unit["repo"], adapter.get("repos", {}).get(unit["repo"], {}), unit["unit"], unit["start"])
+        unit["lines"] = lines_seen[key]
+    for key, unit in sorted(units.items(), key=lambda kv: kv[1]["start"]):
+        if "unit:" + key in known_forecasts:
+            continue
+        new_forecasts.append({"target": "unit:" + key, "written": iso(dt.datetime.fromtimestamp(now, dt.timezone.utc)),
+                              "replay": unit["closed"], **forecast_unit(unit, units, unit["lines"])})
+    if new_forecasts:
+        with open(state / "forecasts.jsonl", "a") as fh:
+            for row in new_forecasts:
+                fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+    save(state / "items.json", item_rows)
+    save(state / "sessions.json", sessions)
+    save(state / "gates.json", gates)
+    save(state / "files.json", sizes)
+    save(state / "units.json", lines_seen)
+    summary = f"read {read} sub-agent transcripts, {len(changed_sessions)} sessions; {len(item_rows)} items, {len(new_forecasts)} new forecasts"
+    if page:
+        summary += "; " + build_page(state, item_rows, units, sessions, gates, power)
+    return summary
+
+
+def build_page(state, item_rows, units, sessions, gates, power):
+    forecasts = [json.loads(line) for line in (state / "forecasts.jsonl").read_text().splitlines() if line.strip()] \
+        if (state / "forecasts.jsonl").exists() else []
+    md = ["# Agent durations", ""]
+    md += ["## Forecast scores", "",
+           "A forecast is written when an item or a unit is first seen. Live means it was written while the work was "
+           "still open; replay means the work had already ended, and only earlier work was used. Typical miss is the "
+           "median factor between forecast and actual working minutes, in either direction.", "",
+           "| Forecast | When written | Scored | Typical miss | 80% bound held |", "|---|---|---|---|---|"]
+    for title, prefix, lookup in (("One sub-agent activation, from earlier ones of its kind (control)", "item:", item_rows),
+                                  ("One unit, from its design's length (provisional)", "unit:", units)):
+        for replay in (False, True):
+            rows = []
+            for f in forecasts:
+                target = lookup.get(f["target"][len(prefix):]) if f["target"].startswith(prefix) else None
+                if target and target["closed"] and f["replay"] == replay and f.get("minutes"):
+                    rows.append((target["working_min"], f["minutes"], f["bound80"]))
+            s = score(rows)
+            md.append(f"| {title} | {'replay' if replay else 'live'} | {s['n'] if s else 0} | "
+                      f"{'×' + str(s['miss']) if s else 'none yet'} | {str(s['held']) + '%' if s else 'none yet'} |")
+    md += ["", "## Units", "",
+           "Units of repos whose adapter names a unit pattern. The miss is split into a count term (more or fewer "
+           "sub-agent activations than its size predicted) and a per-activation term (each ran longer or shorter).", "",
+           "| Unit | Forecast min | Actual min | Count term | Per-activation term |", "|---|---|---|---|---|"]
+    by_target = {f["target"]: f for f in forecasts}
+    for key, unit in sorted(units.items(), key=lambda kv: kv[1]["start"], reverse=True)[:40]:
+        f = by_target.get("unit:" + key, {})
+        name = f"{os.path.basename(unit['repo'])} {unit['unit']}{'' if unit['closed'] else ' (open)'}"
+        if f.get("minutes") and f.get("agents") and unit["closed"]:
+            count = unit["agents"] / f["agents"]
+            each = (unit["working_min"] / unit["agents"]) / (f["minutes"] / f["agents"])
+            md.append(f"| {name} | {f['minutes']:.0f} | {unit['working_min']:.0f} | ×{count:.2f} | ×{each:.2f} |")
+        else:
+            md.append(f"| {name} | {format(f['minutes'], '.0f') if f.get('minutes') else 'no basis'} | {unit['working_min']:.0f} | | |")
+    md += ["", "## Where the hours went", "",
+           "Each minute of a session with sub-agents, given to the first clock that fits: some transcript active, "
+           "else a recorded gate running, else a question open to the user, else silent. Asleep is the part of "
+           "silent the Mac's sleep log covers.", "",
+           "| Session | Wall h | Working | Gate | Question | Silent | Of it asleep |", "|---|---|---|---|---|---|---|"]
+    asleep = asleep_spans(power)
+    rows = []
+    for session, sess in sessions.items():
+        c = clocks(session, sess, list(item_rows.values()), gates, asleep)
+        if c and c["wall_h"] >= 1:
+            rows.append((c["end"], f"| {os.path.basename(sess['cwd']) or '?'} {session[:8]} | {c['wall_h']:.0f} | {c['working_h']:.0f} | "
+                         f"{c['gate_h']:.0f} | {c['question_h']:.0f} | {c['silent_h']:.0f} | {c['asleep_h']:.0f} |"))
+    md += [row for _, row in sorted(rows, reverse=True)[:30]]
+    md += ["", "## Not recorded", "",
+           "- Time a prompt was held for a permission answer: no file records it, so it sits inside silent.",
+           "- Whether a silent stretch was the user away or a stall, beyond what the sleep log explains.",
+           "- Gate runs that failed, where a repo's gate writes a record for passed runs only.",
+           f"- The sleep log reaches back about a week before its first copy; {len(power)} lines are kept so far.", ""]
+    (state / "agent-durations.md").write_text("\n".join(md))
+    tool = shutil.which("project-lifecycle")
+    if not tool:
+        return "page not rebuilt: project-lifecycle is not on PATH"
+    done = subprocess.run([tool, "page-new", "--from-markdown", str(state / "agent-durations.md"), "--mode", "report",
+                           "--inline", "--replace", "--out", str(state / "agent-durations.html")], capture_output=True, text=True)
+    if done.returncode:
+        raise SystemExit(f"record-agent-durations: page-new failed: {done.stderr.strip() or done.stdout.strip()}")
+    return f"page {state / 'agent-durations.html'}"
+
+
+def self_test():
+    def entry(kind, time, content, sidechain=True):
+        return json.dumps({"type": kind, "timestamp": time, "cwd": "/made-up/repo", "isSidechain": sidechain,
+                           "message": {"content": content}})
+
+    def text(words):
+        return [{"type": "text", "text": words}]
+
+    with tempfile.TemporaryDirectory() as tmp:
+        project = Path(tmp) / "cfg/projects/-made-up-repo"
+        sub = project / "S1/subagents"
+        sub.mkdir(parents=True)
+        # Sub-agents a1..a6 each work 10, 20, .. 60 minutes; a1 is later sent a second message.
+        for n in range(1, 7):
+            lines = [entry("user", f"2026-01-01T0{n}:00:00Z", f"Build unit {n}")]
+            lines += [entry("assistant", f"2026-01-01T0{n}:{m:02d}:00Z", text("step")) for m in range(10, n * 10, 10)]
+            lines.append(entry("assistant", f"2026-01-01T0{n}:{n * 10 - 1:02d}:00Z", text("done")))
+            if n == 1:
+                lines += [entry("user", "2026-01-01T09:00:00Z", MESSAGE + " while you were working:\nFix unit 1 review findings"),
+                          entry("assistant", "2026-01-01T09:05:00Z", text("fixed"))]
+            (sub / f"agent-a{n}.jsonl").write_text("\n".join(lines) + "\n")
+            (sub / f"agent-a{n}.meta.json").write_text(json.dumps({"description": f"Build unit {n}", "model": "m"}))
+        # a7 is still open: its last entry is a tool call with no result.
+        (sub / "agent-a7.jsonl").write_text("\n".join([
+            entry("user", "2026-01-01T10:00:00Z", "Build unit 7"),
+            entry("assistant", "2026-01-01T10:05:00Z", [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "make test"}}]),
+            entry("user", "2026-01-01T10:06:00Z", MESSAGE + " while you were working:\nAlso run the linter"),
+        ]) + "\n")
+        (sub / "agent-a7.meta.json").write_text(json.dumps({"description": "Build unit 7"}))
+        (project / "S1.jsonl").write_text("\n".join([
+            entry("user", "2026-01-01T00:55:00Z", "run the units", sidechain=False),
+            entry("assistant", "2026-01-01T12:00:00Z", [{"type": "tool_use", "id": "q1", "name": "AskUserQuestion", "input": {"questions": []}}], sidechain=False),
+            entry("user", "2026-01-01T13:30:00Z", [{"type": "tool_result", "tool_use_id": "q1", "content": "ok"}], sidechain=False),
+        ]) + "\n")
+        adapter = {"repos": {"/made-up/repo": {"unit_pattern": r"unit (\d+)"}}}
+        state = Path(tmp) / "state"
+        now = parse_time("2026-01-02T00:00:00Z").timestamp()
+        for path in glob.glob(str(sub / "*.jsonl")):
+            os.utime(path, (now - 7200, now - 7200))
+        pmset = "2026-01-01 11:00:00 +0000 Sleep   \tEntering Sleep\n2026-01-01 11:30:00 +0000 Wake   \tWake\nnoise\n"
+        run(state, adapter, [str(Path(tmp) / "cfg")], 30, now, pmset, page=False)
+        rows = load(state / "items.json", {})
+        forecasts = [json.loads(line) for line in (state / "forecasts.jsonl").read_text().splitlines()]
+        sess = load(state / "sessions.json", {})["S1"]
+        checks = [
+            ("eight activations from seven transcripts", len(rows) == 8),
+            ("a second message is its own activation", rows["a1:1"]["label"] == "Fix unit 1 review findings" and rows["a1:1"]["kind"] == "fix"),
+            ("working minutes are the active span", rows["a3:0"]["working_min"] == 29.0),
+            ("a gap over 15 minutes is not working time", rows["a1:0"]["working_min"] == 9.0),
+            ("an activation ending on a reply and unchanged is closed", rows["a6:0"]["closed"]),
+            ("an activation ending on a tool call stays open", not rows["a7:0"]["closed"]),
+            ("a message that arrives mid-work starts no activation", "a7:1" not in rows),
+            ("the unit comes from the adapter pattern", rows["a4:0"]["unit"] == "4" and rows["a4:0"]["repo"] == "/made-up/repo"),
+            ("a closed item first seen closed gets a replay forecast", next(f for f in forecasts if f["target"] == "item:a6:0")["replay"]),
+            ("an open item gets a live forecast", not next(f for f in forecasts if f["target"] == "item:a7:0")["replay"]),
+            ("a forecast uses only earlier items", next(f for f in forecasts if f["target"] == "item:a6:0")["minutes"] == 29.0),
+            ("too few earlier items gives no number", next(f for f in forecasts if f["target"] == "item:a3:0")["minutes"] is None),
+            ("the question and its answer time are kept", sess["questions"] == [["2026-01-01T12:00:00+00:00", "2026-01-01T13:30:00+00:00"]]),
+            ("the sleep and wake lines are kept once", len((state / "power.jsonl").read_text().splitlines()) == 2),
+        ]
+        before = (state / "forecasts.jsonl").read_text()
+        run(state, adapter, [str(Path(tmp) / "cfg")], 30, now, pmset, page=False)
+        checks.append(("a second run writes no forecast twice", (state / "forecasts.jsonl").read_text() == before))
+        checks.append(("a second run keeps the sleep log as it was", len((state / "power.jsonl").read_text().splitlines()) == 2))
+        run(state, adapter, [str(Path(tmp) / "cfg")], 30, now + 2 * 86400, pmset, page=False)
+        late = load(state / "items.json", {})
+        checks.append(("a day with no hand-back closes an activation as abandoned", late["a7:0"]["closed"] and late["a7:0"]["outcome"] == "abandoned"))
+        checks.append(("a handed-back activation says so", late["a6:0"]["outcome"] == "handed back"))
+        c = clocks("S1", sess, list(load(state / "items.json", {}).values()), {}, asleep_spans(read_power(state / "power.jsonl", "")))
+        checks.append(("the open question is its own clock", 1.4 < c["question_h"] < 1.6))
+        checks.append(("silence the sleep log covers is counted", 0.4 < c["asleep_h"] < 0.6))
+    failed = [name for name, ok in checks if not ok]
+    for name, ok in checks:
+        print(("ok    " if ok else "FAIL  ") + name)
+    return 1 if failed else 0
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    sub = ap.add_subparsers(dest="verb", required=True)
+    r = sub.add_parser("run")
+    r.add_argument("--days", type=int, default=30, help="read transcripts changed in the last N days (default 30)")
+    r.add_argument("--no-page", action="store_true")
+    sub.add_parser("self-test")
+    a = ap.parse_args()
+    if a.verb == "self-test":
+        sys.exit(self_test())
+    state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "agents-shared/agent-durations"
+    adapter = load(Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "agents-shared/agent-durations.json", {})
+    pmset = subprocess.run(["pmset", "-g", "log"], capture_output=True, text=True).stdout if shutil.which("pmset") else ""
+    print("record-agent-durations: " + run(state, adapter, config_dirs(), a.days, dt.datetime.now().timestamp(), pmset, page=not a.no_page))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,9 @@
+{
+  "repos": {
+    "/absolute/path/to/a/repo": {
+      "unit_pattern": "units? (\\d+)",
+      "design_glob": "docs/design/units/{unit:02d}-*.md",
+      "gate_records": ".git/gate-records"
+    }
+  }
+}

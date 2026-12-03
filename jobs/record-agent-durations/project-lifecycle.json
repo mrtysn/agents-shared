@@ -1,0 +1,30 @@
+{
+  "kind": "launchd-job",
+  "name": "Record Agent Durations",
+  "tool": "record-agent-durations",
+  "test": [
+    {
+      "name": "parses",
+      "run": [
+        "zsh",
+        "-n",
+        "scripts/record-agent-durations.zsh"
+      ]
+    },
+    {
+      "name": "ledger on made-up transcripts",
+      "run": [
+        "python3",
+        "../../scripts/record-agent-durations.py",
+        "self-test"
+      ]
+    }
+  ],
+  "launchd_job": {
+    "command": [
+      "/bin/zsh",
+      "{repo}/scripts/record-agent-durations.zsh"
+    ],
+    "interval": 600
+  }
+}

@@ -1,0 +1,39 @@
+# Record Agent Durations
+
+Every 10 minutes this job records how long agent work takes, forecasts each piece of work when it
+first sees it, and scores the forecasts once the work has ended. It runs beside the sessions:
+nothing it writes is read by a session, a hook or a rule. Its one reader is the page it rebuilds,
+`${XDG_STATE_HOME:-~/.local/state}/agents-shared/agent-durations/agent-durations.html`.
+
+| It reads | For |
+|---|---|
+| sub-agent transcripts, through `scripts/transcript_items.py` | one row per activation of a sub-agent: its brief, or a later message to it, up to its hand-back |
+| the main transcript of each session that has sub-agents | when the session itself was active, and how long each question to the user stayed open |
+| `pmset -g log` | the Mac's sleep and wake lines, copied each run because the system keeps about a week |
+| the adapter file, when present | per repo: which unit a sub-agent's label names, where a unit's design file is, where gate records are |
+
+The adapter file is `${XDG_CONFIG_HOME:-~/.config}/agents-shared/agent-durations.json`; copy
+`agent-durations.example.json` and fill in real paths. Without it the job still records every
+sub-agent, and forecasts no units.
+
+## What a forecast is
+
+- **Per activation (the control):** the median working minutes of earlier closed activations of
+  the same repo and kind. It is kept to show what a size-blind forecast scores.
+- **Per unit:** the unit's design lines times the minutes per line of earlier closed units of the
+  same repo. Its miss is split into a count term (more activations than its size predicted) and a
+  per-activation term (each ran longer).
+
+A forecast is written once, to `forecasts.jsonl`, and never edited. One written while the work
+was open is live; one written for work that had already ended is replay, uses only earlier work,
+and is scored apart. Working minutes count gaps of 15 minutes or less between a transcript's
+entries.
+
+## What it cannot see
+
+Time a prompt was held for a permission answer, whether a silent stretch was the user away or a
+stall, and gate runs that failed where a repo records passes only. The page lists these.
+
+- `project-lifecycle test` parses the script and runs the ledger on made-up transcripts;
+  `project-lifecycle run` runs the job once now.
+- `scripts/record-agent-durations.py run --days N` reads further back on a first run (default 30).
