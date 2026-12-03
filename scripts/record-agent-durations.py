@@ -310,8 +310,17 @@ def forecast_unit(unit, units, lines):
                and u["last_start"] < unit["start"]]
     if not lines or len(earlier) < UNIT_BASIS:
         return {"basis": None, "n": len(earlier), "minutes": None, "bound80": None, "lines": lines}
+    earlier.sort(key=lambda u: u["start"])
     rate = median([u["working_min"] / u["lines"] for u in earlier])
-    ratios = [u["working_min"] / (rate * u["lines"]) for u in earlier]
+    # The bound comes from how far each earlier unit landed from the forecast it would itself have been
+    # given by the units before it. Ratios against today's rate are too flattering: the rate was fitted
+    # to the same units.
+    ratios = []
+    for i in range(UNIT_BASIS, len(earlier)):
+        past = median([u["working_min"] / u["lines"] for u in earlier[:i]])
+        ratios.append(earlier[i]["working_min"] / (past * earlier[i]["lines"]))
+    if len(ratios) < UNIT_BASIS:
+        ratios = [max(u["working_min"] / (rate * u["lines"]) for u in earlier)]
     return {"basis": "design lines", "n": len(earlier), "lines": lines, "minutes": round(rate * lines, 1),
             "bound80": round(rate * lines * quantile(ratios, 0.8), 1),
             "agents": round(median([u["agents"] / u["lines"] for u in earlier]) * lines, 2)}
@@ -574,6 +583,17 @@ def self_test():
         c = clocks("S1", sess, list(load(state / "items.json", {}).values()), {}, asleep_spans(read_power(state / "power.jsonl", "")))
         checks.append(("the open question is its own clock", 1.4 < c["question_h"] < 1.6))
         checks.append(("silence the sleep log covers is counted", 0.4 < c["asleep_h"] < 0.6))
+    def made_up_unit(n, minutes_per_line):
+        return {"repo": "/r", "closed": True, "lines": 100, "agents": 2, "working_min": 100 * minutes_per_line,
+                "start": f"2026-01-{n:02d}T00:00:00+00:00", "last_start": f"2026-01-{n:02d}T00:00:00+00:00"}
+
+    rising = {str(n): made_up_unit(n, 0.2 * n) for n in range(1, 9)}
+    new = {"repo": "/r", "start": "2026-02-01T00:00:00+00:00"}
+    f = forecast_unit(new, rising, 100)
+    in_sample = max(u["working_min"] for u in rising.values() if u["working_min"] <= f["minutes"] * 1.5)
+    checks.append(("a unit is forecast from lines times the earlier rate", f["minutes"] == 100.0))
+    checks.append(("its bound reflects how far earlier forecasts missed", f["bound80"] > in_sample))
+    checks.append(("too few earlier units gives no unit forecast", forecast_unit(new, dict(list(rising.items())[:2]), 100)["minutes"] is None))
     failed = [name for name, ok in checks if not ok]
     for name, ok in checks:
         print(("ok    " if ok else "FAIL  ") + name)
