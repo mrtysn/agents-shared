@@ -34,7 +34,8 @@ are self-describing and a hand-kept list drifts. Use `ls`.
   is never loaded as an instruction; `docs/on-demand/` holds rule text that hooks
   show at the action
 - `jobs/<name>/` — scheduled jobs kept by launchd through `project-lifecycle`, one
-  manifest each (`jobs/rule-failure-survey/` counts rule failures daily)
+  manifest each (`jobs/rule-failure-survey/` counts rule failures daily;
+  `jobs/warm-new-claude-build/` runs each new Claude Code build once so macOS scans it early)
 
 ## Command File Format
 

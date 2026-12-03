@@ -1,0 +1,22 @@
+{
+  "kind": "launchd-job",
+  "name": "Warm New Claude Build",
+  "tool": "warm-new-claude-build",
+  "test": [
+    {
+      "name": "parses",
+      "run": [
+        "zsh",
+        "-n",
+        "scripts/warm-new-claude-build.zsh"
+      ]
+    }
+  ],
+  "launchd_job": {
+    "command": [
+      "/bin/zsh",
+      "{repo}/scripts/warm-new-claude-build.zsh"
+    ],
+    "interval": 600
+  }
+}
