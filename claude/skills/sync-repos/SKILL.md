@@ -1,5 +1,5 @@
 ---
-description: Bring the owner's repos under the dev root (tagged my or fork by local-repos-list; third-party clones are left alone) up to date with their remotes. Runs `repo-survey --pull`, which fast-forwards each repo that can move with no conflict, then settles the repos it held back (diverged, uncommitted files in the way, a rebase in progress), asks which installed tools to rebuild and which apps to relaunch, and wires hooks a pull of agents-shared brought into the settings they are built from. Use when the user says "sync with git", "pull everything", "sync my repos", "update all repos", or invokes /sync-repos.
+description: Bring the owner's repos under the dev root (tagged my or fork by local-repos-list; third-party clones are left alone) up to date with their remotes. Runs `repo-survey --pull`, which fast-forwards each repo that can move with no conflict, then settles the repos it held back (diverged, uncommitted files in the way, a rebase in progress), asks which installed tools to rebuild and which apps to relaunch, and brings the live Claude settings and hooks in line with the files they are built from. Use when the user says "sync with git", "pull everything", "sync my repos", "update all repos", or invokes /sync-repos.
 argument-hint: "[root folder, default $DEV_ROOT]"
 allowed-tools: Bash, Read, AskUserQuestion
 ---
@@ -96,31 +96,39 @@ background agent or menu bar app itself; a windowed app the user is not working 
 running and named once ("rebuilt; quit and reopen X"); a repo whose `CLAUDE.md` reserves
 relaunching to the user wins. Never relaunch with a plain `open`.
 
-## 4. Hooks a pull brought
+## 4. Claude settings and hooks
 
-A hook runs only once a `settings.json` names it, and an install does not add the entry. When
-agents-shared was pulled or settled, check the live settings against its README's hooks table:
+A hook runs only once a `settings.json` names it, and an install does not add the entry. On the
+owner's machines each config folder's live `settings.json` is built from dev-env (the base
+`agents/claude/settings.json` plus its profile's overlays), so a pull can leave it behind with
+no hook gap to show for it. Every run, whatever was pulled, do both checks for every config
+folder, from the dev-env folder:
 
 ```bash
-"$AGENTS_SHARED/scripts/check-hooks-wired.py"
+for dir in ${(f)"$(agents/claude/settings-profile.sh dirs)"}; do
+  agents/claude/settings-profile.sh check "$dir"
+  CLAUDE_CONFIG_DIR="$dir" "$AGENTS_SHARED/scripts/check-hooks-wired.py"
+done
 ```
 
-Exit 0 is silent. On exit 1, each line is one gap: `not wired: hooks/<name> under <event>`, or
-`missing script: <event> runs hooks/<name>` for a hook the pull removed or renamed. Settle them
-in the file the live settings are built from, never in the live file alone, which the next build
-overwrites. On the owner's machines that is dev-env's `agents/claude/settings.json` (or a
-profile overlay under `agents/claude/overlays/`; the README row says "personal profile only"
-when the hook belongs in the personal one):
+With both exiting 0 for every folder there is nothing to do. `check-hooks-wired.py` compares the
+live file with the README's hooks table: `not wired: hooks/<name> under <event>`, or
+`missing script: <event> runs hooks/<name>` for a hook a pull removed or renamed.
+`settings-profile.sh check` compares the live file with what dev-env would build. Settle every
+difference in the file the live settings are built from, never in the live file alone, which the
+next build overwrites. A README row saying "personal profile only" or "work profile only" names
+the overlay its hook belongs in.
 
 1. Read dev-env's README section on `settings.json` before editing it.
-2. Compare the live file with what dev-env would build, before changing anything:
-   `agents/claude/settings-profile.sh check "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"`. The
-   rebuild rewrites the whole file, so every difference it names other than the gap is an
-   edit made in the live file only, and the rebuild erases it. Settle each one first: port it
+2. A rebuild rewrites the whole file, so settle each difference before one. Something only
+   dev-env has arrives with the rebuild. Something only the live file has is erased by it: port it
    into dev-env, or ask the owner with AskUserQuestion whether it may go, naming the key and
-   what dropping it does. Never rebuild over one unasked. (Nov 2026: a rebuild for one hook
-   would have reset the default model and dropped a timeout added to the iTerm `cc-status`
-   hooks by hand.)
+   what dropping it does. `git log -p -- agents/claude` tells a hand edit from an entry dev-env
+   moved out of the base: a moved hook whose README row still names this folder's profile goes
+   into that profile's overlay. A setting for this machine alone goes in the untracked
+   `agents/claude/overlays/<profile>.local.json`. Never rebuild over a live-only difference
+   unasked. (Nov 2026: a rebuild for one hook would have reset the default model and dropped a
+   timeout added to the iTerm `cc-status` hooks by hand.)
 3. Add one entry per gap the base lacks, in the form the neighbouring entries use: the same
    `paths.local.sh` / `$AGENTS_SHARED_DIR` guard, `exec` of the script, `exit 0`, a 5 s
    timeout. Remove the entry of a missing script. The base often has the entry already, and
@@ -133,8 +141,8 @@ when the hook belongs in the personal one):
    exit 0.
 5. Commit and push dev-env per the commit rule.
 
-Where no such source exists (`settings-profile.sh` is absent), the live file is the source:
-edit it, and say so in the report. The new entry takes effect in sessions started afterwards.
+Where no such source exists (`settings-profile.sh` is absent), run `check-hooks-wired.py` alone;
+the live file is the source: edit it, and say so in the report. The new entry takes effect in sessions started afterwards.
 
 ## 5. Report
 
