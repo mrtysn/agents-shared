@@ -14,7 +14,7 @@ For each documented (hook, event) pair, a settings entry under that event must n
 script, as `$AGENTS_SHARED_DIR/hooks/<name>`, `$AGENTS_SHARED/hooks/<name>` or
 `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/<name>` (init-global.sh links hooks there). A row
 whose events name no hook event ("any", for a probe) is not checked. A row marked "personal
-profile only" is checked only when the config folder's profile is personal.
+profile only" or "work profile only" is checked only when the config folder has that profile.
 
 In the other direction, a settings entry that names `$AGENTS_SHARED_DIR/hooks/<name>` or
 `$AGENTS_SHARED/hooks/<name>` for a script this checkout does not have is reported too.
@@ -36,6 +36,7 @@ EVENTS = (
 )
 ROW = re.compile(r"^\|\s*`hooks/([^`/]+)`([^|]*)\|([^|]*(?:\\\|[^|]*)*)\|")
 EVENT_WORD = re.compile(r"\b(" + "|".join(EVENTS) + r")\b")
+PROFILE_ONLY = re.compile(r"\b(personal|work) profile only\b")
 OWN_REF = re.compile(r"\$\{?AGENTS_SHARED(?:_DIR)?(?::-[^}]*)?\}?/hooks/([A-Za-z0-9._-]+)")
 LINK_REF = re.compile(r"\.claude\}?/hooks/([A-Za-z0-9._-]+)")
 
@@ -43,7 +44,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 
 
 def documented(readme):
-    """{hook name: (set of events, personal-only)} from the README's hooks table."""
+    """{hook name: (set of events, the one profile it is for or None)} from the README's hooks table."""
     out = {}
     for line in readme.splitlines():
         m = ROW.match(line)
@@ -52,7 +53,8 @@ def documented(readme):
         name, note, events = m.group(1), m.group(2), m.group(3)
         found = set(EVENT_WORD.findall(events))
         if found:
-            out[name] = (found, "personal profile only" in note)
+            only = PROFILE_ONLY.search(note)
+            out[name] = (found, only.group(1) if only else None)
     return out
 
 
@@ -99,8 +101,8 @@ def main():
     by_event, own = wired(settings)
 
     gaps = []
-    for name, (events, personal_only) in sorted(docs.items()):
-        if personal_only and profile != "personal":
+    for name, (events, only) in sorted(docs.items()):
+        if only and profile != only:
             continue
         for event in sorted(events):
             if name not in by_event.get(event, set()):

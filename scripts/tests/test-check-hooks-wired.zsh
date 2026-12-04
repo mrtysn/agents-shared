@@ -9,7 +9,7 @@ trap 'rm -rf -- "$dir"' EXIT
 fail=0 n=0
 
 mkdir -p "$dir/hooks"
-for h in guard.sh start.zsh probe.sh personal.sh; do : > "$dir/hooks/$h"; done
+for h in guard.sh start.zsh probe.sh personal.sh work.sh; do : > "$dir/hooks/$h"; done
 cat > "$dir/README.md" <<'EOF'
 | Hook | Event | What it does |
 |---|---|---|
@@ -17,6 +17,7 @@ cat > "$dir/README.md" <<'EOF'
 | `hooks/start.zsh` | SessionStart, SessionEnd | Records something |
 | `hooks/probe.sh` | any | Probe |
 | `hooks/personal.sh` (forwards to `hooks/personal/`; personal profile only) | PostToolUse (`Edit`) | Notes something |
+| `hooks/work.sh` (work profile only) | Notification | Notes something at work |
 EOF
 
 # settings JSON for the given (event, command) pairs
@@ -48,7 +49,7 @@ expect() {
     else print -r -- "FAIL $name (exit $rc, want $want)"; print -r -- "$out" | sed 's/^/     /'; fail=$((fail + 1)); fi
 }
 
-settings PreToolUse "$(own guard.sh)" SessionStart "$(own start.zsh)" SessionEnd "$(link start.zsh)"
+settings PreToolUse "$(own guard.sh)" SessionStart "$(own start.zsh)" SessionEnd "$(link start.zsh)" Notification "$(own work.sh)"
 expect "every documented event wired, by repo path or by link" 0 work
 
 settings PreToolUse "$(own guard.sh)" SessionStart "$(own start.zsh)"
@@ -58,8 +59,8 @@ settings SessionStart "$(own start.zsh)" SessionEnd "$(own start.zsh)" PostToolU
 expect "a hook wired under the wrong event" 1 work "not wired: hooks/guard.sh under PreToolUse"
 
 settings PreToolUse "$(own guard.sh)" SessionStart "$(own start.zsh)" SessionEnd "$(own start.zsh)"
-expect "a personal-only hook is not required on the work profile" 0 work
-expect "a personal-only hook is required on the personal profile" 1 personal "not wired: hooks/personal.sh under PostToolUse"
+expect "a work-only hook is required on the work profile, a personal-only one is not" 1 work "not wired: hooks/work.sh under Notification" '!personal.sh'
+expect "a personal-only hook is required on the personal profile, a work-only one is not" 1 personal "not wired: hooks/personal.sh under PostToolUse" '!work.sh'
 
 settings PreToolUse "$(own guard.sh)" SessionStart "$(own start.zsh)" SessionEnd "$(own start.zsh)" Stop "$(own gone.sh)" Stop "$(link elsewhere.zsh)"
 expect "settings run a repo hook that no longer exists, and a foreign link is ignored" 1 work \
