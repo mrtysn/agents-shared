@@ -22,7 +22,12 @@ Adapter file, ${XDG_CONFIG_HOME:-~/.config}/agents-shared/agent-durations.json (
 jobs/record-agent-durations/agent-durations.example.json):
   {"repos": {"<repo root>": {"unit_pattern": "<regex, group 1 is the unit>",
                              "design_glob": "<path under the root, {unit} is the number>",
-                             "gate_records": "<folder of gate record .json files>"}}}
+                             "gate_records": "<folder of gate record .json files>",
+                             "done_file": "<file under the root that lists finished units>",
+                             "done_pattern": "<regex matched per line of it, group 1 is a finished unit>",
+                             "regimes": {"<name>": "<units worked the same way, as 1-33,47>"}}}}
+A unit named by done_pattern is closed at once; without one it is closed after two quiet days. A unit is
+forecast only from earlier units of its own regime (units in no regime form one together).
 
 A forecast written while its item is still open is "live". One written for an item that was
 already closed when first seen is "replay": it uses only items that started earlier, and is
@@ -57,6 +62,7 @@ ABANDONED_SEC = 86400 # a transcript unchanged this long with no hand-back was a
 UNIT_QUIET_H = 48     # a unit with no activation started this recently, all closed, is closed
 ITEM_BASIS = 5        # earlier items needed before an item is forecast
 UNIT_BASIS = 3        # earlier units needed before a unit is forecast
+UNIT_MIN_AGENTS = 2   # activations a unit needs before it is a basis or is scored
 KINDS = [
     ("second opinion", r"^vet|blind review|critique|second opinion"),
     ("trace", r"\btrace"),
@@ -274,8 +280,44 @@ def design_lines(repo, conf, unit, before):
     return Path(found[0]).read_text(errors="replace").count("\n")
 
 
-def units_of(item_rows, now):
+def unit_number(unit):
+    try:
+        return int(unit)
+    except (TypeError, ValueError):
+        return None
+
+
+def regime_of(unit, conf):
+    """The name of the regime whose ranges ("1-33,47") hold the unit; "" when none does."""
+    number = unit_number(unit)
+    for name, ranges in (conf.get("regimes") or {}).items():
+        for part in str(ranges).split(","):
+            low, _, high = part.strip().partition("-")
+            if number is not None and low.isdigit() and int(low) <= number <= int(high if high.isdigit() else low):
+                return name
+    return ""
+
+
+def done_units(repo, conf):
+    """The units a repo's own file says are finished, as numbers."""
+    if not (conf.get("done_file") and conf.get("done_pattern")):
+        return set()
+    try:
+        text = Path(os.path.join(repo, conf["done_file"])).read_text(errors="replace")
+    except OSError:
+        return set()
+    return {unit_number(m.group(1)) for line in text.splitlines() for m in [re.search(conf["done_pattern"], line)] if m} - {None}
+
+
+def forecast_is_live(forecast, unit):
+    """Written while work on the unit remained: a later activation of it started after the forecast."""
+    return parse_time(forecast["written"]) < parse_time(unit["last_start"])
+
+
+def units_of(item_rows, now, adapter=None):
     """Units as the sum of their activations: key -> row."""
+    repos = (adapter or {}).get("repos", {})
+    done = {repo: done_units(repo, conf) for repo, conf in repos.items()}
     units = {}
     for it in item_rows:
         if not it["unit"]:
@@ -290,7 +332,9 @@ def units_of(item_rows, now):
         u["closed"] = u["closed"] and it["closed"]
         u["running"] = u["running"] or not it["closed"]
     for u in units.values():
-        u["closed"] = u["closed"] and (now - parse_time(u["last_start"]).timestamp()) > UNIT_QUIET_H * 3600
+        quiet = (now - parse_time(u["last_start"]).timestamp()) > UNIT_QUIET_H * 3600
+        u["closed"] = u["closed"] and (quiet or unit_number(u["unit"]) in done.get(u["repo"], ()))
+        u["regime"] = regime_of(u["unit"], repos.get(u["repo"], {}))
     return units
 
 
@@ -307,8 +351,10 @@ def forecast_item(it, item_rows):
 
 
 def forecast_unit(unit, units, lines):
-    """A unit's working time from its design's length: lines times the minutes per line of earlier closed units."""
+    """A unit's working time from its design's length: lines times the minutes per line of earlier closed units
+    of its regime. A unit with one activation was planned and never built, so it is no basis."""
     earlier = [u for u in units.values() if u["repo"] == unit["repo"] and u["closed"] and u.get("lines")
+               and u["agents"] >= UNIT_MIN_AGENTS and u.get("regime", "") == unit.get("regime", "")
                and u["last_start"] < unit["start"]]
     if not lines or len(earlier) < UNIT_BASIS:
         return {"basis": None, "n": len(earlier), "minutes": None, "bound80": None, "lines": lines}
@@ -424,7 +470,7 @@ def run(state_dir, adapter, config_dir_list, days, now, pmset_text, page=True):
             continue
         new_forecasts.append({"target": "item:" + it["id"], "written": iso(dt.datetime.fromtimestamp(now, dt.timezone.utc)),
                               "replay": not it["seen_open"], **forecast_item(it, ordered)})
-    units = units_of(ordered, now)
+    units = units_of(ordered, now, adapter)
     lines_seen = load(state / "units.json", {})
     for key, unit in sorted(units.items(), key=lambda kv: kv[1]["start"]):
         if key not in lines_seen:
@@ -480,8 +526,14 @@ def build_page(state, item_rows, units, sessions, gates, power, adapter, now):
         rows = []
         for f in forecasts:
             target = lookup.get(f["target"][len(prefix):]) if f["target"].startswith(prefix) else None
-            if target and target["closed"] and f["replay"] == replay and f.get("minutes"):
-                rows.append((target["working_min"], f["minutes"], f["bound80"]))
+            if not (target and target["closed"] and f.get("minutes")):
+                continue
+            if prefix == "unit:":
+                if target["agents"] < UNIT_MIN_AGENTS or forecast_is_live(f, target) == replay:
+                    continue
+            elif f["replay"] != replay:
+                continue
+            rows.append((target["working_min"], f["minutes"], f["bound80"]))
         return score(rows)
 
     def open_row(key, unit):
@@ -526,20 +578,20 @@ def build_page(state, item_rows, units, sessions, gates, power, adapter, now):
     else:
         md.append("**No unit is running.**")
     md += ["", f"- Last read: {read_at}. {len(item_rows)} sub-agent activations in the ledger.",
-           f"- Units forecast before the work and since scored: {live_unit['n'] if live_unit else 0}"
+           f"- Units forecast while work on them remained, since scored: {live_unit['n'] if live_unit else 0}"
            + (f", typical miss ×{live_unit['miss']}." if live_unit else ". The first score appears when such a unit closes."),
-           f"- Units forecast in replay, over past work: {replay_unit['n'] if replay_unit else 0}"
+           f"- Units forecast after their work had ended (replay): {replay_unit['n'] if replay_unit else 0}"
            + (f", typical miss ×{replay_unit['miss']}, bound held {replay_unit['held']}%." if replay_unit else "."), ""]
 
     md += ["## Units in progress", "",
            "Working hours, forecast from the design's length. Running units first, then those between sub-agents: "
-           "the ledger cannot tell a pause from the end until a unit has been quiet for two days.", "",
+           "the ledger cannot tell a pause from the end until the repo lists the unit as finished or it has been quiet for two days.", "",
            "| Unit | Forecast | So far | Left |", "|---|---|---|---|"]
     md += [open_row(k, u) for k, u in open_units[:5]] or ["| none | | | |"]
     if len(open_units) > 5:
         md += ["", f"{len(open_units) - 5} more are in the full list at the end."]
 
-    md += ["", "## Last closed units", "", "Quiet for two days, so scored: how far each landed from its forecast, and the larger reason.", "",
+    md += ["", "## Last closed units", "", "Finished by the repo's own list, or quiet for two days: how far each landed from its forecast, and the larger reason.", "",
            "| Unit | Forecast | Actual | Miss | Why |", "|---|---|---|---|---|"]
     md += [closed_row(k, u) for k, u in closed_units[:5]] or ["| none | | | | |"]
 
@@ -665,6 +717,20 @@ def self_test():
     in_sample = max(u["working_min"] for u in rising.values() if u["working_min"] <= f["minutes"] * 1.5)
     checks.append(("a unit is forecast from lines times the earlier rate", f["minutes"] == 100.0))
     checks.append(("its bound reflects how far earlier forecasts missed", f["bound80"] > in_sample))
+    planned = dict(rising, **{"9": dict(made_up_unit(9, 0.01), agents=1)})
+    checks.append(("a unit with one activation is no basis for the rate", forecast_unit(new, planned, 100)["minutes"] == f["minutes"]))
+    split = {k: dict(u, regime="old" if int(k) <= 4 else "new") for k, u in rising.items()}
+    checks.append(("a unit is forecast from its own regime only", forecast_unit(dict(new, regime="old"), split, 100)["minutes"] == 60.0))
+    checks.append(("regime ranges are read as 1-33,47", [regime_of(u, {"regimes": {"a": "1-33,47", "b": "34-44"}}) for u in ("7", "47", "40", "45")] == ["a", "a", "b", ""]))
+    with tempfile.TemporaryDirectory() as repo:
+        (Path(repo) / "progress.md").write_text("| 3 | three | Verified |\n| 4 | four | Building |\n")
+        conf = {"done_file": "progress.md", "done_pattern": r"^\| *(\d+) .*\| Verified \|$"}
+        rows = [{"unit": n, "repo": repo, "start": "2026-01-01T00:00:00+00:00", "working_min": 5.0, "closed": True} for n in ("3", "3", "4")]
+        fresh = units_of(rows, parse_time("2026-01-01T01:00:00+00:00").timestamp(), {"repos": {repo: conf}})
+        checks.append(("a unit its repo lists as finished is closed without the quiet wait", fresh[repo + "#3"]["closed"] and not fresh[repo + "#4"]["closed"]))
+    late = {"written": "2026-01-02T00:00:00+00:00"}
+    checks.append(("a forecast is live only when a later activation followed it",
+                   forecast_is_live(late, {"last_start": "2026-01-03T00:00:00+00:00"}) and not forecast_is_live(late, {"last_start": "2026-01-01T00:00:00+00:00"})))
     checks.append(("too few earlier units gives no unit forecast", forecast_unit(new, dict(list(rising.items())[:2]), 100)["minutes"] is None))
     failed = [name for name, ok in checks if not ok]
     for name, ok in checks:

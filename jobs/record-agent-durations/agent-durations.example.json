@@ -3,7 +3,10 @@
     "/absolute/path/to/a/repo": {
       "unit_pattern": "units? (\\d+)",
       "design_glob": "docs/design/units/{unit:02d}-*.md",
-      "gate_records": ".git/gate-records"
+      "gate_records": ".git/gate-records",
+      "done_file": "docs/PROGRESS.md",
+      "done_pattern": "^\\| *(\\d+) .*\\| Verified \\|$",
+      "regimes": {"features": "1-33,47", "follow-ups": "34-44"}
     }
   }
 }

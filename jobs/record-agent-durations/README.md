@@ -14,7 +14,12 @@ nothing it writes is read by a session, a hook or a rule. Its one reader is the 
 
 The adapter file is `${XDG_CONFIG_HOME:-~/.config}/agents-shared/agent-durations.json`; copy
 `agent-durations.example.json` and fill in real paths. A gate folder's `failed` subfolder, where a
-repo keeps records of runs that did not pass, is read as well. Without it the job still records every
+repo keeps records of runs that did not pass, is read as well.
+
+`done_file` and `done_pattern` name the repo's own list of finished units, so a unit is scored the day it
+finishes; without them a unit closes after two quiet days. `regimes` groups units that are worked the same
+way: a unit is forecast only from earlier units of its regime. A unit with a single activation was planned
+and not built, so it is never a basis and never scored. Without it the job still records every
 sub-agent, and forecasts no units.
 
 ## What a forecast is
