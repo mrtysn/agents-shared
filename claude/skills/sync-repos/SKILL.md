@@ -56,7 +56,9 @@ for a held repo, `pulled.from`/`pulled.to` for a moved one. The script fast-forw
 that is only behind, on a branch, with no operation in progress, whose incoming commits touch none
 of its uncommitted or untracked files. It never merges, rebases, stashes or resets.
 
-For each pulled repo, read what came in: `git -C <path> log --oneline <from>..<to>`.
+For each pulled repo, read what came in: `git -C <path> log --oneline <from>..<to>`. When this
+skill's own `SKILL.md` came in with agents-shared, Read it again and follow the new text from here
+on: the text in context was loaded before the pull.
 
 ## 2. Settle the held repos
 
