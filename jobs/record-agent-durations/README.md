@@ -2,8 +2,9 @@
 
 Every 10 minutes this job records how long agent work takes, forecasts each piece of work when it
 first sees it, and scores the forecasts once the work has ended. It runs beside the sessions:
-nothing it writes is read by a session, a hook or a rule. Its one reader is the page it rebuilds,
-`${XDG_STATE_HOME:-~/.local/state}/agents-shared/agent-durations/agent-durations.html`.
+nothing it writes is read by a session, a hook or a rule. Its readers are the page it rebuilds,
+`${XDG_STATE_HOME:-~/.local/state}/agents-shared/agent-durations/agent-durations.html`, and the
+Durations window of the CC Sessions app (the cc-statusline repo), which reads `view.json` beside it.
 
 | It reads | For |
 |---|---|
@@ -14,7 +15,9 @@ nothing it writes is read by a session, a hook or a rule. Its one reader is the 
 
 The adapter file is `${XDG_CONFIG_HOME:-~/.config}/agents-shared/agent-durations.json`; copy
 `agent-durations.example.json` and fill in real paths. A gate folder's `failed` subfolder, where a
-repo keeps records of runs that did not pass, is read as well.
+repo keeps records of runs that did not pass, is read as well. The file's rules live in the script:
+`record-agent-durations.py adapter show` prints it, `adapter set REPO` writes one repo's entry from a JSON
+object on stdin after checking it, and `adapter remove REPO` drops one. The Durations window's form calls these.
 
 `done_file` and `done_pattern` name the repo's own list of finished units, so a unit is scored the day it
 finishes; without them a unit closes after two quiet days. `regimes` groups units that are worked the same

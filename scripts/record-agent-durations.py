@@ -8,6 +8,9 @@ session, a hook or a rule: the only reader is the page this script rebuilds.
 
   record-agent-durations.py run [--days N] [--no-page]   read what changed, forecast, rebuild the page
   record-agent-durations.py self-test                    prove the ledger on made-up transcripts
+  record-agent-durations.py adapter show                 print the adapter file as JSON ({"repos": {}} when there is none)
+  record-agent-durations.py adapter set REPO             write one repo's entry from a JSON object on stdin, after checking it
+  record-agent-durations.py adapter remove REPO          drop one repo's entry
 
 State, under ${XDG_STATE_HOME:-~/.local/state}/agents-shared/agent-durations/:
   items.json       one row per activation of a sub-agent: its brief or a later message to it, up to its hand-back
@@ -17,6 +20,7 @@ State, under ${XDG_STATE_HOME:-~/.local/state}/agents-shared/agent-durations/:
   forecasts.jsonl  append-only: one forecast per item and per unit, written when it is first seen
   files.json       the size of each transcript when it was last read
   agent-durations.html  the page
+  view.json        what the page's first three sections say, as data: the CC Sessions app's Durations window reads it
 
 Adapter file, ${XDG_CONFIG_HOME:-~/.config}/agents-shared/agent-durations.json (optional; see
 jobs/record-agent-durations/agent-durations.example.json):
@@ -309,6 +313,58 @@ def done_units(repo, conf):
     return {unit_number(m.group(1)) for line in text.splitlines() for m in [re.search(conf["done_pattern"], line)] if m} - {None}
 
 
+def parse_regimes(value):
+    """Regimes as the adapter keeps them, from that object or from "name=1-33,47; other=34-44"."""
+    if isinstance(value, dict):
+        return {str(k).strip(): str(v).strip() for k, v in value.items()}
+    out = {}
+    for part in str(value or "").split(";"):
+        if part.strip():
+            name, _, ranges = part.partition("=")
+            out[name.strip()] = ranges.strip()
+    return out
+
+
+ADAPTER_KEYS = ("unit_pattern", "design_glob", "gate_records", "done_file", "done_pattern", "regimes")
+
+
+def adapter_entry(repo, given):
+    """One repo's adapter entry from what a form sent, empty fields dropped, and what is wrong with it."""
+    problems = []
+    conf = {k: str(given[k]).strip() for k in ADAPTER_KEYS[:-1] if str(given.get(k) or "").strip()}
+    regimes = parse_regimes(given.get("regimes"))
+    if regimes:
+        conf["regimes"] = regimes
+    unknown = sorted(set(given) - set(ADAPTER_KEYS))
+    if unknown:
+        problems.append("unknown fields: " + ", ".join(unknown))
+    if not os.path.isabs(repo) or not os.path.isdir(repo):
+        problems.append(f"{repo} is not a folder; give the repo's root as a full path")
+    if not conf.get("unit_pattern"):
+        problems.append("unit pattern is empty: without it no sub-agent is given a unit")
+    for key in ("unit_pattern", "done_pattern"):
+        if conf.get(key):
+            try:
+                if re.compile(conf[key]).groups < 1:
+                    problems.append(f"{key.replace('_', ' ')} has no group: put the unit number in ( )")
+            except re.error as error:
+                problems.append(f"{key.replace('_', ' ')} is not a regular expression: {error}")
+    if conf.get("design_glob"):
+        try:
+            conf["design_glob"].format(unit=1)
+        except (KeyError, IndexError, ValueError) as error:
+            problems.append(f"design glob cannot take a unit number ({error}); write the number as {{unit}} or {{unit:02d}}")
+        else:
+            if "{unit" not in conf["design_glob"]:
+                problems.append("design glob names no unit; write the number as {unit} or {unit:02d}")
+    if bool(conf.get("done_file")) != bool(conf.get("done_pattern")):
+        problems.append("done file and done pattern go together: give both or neither")
+    for name, ranges in regimes.items():
+        if not name or not re.fullmatch(r"\d+(-\d+)?(\s*,\s*\d+(-\d+)?)*", ranges):
+            problems.append(f"regime {name or '(no name)'}: write its units as 1-33,47")
+    return conf, problems
+
+
 def forecast_is_live(forecast, unit):
     """Written while work on the unit remained: a later activation of it started after the forecast."""
     return parse_time(forecast["written"]) < parse_time(unit["last_start"])
@@ -568,6 +624,23 @@ def build_page(state, item_rows, units, sessions, gates, power, adapter, now):
     over = [(u["working_min"] - by_target["unit:" + k]["minutes"], k, u) for k, u in running
             if by_target.get("unit:" + k, {}).get("minutes") and u["working_min"] > by_target["unit:" + k]["minutes"]]
     read_at = dt.datetime.fromtimestamp(now).strftime("%b %-d, %H:%M")
+
+    def view_row(key, unit):
+        f = by_target.get("unit:" + key, {})
+        return {"name": unit_name(unit, adapter), "repo": os.path.basename(unit["repo"]), "running": unit["running"],
+                "forecast_min": f.get("minutes"), "bound_min": f.get("bound80"), "worked_min": round(unit["working_min"], 1),
+                "agents": unit["agents"]}
+
+    by_session = {}
+    for it in item_rows.values():
+        if it["unit"] and not it["closed"]:
+            by_session.setdefault(it["session"], set()).add(f"{it['repo']}#{it['unit']}")
+    over_keys = {k for _, k, _ in over}
+    save(state / "view.json", {
+        "read_at": now, "activations": len(item_rows),
+        "open": [view_row(k, u) for k, u in open_units], "closed": [view_row(k, u) for k, u in closed_units[:30]],
+        "sessions": {s: {"running": len(keys), "over": len(keys & over_keys)} for s, keys in sorted(by_session.items())},
+        "live": live_unit, "replay": replay_unit})
     md = ["# Agent durations", "", "## Now", ""]
     if over:
         worst = max(over)
@@ -732,6 +805,14 @@ def self_test():
     checks.append(("a forecast is live only when a later activation followed it",
                    forecast_is_live(late, {"last_start": "2026-01-03T00:00:00+00:00"}) and not forecast_is_live(late, {"last_start": "2026-01-01T00:00:00+00:00"})))
     checks.append(("too few earlier units gives no unit forecast", forecast_unit(new, dict(list(rising.items())[:2]), 100)["minutes"] is None))
+    with tempfile.TemporaryDirectory() as repo:
+        good = {"unit_pattern": r"units? (\d+)", "design_glob": "design/{unit:02d}-*.md", "regimes": "a=1-33,47; b=34-44", "gate_records": " "}
+        conf, problems = adapter_entry(repo, good)
+        checks.append(("an adapter entry from a form keeps its regimes and drops empty fields",
+                       not problems and conf["regimes"] == {"a": "1-33,47", "b": "34-44"} and "gate_records" not in conf))
+        bad = {"unit_pattern": r"units? \d+", "design_glob": "design/*.md", "done_file": "p.md", "regimes": "a=1-x"}
+        checks.append(("an adapter entry with four mistakes is refused for each", len(adapter_entry(repo, bad)[1]) == 4))
+        checks.append(("an adapter entry for a missing folder is refused", len(adapter_entry(repo + "/none", good)[1]) == 1))
     failed = [name for name, ok in checks if not ok]
     for name, ok in checks:
         print(("ok    " if ok else "FAIL  ") + name)
@@ -745,11 +826,42 @@ def main():
     r.add_argument("--days", type=int, default=30, help="read transcripts changed in the last N days (default 30)")
     r.add_argument("--no-page", action="store_true")
     sub.add_parser("self-test")
+    ad = sub.add_parser("adapter").add_subparsers(dest="action", required=True)
+    ad.add_parser("show")
+    ad.add_parser("set").add_argument("repo")
+    ad.add_parser("remove").add_argument("repo")
     a = ap.parse_args()
     if a.verb == "self-test":
         sys.exit(self_test())
     state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "agents-shared/agent-durations"
-    adapter = load(Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "agents-shared/agent-durations.json", {})
+    adapter_path = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "agents-shared/agent-durations.json"
+    if adapter_path.exists() and not isinstance(load(adapter_path, None), dict):
+        raise SystemExit(f"record-agent-durations: {adapter_path} is not a JSON object; fix or remove it")
+    adapter = load(adapter_path, {})
+    if a.verb == "adapter":
+        repos = adapter.setdefault("repos", {})
+        if a.action == "show":
+            print(json.dumps(adapter, ensure_ascii=False, indent=2))
+            return
+        repo = a.repo.rstrip("/") or "/"
+        if a.action == "remove":
+            if repo not in repos:
+                raise SystemExit(f"record-agent-durations: {repo} is not in the adapter file")
+            del repos[repo]
+        else:
+            try:
+                given = json.loads(sys.stdin.read())
+            except json.JSONDecodeError as error:
+                raise SystemExit(f"record-agent-durations: the entry on stdin is not JSON: {error}")
+            conf, problems = adapter_entry(repo, given if isinstance(given, dict) else {})
+            if problems:
+                raise SystemExit("record-agent-durations: " + "; ".join(problems))
+            repos[repo] = conf
+        adapter_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = adapter_path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(adapter, ensure_ascii=False, indent=2) + "\n")
+        tmp.replace(adapter_path)
+        return
     pmset = subprocess.run(["pmset", "-g", "log"], capture_output=True, text=True).stdout if shutil.which("pmset") else ""
     print("record-agent-durations: " + run(state, adapter, config_dirs(), a.days, dt.datetime.now().timestamp(), pmset, page=not a.no_page))
 
