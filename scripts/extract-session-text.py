@@ -9,7 +9,10 @@ find-* surveys share.
 
 One session: pass a transcript path or a session id; an id is resolved by
 searching ${CLAUDE_CONFIG_DIR:-~/.claude}/projects/*/<id>.jsonl (then every
-other config dir claude_dirs.py knows). Many sessions: --all, narrowed by
+other config dir claude_dirs.py knows). The id may be shortened to a unique
+prefix of at least 4 hex characters, such as the 8-character form the row headers
+print; an ambiguous prefix fails and lists the matching ids with their project
+folder and last-modified date. Many sessions: --all, narrowed by
 --project, --days, --since/--until and --session-mentions. Kinds:
 
   user       typed messages, queued messages, compaction summaries, recaps
@@ -56,29 +59,63 @@ import json
 import os
 import re
 import sys
+from glob import escape as glob_escape
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from claude_dirs import find_transcript  # noqa: E402
+from claude_dirs import config_dirs, find_transcript  # noqa: E402
 from transcript_items import add_next_user, clip_input, items, since_last_user, transcripts  # noqa: E402
 
 KINDS = ("user", "assistant", "agents", "calls", "tools", "attachments", "thinking")
 UUID_ONLY = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+ID_PREFIX = re.compile(r"^[0-9a-f][0-9a-f-]{3,35}$")  # the start of a session uuid, the 8-character form the row headers print included
+PREFIX_MIN = 4
+PREFIX_LIST_MAX = 20
 JSON_MAX_CHARS = 2000
 
 
-def resolve(arg):
+def prefix_matches(prefix, config_dir_list):
+    """{session id: (path, mtime)} for transcripts whose session id starts with PREFIX.
+    One entry per id: the same id under two project folders counts once (the first path)."""
+    found, seen = {}, set()
+    for cfg in config_dir_list:
+        if os.path.realpath(cfg) in seen:
+            continue
+        seen.add(os.path.realpath(cfg))
+        for m in sorted(Path(cfg).glob(f"projects/*/{glob_escape(prefix)}*.jsonl")):
+            found.setdefault(m.stem, (m, m.stat().st_mtime))
+    return found
+
+
+def resolve(arg, config_dir_list=None):
     p = Path(arg).expanduser()
     if p.is_file():
         return p.resolve()  # a background task's .output is a symlink into the session's subagents/
+    cfg = os.environ.get("CLAUDE_CONFIG_DIR") or str(Path.home() / ".claude")
     if UUID_ONLY.match(arg):
-        cfg = os.environ.get("CLAUDE_CONFIG_DIR") or str(Path.home() / ".claude")
         for m in sorted(Path(cfg).glob(f"projects/*/{arg}.jsonl")):
             return m
         found, _ = find_transcript(arg)
         if found:
             return Path(found)
-    sys.exit(f"extract-session-text: no transcript for '{arg}'")
+    dirs = config_dir_list if config_dir_list is not None else sorted({cfg, *config_dirs()})
+    if ID_PREFIX.match(arg):
+        found = prefix_matches(arg, dirs)
+        if len(found) == 1:
+            return next(iter(found.values()))[0]
+        if found:
+            lines = [f"extract-session-text: '{arg}' matches {len(found)} sessions; give more characters of the id:"]
+            ordered = sorted(found.items(), key=lambda kv: -kv[1][1])
+            for sid, (path, mtime) in ordered[:PREFIX_LIST_MAX]:
+                day = datetime.datetime.fromtimestamp(mtime).strftime("%Y-%m-%d")
+                lines.append(f"  {sid}  {path.parent.name}  modified {day}")
+            if len(ordered) > PREFIX_LIST_MAX:
+                lines.append(f"  ... and {len(ordered) - PREFIX_LIST_MAX} more")
+            sys.exit("\n".join(lines))
+    where = ", ".join(f"{d}/projects/*/" for d in dirs)
+    sys.exit(f"extract-session-text: no transcript for '{arg}': it is not a file, and no session id under "
+             f"{where} starts with it. Give a full session id, a longer id prefix "
+             f"(at least {PREFIX_MIN} hex characters) or a transcript path")
 
 
 def is_noise(label, text):
@@ -128,7 +165,7 @@ def main():
         description="Read Claude Code transcripts as ordered plain text or JSON rows.",
         epilog="example: extract-session-text.py <session-id> --kinds user,assistant --chunk-chars 60000 --out /tmp/s/chunk",
     )
-    ap.add_argument("session", nargs="?", help="transcript .jsonl path, or a session id (omit with --all)")
+    ap.add_argument("session", nargs="?", help="transcript .jsonl path, a session id, or a unique prefix of one (4+ characters; omit with --all)")
     ap.add_argument("--all", action="store_true", help="read every session under every Claude config dir")
     ap.add_argument("--project", metavar="TEXT", help="with --all: only projects whose folder name contains TEXT")
     ap.add_argument("--days", type=int, metavar="N", help="with --all: only sessions touched in the last N days, and entries from those days")

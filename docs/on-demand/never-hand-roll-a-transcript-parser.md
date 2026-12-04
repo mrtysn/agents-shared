@@ -17,6 +17,11 @@ tokens to write, it is thrown away, and the next session writes it again.
 
 `jq` over the reader's rows is fine; parsing the raw jsonl is not.
 
+`<session-id>` is a full id, a transcript path, or a unique prefix of an id of at least 4 hex
+characters, so the 8-character id the reader's row headers print works as typed. An ambiguous
+prefix exits non-zero and lists the matching ids with project folder and last-modified date; a
+prefix that matches nothing says where it looked.
+
 ## When the reader lacks something
 
 Extend it where it lives (`scripts/extract-session-text.py`, `scripts/transcript_items.py`,

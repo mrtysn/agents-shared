@@ -4,6 +4,7 @@
 Nothing in ~/.claude is read.   Run: python3 scripts/tests/test_transcript_items.py
 """
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -234,6 +235,87 @@ class TranscriptsTest(unittest.TestCase):
     def test_exclude_by_prefix_and_subagents_opt_in(self):
         self.assertEqual([s for _, s in self.found(exclude=("aaaa",))], ["bbbb2222"])
         self.assertEqual(len(self.found(subagents=True)), 3)
+
+
+class ResolveTest(unittest.TestCase):
+    """A session argument is a path, a full id, or a unique prefix of an id (the 8-character form the row headers print)."""
+    FULL_A = "feedface-1111-4111-8111-111111111111"
+    FULL_B = "feedbeef-2222-4222-8222-222222222222"
+    FULL_C = "c0ffee00-3333-4333-8333-333333333333"
+
+    def setUp(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("extract_resolve_under_test", EXTRACT)
+        self.mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.mod)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.pa = write_session(self.tmp.name, "-proj-one", self.FULL_A, SESSION)
+        self.pb = write_session(self.tmp.name, "-proj-two", self.FULL_B, SESSION)
+        self.pc = write_session(self.tmp.name, "-proj-two", self.FULL_C, SESSION)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def resolve(self, arg):
+        return self.mod.resolve(arg, config_dir_list=[self.tmp.name])
+
+    def cli(self, arg):
+        env = {**os.environ, "CLAUDE_CONFIG_DIR": self.tmp.name}
+        return subprocess.run([sys.executable, str(EXTRACT), arg, "--kinds", "user", "--json"],
+                              capture_output=True, text=True, env=env)
+
+    def test_unique_prefix_resolves_to_the_transcript(self):
+        self.assertEqual(self.resolve("c0ffee00"), self.pc)
+        self.assertEqual(self.resolve("c0ff"), self.pc)
+        self.assertEqual(self.resolve("feedf"), self.pa)
+        self.assertEqual(self.resolve("c0ffee00-3333"), self.pc)
+        out = self.cli("c0ffee00")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertTrue(out.stdout.strip())
+
+    def test_ambiguous_prefix_fails_and_lists_every_match_with_project_and_date(self):
+        out = self.cli("feed")
+        self.assertNotEqual(out.returncode, 0)
+        self.assertEqual(out.stdout, "")
+        for sid, project in ((self.FULL_A, "-proj-one"), (self.FULL_B, "-proj-two")):
+            self.assertIn(sid, out.stderr)
+            self.assertIn(project, out.stderr)
+        self.assertNotIn(self.FULL_C, out.stderr)
+        self.assertRegex(out.stderr, r"modified \d{4}-\d{2}-\d{2}")
+        self.assertIn("matches 2 sessions", out.stderr)
+
+    def test_no_match_fails_saying_where_it_looked_and_what_to_give(self):
+        for arg in ("9abc1234", "abc", "not-a-session"):
+            with self.assertRaises(SystemExit) as cm:
+                self.resolve(arg)
+            msg = str(cm.exception)
+            self.assertIn(f"no transcript for '{arg}'", msg)
+            self.assertIn(f"{self.tmp.name}/projects/*/", msg)
+            self.assertIn("full session id", msg)
+            self.assertIn("longer id prefix", msg)
+
+    def test_full_id_and_path_behave_as_before(self):
+        self.assertEqual(self.resolve(self.FULL_B), self.pb)
+        self.assertEqual(self.resolve(str(self.pa)), self.pa.resolve())
+        out = self.cli(self.FULL_A)
+        self.assertEqual(out.returncode, 0, out.stderr)
+
+    def test_the_same_id_in_two_project_folders_is_not_ambiguous(self):
+        write_session(self.tmp.name, "-proj-three", self.FULL_C, SESSION)
+        self.assertEqual(self.resolve("c0ffee00").stem, self.FULL_C)
+
+    def test_a_prefix_with_glob_characters_never_expands(self):
+        for arg in ("*", "[a-f]eed"):
+            with self.assertRaises(SystemExit):
+                self.resolve(arg)
+
+    def test_long_ambiguous_list_is_capped_with_a_count(self):
+        for i in range(25):
+            write_session(self.tmp.name, "-many", f"dead{i:04d}-0000-4000-8000-000000000000", SESSION)
+        with self.assertRaises(SystemExit) as cm:
+            self.resolve("dead")
+        self.assertIn("matches 25 sessions", str(cm.exception))
+        self.assertIn("and 5 more", str(cm.exception))
 
 
 class CliTest(unittest.TestCase):
