@@ -425,6 +425,13 @@ def forecast_unit(unit, units, lines):
         ratios.append(earlier[i]["working_min"] / (past * earlier[i]["lines"]))
     if len(ratios) < UNIT_BASIS:
         ratios = [max(u["working_min"] / (rate * u["lines"]) for u in earlier)]
+    # A unit still open past the forecast it would have been given has already missed by at least that much.
+    for u in units.values():
+        if (u["repo"] == unit["repo"] and not u["closed"] and u.get("lines") and u["agents"] >= UNIT_MIN_AGENTS
+                and u.get("regime", "") == unit.get("regime", "") and u["start"] < unit["start"]):
+            before = [e["working_min"] / e["lines"] for e in earlier if e["last_start"] < u["start"]]
+            if len(before) >= UNIT_BASIS and u["working_min"] > median(before) * u["lines"]:
+                ratios.append(u["working_min"] / (median(before) * u["lines"]))
     return {"basis": "design lines", "n": len(earlier), "lines": lines, "minutes": round(rate * lines, 1),
             "bound80": round(rate * lines * quantile(ratios, 0.8), 1),
             "agents": round(median([u["agents"] / u["lines"] for u in earlier]) * lines, 2)}
@@ -438,6 +445,28 @@ def score(rows):
     errors = [abs(math.log(a / f)) for a, f, _ in rows]
     return {"n": len(rows), "miss": round(math.exp(median(errors)), 2),
             "held": round(100 * sum(1 for a, _, b in rows if a <= b) / len(rows))}
+
+
+def total_range(open_units, history):
+    """Working minutes left for several open units together, with a range from how runs of that many
+    earlier units landed against the sum of their forecasts. open_units and history are (worked, forecast,
+    bound) triples, history in the order the units started. A unit past its bound gets no number: it is
+    counted in `past_bound` and left out of the sum."""
+    inside = [u for u in open_units if u[1] and u[0] <= (u[2] or u[1])]
+    result = {"units": len(inside), "past_bound": sum(1 for u in open_units if u[1]) - len(inside),
+              "runs": 0, "low_min": None, "mid_min": None, "high_min": None}
+    k = len(inside)
+    if not k:
+        return result
+    ratios = [sum(w for w, _, _ in history[i:i + k]) / sum(f for _, f, _ in history[i:i + k])
+              for i in range(len(history) - k + 1)]
+    result["runs"] = len(ratios)
+    if len(ratios) < UNIT_BASIS:
+        return result
+    forecast, worked = sum(f for _, f, _ in inside), sum(w for w, _, _ in inside)
+    for name, q in (("low_min", 0.1), ("mid_min", 0.5), ("high_min", 0.9)):
+        result[name] = round(max(0.0, forecast * quantile(ratios, q) - worked), 1)
+    return result
 
 
 def clocks(session, sess, item_rows, gates, asleep):
@@ -582,7 +611,10 @@ def build_page(state, item_rows, units, sessions, gates, power, adapter, now):
         rows = []
         for f in forecasts:
             target = lookup.get(f["target"][len(prefix):]) if f["target"].startswith(prefix) else None
-            if not (target and target["closed"] and f.get("minutes")):
+            if not (target and f.get("minutes")):
+                continue
+            # An open unit counts once it is past its forecast: its miss is at least what it shows now.
+            if not target["closed"] and not (prefix == "unit:" and target["working_min"] > f["minutes"]):
                 continue
             if prefix == "unit:":
                 if target["agents"] < UNIT_MIN_AGENTS or forecast_is_live(f, target) == replay:
@@ -631,6 +663,15 @@ def build_page(state, item_rows, units, sessions, gates, power, adapter, now):
                 "forecast_min": f.get("minutes"), "bound_min": f.get("bound80"), "worked_min": round(unit["working_min"], 1),
                 "agents": unit["agents"]}
 
+    def triple(key, unit):
+        f = by_target.get("unit:" + key, {})
+        return (unit["working_min"], f.get("minutes"), f.get("bound80"))
+
+    history = [triple(k, u) for k, u in sorted(units.items(), key=lambda kv: kv[1]["start"])
+               if u["agents"] >= UNIT_MIN_AGENTS and by_target.get("unit:" + k, {}).get("minutes")
+               and (u["closed"] or u["working_min"] > by_target["unit:" + k]["minutes"])]
+    total = total_range([triple(k, u) for k, u in open_units], history)
+
     by_session = {}
     for it in item_rows.values():
         if it["unit"] and not it["closed"]:
@@ -640,7 +681,7 @@ def build_page(state, item_rows, units, sessions, gates, power, adapter, now):
         "read_at": now, "activations": len(item_rows),
         "open": [view_row(k, u) for k, u in open_units], "closed": [view_row(k, u) for k, u in closed_units[:30]],
         "sessions": {s: {"running": len(keys), "over": len(keys & over_keys)} for s, keys in sorted(by_session.items())},
-        "live": live_unit, "replay": replay_unit})
+        "live": live_unit, "replay": replay_unit, "total": total})
     md = ["# Agent durations", "", "## Now", ""]
     if over:
         worst = max(over)
@@ -650,6 +691,11 @@ def build_page(state, item_rows, units, sessions, gates, power, adapter, now):
         md.append(f"**All {len(running)} running units are inside their forecast.** Nothing needs a look.")
     else:
         md.append("**No unit is running.**")
+    if total["mid_min"] is not None:
+        md += ["", f"Left for the {total['units']} open units inside their bound, together: about {hours(total['mid_min'])}, "
+                   f"between {hours(total['low_min'])} and {hours(total['high_min'])}, from how {total['runs']} earlier runs of "
+                   f"{total['units']} units landed against their forecasts."
+                   + (f" Past their bound, with no number: {total['past_bound']}." if total["past_bound"] else "")]
     md += ["", f"- Last read: {read_at}. {len(item_rows)} sub-agent activations in the ledger.",
            f"- Units forecast while work on them remained, since scored: {live_unit['n'] if live_unit else 0}"
            + (f", typical miss ×{live_unit['miss']}." if live_unit else ". The first score appears when such a unit closes."),
@@ -801,6 +847,19 @@ def self_test():
         rows = [{"unit": n, "repo": repo, "start": "2026-01-01T00:00:00+00:00", "working_min": 5.0, "closed": True} for n in ("3", "3", "4")]
         fresh = units_of(rows, parse_time("2026-01-01T01:00:00+00:00").timestamp(), {"repos": {repo: conf}})
         checks.append(("a unit its repo lists as finished is closed without the quiet wait", fresh[repo + "#3"]["closed"] and not fresh[repo + "#4"]["closed"]))
+    seven = dict(list(rising.items())[:7])
+    calm = forecast_unit(new, seven, 100)
+    stuck = forecast_unit(new, dict(seven, **{"9": dict(made_up_unit(9, 9.0), closed=False)}), 100)
+    checks.append(("a unit still open past its forecast widens the bound of later ones",
+                   stuck["bound80"] > calm["bound80"] and stuck["minutes"] == calm["minutes"]))
+    inside = forecast_unit(new, dict(seven, **{"9": dict(made_up_unit(9, 0.1), closed=False)}), 100)
+    checks.append(("an open unit inside its forecast changes no bound", inside["bound80"] == calm["bound80"]))
+    past = [(100.0, 100.0, 150.0)] * 4 + [(400.0, 100.0, 150.0)] + [(100.0, 100.0, 150.0)] * 4
+    together = total_range([(10.0, 100.0, 150.0), (20.0, 100.0, 150.0), (900.0, 100.0, 150.0)], past)
+    checks.append(("a total leaves out a unit past its bound and counts it", together["units"] == 2 and together["past_bound"] == 1))
+    checks.append(("a total's range comes from runs of that many earlier units",
+                   together["runs"] == 8 and together["low_min"] == 170.0 and together["high_min"] == 470.0))
+    checks.append(("too few earlier runs give a total no number", total_range([(10.0, 100.0, 150.0)], past[:2])["mid_min"] is None))
     late = {"written": "2026-01-02T00:00:00+00:00"}
     checks.append(("a forecast is live only when a later activation followed it",
                    forecast_is_live(late, {"last_start": "2026-01-03T00:00:00+00:00"}) and not forecast_is_live(late, {"last_start": "2026-01-01T00:00:00+00:00"})))

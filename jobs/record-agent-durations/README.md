@@ -33,6 +33,13 @@ sub-agent, and forecasts no units.
   same repo. Its miss is split into a count term (more activations than its size predicted) and a
   per-activation term (each ran longer).
 
+- **Several open units together:** the sum of their forecasts times how runs of that many earlier units
+  landed against theirs (the 10%, 50% and 90% run), less the minutes already worked. A unit past its bound
+  gets no number and is left out.
+
+A unit still open past its forecast has already missed by at least what it shows: it widens the bound of
+later forecasts and is counted in the live score before it closes.
+
 A forecast is written once, to `forecasts.jsonl`, and never edited. One written while the work
 was open is live; one written for work that had already ended is replay, uses only earlier work,
 and is scored apart. Working minutes count gaps of 15 minutes or less between a transcript's
