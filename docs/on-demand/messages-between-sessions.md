@@ -169,7 +169,7 @@ answer"; the reply to a peer that then asked questions was refused, and the user
 "didnt I already approve this. why are you tripping on this and asking me again?". The hook now
 lets that grant cover a reply to any peer that messaged this session first.
 
-Dec 2 2026, mertyas.in: a peer asked which files this session was editing, to keep its edits
+Dec 2 2026, the personal site's repo: a peer asked which files this session was editing, to keep its edits
 away; the reply was refused for want of a quote. The user: "fully answers questions coming from
 other agent sessions. those are also my instructions", and of re-saying it in each session, "i
 dont like having to say the same thing to both sessions". A blind review counted six reply
