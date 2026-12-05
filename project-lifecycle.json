@@ -51,6 +51,13 @@
       ]
     },
     {
+      "name": "run question hook tests",
+      "run": [
+        "zsh",
+        "hooks/tests/run-refuse-question-while-run-has-work.sh"
+      ]
+    },
+    {
       "name": "question facts hook tests",
       "run": [
         "bash",
