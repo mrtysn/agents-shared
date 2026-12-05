@@ -142,6 +142,16 @@ When a decision turns on something seen, or on more context than a terminal prom
    option first, so a scale (levels, sizes, ranks) carries its rank in every label ("4 of 4 · Decisive"):
    its order differs from question to question.
 
+   **Several questions on one subject are one topic with `parts`**, not several forms or one
+   question with a long note. Give the topic its `id`, `heading`, `context_html` (at least 80
+   characters: the subject, said once) and `images`, then `"parts": [{"id", "prompt", "multi",
+   "options", "allow_other"}]` in place of `options`. Each part is a short question with its own
+   options, its own `multi` and its own `consequence` on every option, and it recommends an option
+   itself (each part is read alone). The parts render as one card, the prompt above its options.
+   `allow_other` on the topic is a note on the whole topic (default true); on a part it adds a note
+   for that part (default false). A topic holds `parts` or `options`, never both, and parts do not
+   nest. A plain question stays as it was.
+
    **Write each question from the files and the user's own messages, never from a session summary
    or an earlier spec.** After a compaction, read the current source and the user's words on that
    item again: a summary can invert what they said, and an earlier form's wording goes stale as the
@@ -175,7 +185,9 @@ When a decision turns on something seen, or on more context than a terminal prom
 4. **On the completion notice**, read the answers from its output or `<FORM>.answers.json`:
    `{"choice": id}`, `{"choices": [ids]}` when several may be picked, `"other"` with `text` for
    free text, `text` beside a pick as a note, `{"skipped": true}`, `{"choice": null}` when
-   unanswered. Act on them as on AskUserQuestion answers.
+   unanswered. A topic with parts answers `{"parts": {partId: {"choice": id} or {"choices": [ids]},
+   ...}, "text": the topic's note}` (a part's own note is `text` inside it; an unpicked part is
+   `{"choice": null}`); a skipped topic is `{"skipped": true}`. Act on them as on AskUserQuestion answers.
 
 A rerun prints answers already given; `--revise` reopens the form with them filled in. If the
 user pastes JSON from a form opened from disk, write it to `<FORM>.answers.json` yourself.
