@@ -56,14 +56,12 @@ Once per run. On `resume`, check each step and skip what exists.
 
    - **This session only (recommended):** create `$g/sessions/<id>.asked`, the mark the guard
      itself leaves once its ask is approved. No relaunch; a resume of this session keeps it.
-   - **Relaunch:** give the line for a separate terminal, then `/orchestrate-a-run <the same
-     argument>` there. Where `clo` is installed (it carries the variable into its tmux session):
-
-         CLAUDE_SUBAGENT_GUARD_BYPASS=1 clo launch --dir <the project root> --model <this session's model> -- --resume <id>
-
-     otherwise `cd <the project root> && CLAUDE_SUBAGENT_GUARD_BYPASS=1 claude --resume <id>`.
-   - **Every session on this machine:** create `$g/bypass-all-sessions`; say that it stays until
-     removed.
+   - **Relaunch:** only where the user starts sessions with a plain `claude`: give
+     `cd <the project root> && CLAUDE_SUBAGENT_GUARD_BYPASS=1 claude --resume <id>` for a separate
+     terminal, then `/orchestrate-a-run <the same argument>` there. Never a `clo` line with flags
+     or a variable in front: the user drives clo through its menus, which have no choice for this.
+   - **Every session on this machine:** create `$g/bypass-all-sessions`, the file CC Sessions'
+     Guards menu makes; say that it stays until removed there or by hand.
 
    Write a file only for the option the user picked, and check again before going on.
 2. **State folder: `<project root>/.private/`.** The run-active hook looks there, so the name is

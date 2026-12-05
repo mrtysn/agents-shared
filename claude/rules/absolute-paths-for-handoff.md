@@ -10,6 +10,12 @@ there. Start it with `cd <absolute folder> &&`, or write each file operand as an
 absolute path. A name that is not a local file (a document name on a server, a
 branch, a container) is said to be one, in the same message.
 
+**A session the user starts is started their way.** Where `clo` is installed the user launches
+through its menus: never hand them a `clo` line with flags or an environment variable in front
+(`clo launch --dir … --model …` is for agents and scripts). Name the menu choice that does it;
+if none does, say so. Dec 5 2026, after two such lines: "clo doesnt accept cli arguments like
+that for human use. for human use you must add it into the wizard."
+
 Outside the terminal means: attaching it to mail or WhatsApp, uploading it through
 a browser file picker, dragging it into an app, importing a zip as a temporary
 Firefox extension, revealing it in Finder — anywhere the path gets typed or pasted
