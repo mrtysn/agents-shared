@@ -8,7 +8,8 @@ file per app (`iterm.md`, `firefox.md`, `macos.md`); dev-env sits beside this re
 ## Before diagnosing
 
 Read the app's file there, and the private one (`fixes/check-fixes.py --private-home` in
-dev-env prints that folder). A note marked `stated` was never confirmed: say so when you use it.
+dev-env prints that folder; where it exits 1, this machine has no private notes, and an entry
+that belongs there is not written at all). A note marked `stated` was never confirmed: say so when you use it.
 A note marked `none-exists` means no setting does this; do not search again unless the app's
 version has moved on.
 
