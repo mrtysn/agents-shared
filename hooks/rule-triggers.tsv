@@ -50,3 +50,4 @@ spotlight-runs-in-siri-ai	Bash	command	(pgrep|pkill|killall|launchctl|grep)[^;&]
 zsh-log-builtin	Bash	command	(^|[;&|(`])[[:space:]]*log[[:space:]]+(show|stream|collect|stats|config)([[:space:]]|$)	-	note-once
 link-tool-into-bin	Bash	command	(^|[;&|(])[[:space:]]*ln[[:space:]]+-[a-zA-Z]*s[a-zA-Z]*[[:space:]]+[^;&|]+[[:space:]]+["']?(~|\$HOME|\$\{HOME\}|/(Users|home)/[^/[:space:]]+)/bin(/[^[:space:];&|"']*)?["']?[[:space:]]*($|[;&|)])	-	deny-once
 give-a-wait-for-a-line-an-exit	Bash	command	(^|[;&|(`{])[[:space:]]*until[[:space:]]+(grep|rg|ugrep)[[:space:]]+-[a-zA-Z]*q	kill -0	note-once
+fix-notes	Bash	command	(^|[;&|(`])[[:space:]]*defaults[[:space:]]+(-currentHost[[:space:]]+)?(read|write|delete|import|export)[[:space:]]|(^|[;&|(`])[[:space:]]*agent-ui-clicker[[:space:]]|x-apple\.systempreferences|PlistBuddy[[:space:]]	-	note-once

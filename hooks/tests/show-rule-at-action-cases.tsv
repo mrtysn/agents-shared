@@ -167,3 +167,7 @@ note	Bash	{"command":"cd x && until grep -qF done build.log; do sleep 2; done"}
 pass	Bash	{"command":"until grep -q done build.log || ! kill -0 $pid; do sleep 2; done"}
 pass	Bash	{"command":"grep -q done build.log"}
 pass	Bash	{"command":"echo until grep -q x"}
+# --- fix-notes: reading or changing an app or system preference
+note	Bash	{"command":"defaults read com.googlecode.iterm2 AddNewTabAtEndOfTabs"}
+each-agent	Bash	{"command":"cd x && defaults -currentHost write com.apple.controlcenter ScreenMirroring -int 2"}
+pass	Bash	{"command":"grep -n defaults import.sh"}
