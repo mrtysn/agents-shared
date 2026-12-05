@@ -127,6 +127,8 @@ check_links() {  # <kind> <entries...>
   done
 }
 check_links skills ${skill_dirs:#$ROOT/claude/skills/personal/*}
+# mods are linked beside the skills, where Claude Code loads them as plugins
+check_links skills $ROOT/claude/mods/*(N/)
 check_links rules $ROOT/claude/rules/*.md(N)
 check_links commands $ROOT/claude/commands/*.md(N)
 # hooks: the executable top-level scripts init-global.sh links (settings.json names them by that link)

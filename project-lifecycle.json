@@ -16,6 +16,10 @@
         ]
       },
       {
+        "from": "claude/mods/*",
+        "to": "~/.claude/skills/"
+      },
+      {
         "from": "claude/rules/*",
         "to": "~/.claude/rules/",
         "exclude": [
@@ -29,6 +33,14 @@
     ]
   },
   "test": [
+    {
+      "name": "mod tests",
+      "run": [
+        "bash",
+        "-c",
+        "for m in claude/mods/*/; do claude plugin test \"$m\" || exit 1; done"
+      ]
+    },
     {
       "name": "skills and rules",
       "run": [

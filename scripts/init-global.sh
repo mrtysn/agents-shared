@@ -36,6 +36,7 @@ SRC_COMMANDS="$REPO_DIR/claude/commands"
 SRC_SKILLS="$REPO_DIR/claude/skills"
 SRC_RULES="$REPO_DIR/claude/rules"
 SRC_HOOKS="$REPO_DIR/hooks"
+SRC_MODS="$REPO_DIR/claude/mods"
 
 CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 DST_COMMANDS="$CLAUDE_DIR/commands"
@@ -117,6 +118,7 @@ prune_dir() {
 if [ "$UNLINK" = 1 ]; then
     prune_dir "$DST_COMMANDS" "$SRC_COMMANDS"
     prune_dir "$DST_SKILLS"   "$SRC_SKILLS"
+    prune_dir "$DST_SKILLS"   "$SRC_MODS"
     prune_dir "$DST_RULES"    "$SRC_RULES"
     prune_dir "$DST_HOOKS"    "$SRC_HOOKS"
     [ -f "$ENV_FILE" ] && rm "$ENV_FILE"
@@ -166,6 +168,22 @@ for src in "${skill_srcs[@]}"; do
     skill_total=$((skill_total + 1))
 done
 
+# ── Mods: one symlink per directory, into skills/ ───────────────────────────
+# Claude Code loads a folder there that has .claude-plugin/plugin.json as the
+# plugin <name>@skills-dir, hooks modules included.
+mod_total=0
+for src in "$SRC_MODS"/*/; do
+    src="${src%/}"
+    link_one "$src" "$DST_SKILLS/$(basename "$src")"
+    case "$RESULT" in
+        linked) linked=$((linked + 1)) ;;
+        fixed)  fixed=$((fixed + 1)) ;;
+        skipped) skipped_local+=("$(basename "$src")"); continue ;;
+        foreign) skipped_foreign+=("$(basename "$src") -> $(readlink "$dst_last")"); continue ;;
+    esac
+    mod_total=$((mod_total + 1))
+done
+
 # ── Rules: one symlink per .md ──────────────────────────────────────────────
 # Behavioural rules load at launch in EVERY session, same as ~/.claude/CLAUDE.md.
 # Keeping them here means they are version-controlled and land on a new machine
@@ -213,6 +231,7 @@ done
 # links into personal/ that the profile does not take.
 prune_dir "$DST_COMMANDS" "$SRC_COMMANDS"
 prune_dir "$DST_SKILLS"   "$SRC_SKILLS"
+prune_dir "$DST_SKILLS"   "$SRC_MODS"
 prune_dir "$DST_RULES"    "$SRC_RULES"
 prune_dir "$DST_HOOKS"    "$SRC_HOOKS"
 
