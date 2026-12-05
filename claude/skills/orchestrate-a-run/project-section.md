@@ -27,7 +27,8 @@ Core, in force even before the skill is loaded:
   design on opus, review on a fresh fable); this session briefs, reads reports and records.
 - **Push hold.** While `.private/push-hold` exists no agent pushes: it ends its turn saying it is
   held, and the orchestrator resumes it when the file is removed.
-- A run starts only in a session launched with `CLAUDE_SUBAGENT_GUARD_BYPASS=1`.
+- A run starts only in a session the spawn guard will not stop: one launched with
+  `CLAUDE_SUBAGENT_GUARD_BYPASS=1`, or one the user approved through the skill's setup question.
 
 **Tasks and the ledger:** `<file>`, one row per task with its status (`<status> · <status> · ...`).
 A task is picked in this order: `<rule>`.
@@ -69,7 +70,8 @@ them>`, `.private/`.
 ## Filling it
 
 - Read the project's own files first (its `CLAUDE.md`, plan, test command, `.gitignore`,
-  `git remote get-url origin`). What they answer is not asked.
+  `git remote get-url origin`). What they answer is not asked; every `<...>` they leave open is
+  asked of the user with a recommended value, never filled by guess (the skill, step 0).
 - Keep the core as written. It is short on purpose: it is what a session must know before it has
   loaded anything else.
 - The state folder is `.private/` and not configurable: the run-active hook looks only for `.private/run-active`.

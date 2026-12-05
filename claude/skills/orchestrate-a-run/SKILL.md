@@ -23,11 +23,23 @@ gate before a commit, the machine's limits, the files only the orchestrator edit
 folder. **It wins over every default below.** It also holds the short core that must survive a
 compaction, so it is the first thing a fresh, resumed or heartbeat-woken session reads.
 
-No such section: write one from `project-section.md` beside this skill, filled from what the
-project shows (its test command, its plan or ledger, its `.gitignore`, whether it is in git).
-Show it, ask the user once with AskUserQuestion, and add it to the project's `CLAUDE.md`. The user
-is present when they start a run and no run is marked active yet, so this is the one question
-that may hold the turn. The session is launched from the project root, so that file loads at start.
+**No such section: set the project up with the user before anything else.** A run invoked where it
+is not configured never stops with instructions and never guesses a configuration: it asks.
+
+1. Read what the project shows: its `CLAUDE.md`, plan or ledger, test command, `.gitignore`,
+   `git remote get-url origin`, and the work the user named. What the files answer is not asked.
+2. Ask every decision they leave open with AskUserQuestion, each with a recommended option built
+   from what was read: what a task is and where the list of tasks lives; the kinds of work and
+   their steps; where output goes and whether it is in git; the check a task passes before it
+   counts as done; which steps wait for the user's approval; the machine's limits; pushes. Four
+   questions fit one call; more go on a decision form (/new-html-page).
+3. Write the section from `project-section.md` beside this skill with the answers, show it as
+   text, and add it to the project's `CLAUDE.md`, committed where the project is in git.
+
+The same holds for every other missing piece of setup (the spawn guard and the state folder,
+step 1): ask, then do what was picked. The user is present when they start a run and no run is
+marked active yet, so these are the questions that may hold the turn. The session is launched from
+the project root, so that file loads at start.
 
 ## 1. Set up the run
 
@@ -36,14 +48,24 @@ Once per run. On `resume`, check each step and skip what exists.
 1. **The spawn guard comes first.** An unattended run must meet no permission prompt, and the
    guard (`hooks/subagent-guard.sh`) asks once, past its spawn budget. Check:
 
-       printenv CLAUDE_SUBAGENT_GUARD_BYPASS; ls "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/subagent-guard/bypass-all-sessions"
+       g="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/subagent-guard"
+       printenv CLAUDE_SUBAGENT_GUARD_BYPASS; ls "$g/bypass-all-sessions" "$g/sessions/<this session's id>.asked"
 
-   Neither the variable `1` nor the file: **stop, start nothing**, and say how to relaunch, in a
-   block for a separate terminal:
+   The id is the UUID in the scratchpad path. The variable `1`, or either file: the guard will not
+   ask. None of them: **start nothing, and ask** with AskUserQuestion how to lift it:
 
-       cd <the project root> && CLAUDE_SUBAGENT_GUARD_BYPASS=1 claude --resume <this session's id>
+   - **This session only (recommended):** create `$g/sessions/<id>.asked`, the mark the guard
+     itself leaves once its ask is approved. No relaunch; a resume of this session keeps it.
+   - **Relaunch:** give the line for a separate terminal, then `/orchestrate-a-run <the same
+     argument>` there. Where `clo` is installed (it carries the variable into its tmux session):
 
-   then `/orchestrate-a-run <the same argument>`. The id is the UUID in the scratchpad path.
+         CLAUDE_SUBAGENT_GUARD_BYPASS=1 clo launch --dir <the project root> --model <this session's model> -- --resume <id>
+
+     otherwise `cd <the project root> && CLAUDE_SUBAGENT_GUARD_BYPASS=1 claude --resume <id>`.
+   - **Every session on this machine:** create `$g/bypass-all-sessions`; say that it stays until
+     removed.
+
+   Write a file only for the option the user picked, and check again before going on.
 2. **State folder: `<project root>/.private/`.** The run-active hook looks there, so the name is
    fixed. `git check-ignore .private/` must succeed. If it does not, add `.private/` to the
    project's `.gitignore` and say so; where the project cannot be edited that way, stop and say
@@ -194,3 +216,8 @@ operation", and wanted "a persistent way to maintain such a workflow in my futur
 many other projects not necessarily game dev". On questions: "dont get blocked by asking me questions. pile
 them up in a form until its crucial for me to weigh in". On enforcement: "as long as none of these fail
 silently".
+
+Dec 5 2026, a repo with no section: the skill stopped at the spawn guard with a plain `claude` relaunch
+line, which the owner's launcher (`clo`, inside tmux) did not carry. The owner: "the orchestrate a run
+skill should ask to set itself up (and ask user to make decisions) if it not already configureed when it
+is rune".
