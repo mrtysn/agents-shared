@@ -242,6 +242,10 @@ check "order phrased as a question (find)"             block false "$(prompt 'fi
 check "question asking for more work"                  block false "$(prompt 'okay what else can we look into')" "$(bash_call 1)" "$(say $TIPS)"
 check "question carrying a slash command"              block false "$(prompt 'how do we fix it /fix-it-at-its-source')" "$(bash_call 1)" "$(say $TIPS)"
 check "plain statement, not a question"                block false "$(prompt 'the m2 should be done with the instructions you sent over')" "$(bash_call 1)" "$(say $TIPS)"
+check "walk-through of a plan after reads"             pass  false "$(prompt 'walk me thru')" "$(bash_call 1)" "$(say $TIPS)"
+check "walk-through, answer names its pending step"    block false "$(prompt 'walk me through')" "$(bash_call 1)" "$(say $'Three things could come up: the remote desktop, the file sync and the certificate.\n\nStill pending: logging the reply in status.md.')"
+check "walk-through, prose offer still blocks"         block false "$(prompt 'walk me through')" "$(bash_call 1)" "$(say "$TIPS"$'\n\nWant me to run it?')"
+check "walk me through or do it yourself"              block false "$(prompt 'walk me thru or do it yourself')" "$(bash_call 1)" "$(say $TIPS)"
 
 AWAY_OBLIGATION=$work/away-open check "away stretch open"  pass  false "$(prompt 'build it')" "$(say $REPORT)"
 

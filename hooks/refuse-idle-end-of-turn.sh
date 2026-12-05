@@ -37,6 +37,8 @@
 #   - the user's last prompt tells it to stop ("stop", "that's all", "pause"),
 #   - the user's last prompt is one question choosing between two ways (hooks/either-or-question-pattern.txt: "do we
 #     keep X or swap to Y") and the turn ends in text: the answer is the verdict, and no question follows it,
+#   - the user's last prompt asks to be walked through something (hooks/walk-through-request-pattern.txt) and the turn
+#     ends in 40+ characters of text with no prose offer and no work of its own named as undone,
 #   - the user's last prompt asked to see content (hooks/show-request-pattern.txt: "list me", "show me", "where is",
 #     "table", or a prompt opening with "explain", "why" or "how come") and the turn ends in 40+ characters of text with no prose offer: content is delivered as the last text
 #     of a turn with no tool call, and the proceed question comes in the next turn (hooks/refuse-requested-content-
@@ -98,12 +100,14 @@ CONTINUE_PATTERN=""
 [[ -r $HERE/continue-request-pattern.txt ]] && CONTINUE_PATTERN=$(head -n1 $HERE/continue-request-pattern.txt)
 QUESTION_PATTERN=""
 [[ -r $HERE/plain-question-pattern.txt ]] && QUESTION_PATTERN=$(head -n1 $HERE/plain-question-pattern.txt)
+WALK_PATTERN=""
+[[ -r $HERE/walk-through-request-pattern.txt ]] && WALK_PATTERN=$(head -n1 $HERE/walk-through-request-pattern.txt)
 OWN_WORK_PATTERN=""
 [[ -r $HERE/own-pending-work-pattern.txt ]] && OWN_WORK_PATTERN=$(head -n1 $HERE/own-pending-work-pattern.txt)
 
 ROWS=$(python3 "$READER" "$TRANSCRIPT" --kinds user,assistant,agents,calls,tools --launch-receipts --json --max-chars 400 2>/dev/null) || exit 0
 
-VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATTERN" --arg either "$EITHER_PATTERN" --arg cont "$CONTINUE_PATTERN" --arg question "$QUESTION_PATTERN" --arg ownwork "$OWN_WORK_PATTERN" '
+VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATTERN" --arg either "$EITHER_PATTERN" --arg cont "$CONTINUE_PATTERN" --arg question "$QUESTION_PATTERN" --arg ownwork "$OWN_WORK_PATTERN" --arg walk "$WALK_PATTERN" '
   def offer: "say the word|say go ahead|(do you |would you )?want me to|would you like me to|shall i |should i (go|proceed|build|run|start|do|edit|add|make|commit|fix|wire|set)|let me know (if|when|whether|which)|(?<!will )(?<!ll )(?<!to )(?<!would )(?<!can )(?<!could )(?<!it )(?<!that )tell me (to|if|when|which)|if you.?d like|if you want|if you prefer|ready (to (go|proceed) )?when you are|your call|up to you|(waits?|waiting) (for|on) your (word|go|call|ok)|on your (word|go-ahead|say-so)|the (choice|decision|question)( that [a-z ]+)? (is|here is)|which (one|would you|do you)|(in|with|on) (my|the|your) next (message|reply|turn|response)";
   [ .[] | select(type == "object" and (.sidechain | not)) ] as $rows
   | ([ range(0; $rows | length) as $i | $rows[$i]
@@ -198,6 +202,9 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
       # after reads, ends with the answer, unless the reply names work of its own still undone ("I have not searched
       # Notion yet", "Still pending: ..."): that one is still refused, since the refusal is what gets it done or asked.
       elif $question != "" and $ownwork != "" and ($prompt | length) <= 400 and ($prompt | test($question))
+           and ($text | length) >= 40 and ($tail | test($ownwork) | not) then "pass"
+      # "walk me through": the explanation or the steps end the turn, even after the skill call and reads.
+      elif $walk != "" and $ownwork != "" and ($prompt | test($walk))
            and ($text | length) >= 40 and ($tail | test($ownwork) | not) then "pass"
       elif $turnCalls == 0 and ($text | length) > 0 and ($show == "" or ($prompt | test($show) | not)) then "pass"
       elif $pending > 0 or $workflowsPending > 0 then "pass"

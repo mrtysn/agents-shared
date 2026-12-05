@@ -17,6 +17,8 @@
 #    session's first prompt carries no shells line. A prompt once timed out here (2026-11-10) because the
 #    cache was written only after the lister returned, so a killed run left the next prompt cold again.
 #
+# 3. "walk me through" typed outside a paste gets a line naming the walk-me-through skill, when it is installed.
+#
 # Both lines were part of the system-one prompt hook until 2026-10-15 and never used its model. They leave
 # in one additionalContext, newline-joined, skill line first. Never blocks; fails open and silent on any
 # missing directory or tool. The roster is cached for 10 minutes in $CLAUDE_CONFIG_DIR/nudge-named-skills/.
@@ -85,6 +87,10 @@ fi
 
 emit() { # skill line (may be empty); adds the shells line
     local out="$1"
+    if [ -n "${WALK_LINE:-}" ]; then
+        out="$WALK_LINE${out:+
+$out}"
+    fi
     if [ -n "$SHELLS_WARN" ]; then
         out="${out:+$out
 }$SHELLS_WARN"
@@ -104,6 +110,13 @@ done <<<"$SKIP_MARKERS"
 case "$PROMPT" in
     /*) emit "" ;;
 esac
+# --- "walk me through" ---
+WALK_LINE=""
+if [ -e "$CONFIG_DIR/skills/walk-me-through/SKILL.md" ] && printf '%s' "$INPUT" | jq -e '.prompt
+        | gsub("<pasted_content[^>]*>[\\s\\S]*?</pasted_content[^>]*>"; " ")
+        | test("\\bwalk(ing)?\\s+me\\s+(through|thru)\\b"; "i")' >/dev/null 2>&1; then
+    WALK_LINE='This prompt says "walk me through": invoke the walk-me-through skill with the Skill tool before answering.'
+fi
 WORDCOUNT=$(printf '%s' "$PROMPT" | wc -w | tr -d ' ')
 [ "${WORDCOUNT:-0}" -ge 3 ] 2>/dev/null || emit ""
 

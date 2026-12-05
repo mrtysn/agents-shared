@@ -97,6 +97,19 @@ for p in "look in /usr/bin for the binary" "see https://example.com/foo/bar for 
     out=$(hook_out "$p")
     [ -z "$out" ] && check "no unknown-name line for: $p" 1 || check "no unknown-name line for: $p" 0
 done
+# "walk me through" names its skill, only when installed and only outside a paste.
+out=$(hook_out "walk me thru")
+[ -z "$out" ] && check "walk line needs the skill installed" 1 || check "walk line needs the skill installed" 0
+mkdir -p "$CLAUDE_CONFIG_DIR/skills/walk-me-through"
+: > "$CLAUDE_CONFIG_DIR/skills/walk-me-through/SKILL.md"
+for p in "walk me thru" "walk me through!" "[Image #12] continue walking me thru" "<pasted_content id=\"a\">log</pasted_content id=\"a\"> walk me through the rest"; do
+    out=$(hook_out "$p")
+    case "$out" in *"invoke the walk-me-through skill"*) check "walk line: $p" 1 ;; *) check "walk line: $p" 0 ;; esac
+done
+for p in "<pasted_content id=\"a\">they said walk me through it</pasted_content id=\"a\"> what is this" "help me walk through the items" "the walkthrough exists only in chat" "<agent-message from=\"x\"> walk me through </agent-message>" "/outstanding walk me through"; do
+    out=$(hook_out "$p")
+    case "$out" in *"walk-me-through skill"*) check "no walk line: $p" 0 ;; *) check "no walk line: $p" 1 ;; esac
+done
 # A roster cache from before the mark existed (bare names) is not read.
 mkdir -p "$CLAUDE_CONFIG_DIR/nudge-named-skills"
 printf 'refocus\n' > "$CLAUDE_CONFIG_DIR/nudge-named-skills/roster.cache"
