@@ -58,11 +58,16 @@ for _ in 1 2 3 4 5 6 7 8; do check pass /p/x.jsonl; done
 check ask /p/x.jsonl
 rm -f "/tmp/claude-spawn-count-$SID" "/tmp/claude-spawn-asked-$SID"
 for _ in 1 2 3 4 5 6 7 8 9 10; do check pass /p/x.jsonl; done
-# a session whose state is still in /tmp from before is carried over: an approved session is not asked again
+# /tmp is no longer a place for it: a mark left there approves nothing
 rm -f "$STATE/$SID.count" "$STATE/$SID.asked"
 printf '9\n' > "/tmp/claude-spawn-count-$SID"; : > "/tmp/claude-spawn-asked-$SID"
-check pass /p/x.jsonl
+for _ in 1 2 3 4 5 6 7 8; do check pass /p/x.jsonl; done
+check ask /p/x.jsonl
 rm -f "/tmp/claude-spawn-count-$SID" "/tmp/claude-spawn-asked-$SID"
+# an approval made in advance (CC Sessions' switch, the orchestrate-a-run skill) is never asked
+rm -f "$STATE/$SID.count" "$STATE/$SID.asked"
+mkdir -p "$STATE" && : > "$STATE/$SID.asked"
+for _ in 1 2 3 4 5 6 7 8 9 10; do check pass /p/x.jsonl; done
 
 fresh() { rm -f "$STATE/$SID.count" "$STATE/$SID.asked"; }
 printf 'acct %s\n' "$CFG" > "$LOCAL/claude-accounts"
