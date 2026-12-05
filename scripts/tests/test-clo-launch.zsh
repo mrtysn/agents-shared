@@ -82,6 +82,12 @@ check "outside iTerm no -CC" 0 \
 check "config dir is handed to the tmux session" 0 \
     "tmux new-session * -e CLAUDE_CONFIG_DIR=/cfg/x claude" -- \
     TERM_PROGRAM=Apple_Terminal CLAUDE_CONFIG_DIR=/cfg/x -- --run-claude
+check "the spawn-guard bypass is handed to the tmux session" 0 \
+    "tmux new-session * -e CLAUDE_SUBAGENT_GUARD_BYPASS=1 claude" -- \
+    TERM_PROGRAM=Apple_Terminal CLAUDE_SUBAGENT_GUARD_BYPASS=1 -- --run-claude
+check "no bypass is handed over when it is not set" 0 \
+    "tmux new-session -s * claude --model x" -- TERM_PROGRAM=Apple_Terminal -- --run-claude --model x
+[[ "$(<"$calls")" != *GUARD_BYPASS* ]] || { (( fails++ )); print "FAIL bypass handed over unset"; }
 check "CLO_TMUX=0 runs claude directly" 0 \
     "claude --model y" -- CLO_TMUX=0 -- --run-claude --model y
 

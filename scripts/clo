@@ -73,6 +73,9 @@ defaults in settings.json are untouched. The model menu opens on your last
 model, and the effort menu on the effort you last used with that model.
 "unset" passes no --effort, so Claude Code's own default applies.
 
+CLAUDE_SUBAGENT_GUARD_BYPASS=1 in front of any launch reaches the session, tmux or not:
+the spawn guard then never asks there (an orchestrated run: /orchestrate-a-run).
+
 Every launch runs inside a tmux session named after the folder (clo-web-3f), so the
 session can be reached later from another terminal: clo-web's phone page, `tmux attach`,
 or iTerm's tmux integration. In iTerm the session is attached in control mode (tmux -CC)
@@ -385,6 +388,9 @@ run_claude() {
         # name CC Sessions shows; Claude Code's generated title is unaffected.
         local -a env=(-e "CLAUDE_CODE_SESSION_NAME=$name")
         [[ -n "${CLAUDE_CONFIG_DIR:-}" ]] && env+=(-e "CLAUDE_CONFIG_DIR=$CLAUDE_CONFIG_DIR")
+        # An orchestrator's session is launched with CLAUDE_SUBAGENT_GUARD_BYPASS=1 so the spawn
+        # guard (hooks/subagent-guard.sh) never asks; the tmux server would drop it like the rest.
+        [[ "${CLAUDE_SUBAGENT_GUARD_BYPASS:-}" == 1 ]] && env+=(-e "CLAUDE_SUBAGENT_GUARD_BYPASS=1")
         # CLO_LAUNCHED_BY (clo launch --launched-by) marks a session another agent started:
         # the tmux option @launched_by holds that agent's peer name, set in the same command
         # as the session so no reader sees it unmarked. CC Sessions and clo-remote list such
