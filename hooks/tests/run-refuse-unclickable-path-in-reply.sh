@@ -24,6 +24,18 @@ row() {  # type json-content
 prompt() { row user "$(jq -cn --arg x "$1" '[{type: "text", text: $x}]')"; }
 say() { row assistant "$(jq -cn --arg x "$1" '[{type: "text", text: $x}]')"; }
 
+notify() {  # a background-task notification: a user row of another origin
+  jq -cn --argjson c "$(jq -cn --arg x "<task-notification>done</task-notification>" '$x')" '{parentUuid: null, isSidechain: false, uuid: "n",
+    timestamp: "2026-11-30T12:00:00.000Z", userType: "external", entrypoint: "cli", cwd: "/tmp/path-fixture",
+    sessionId: "00000000-0000-4000-8000-000000000003", version: "2.1.299", type: "user", origin: {kind: "task-notification"},
+    message: {role: "user", content: $c}}'
+}
+injected() {  # a mid-turn injection: a meta user row with no origin
+  jq -cn '{parentUuid: null, isSidechain: false, isMeta: true, uuid: "m", timestamp: "2026-11-30T12:00:00.000Z",
+    userType: "external", entrypoint: "cli", cwd: "/tmp/path-fixture", sessionId: "00000000-0000-4000-8000-000000000003",
+    version: "2.1.299", type: "user", message: {role: "user", content: "<system-reminder>note</system-reminder>"}}'
+}
+
 check() {  # name want active transcript-lines...
   local name=$1 want=$2 active=$3; shift 3
   local t=$work/$total.jsonl
@@ -56,6 +68,10 @@ check "bare path inside a fenced code block"    pass  false "$(prompt $P)" "$(sa
 check "path inside a sentence"                  pass  false "$(prompt $P)" "$(say "The scratchpad lives at $SCRATCH and is cleared on reboot.")"
 check "code reference"                          pass  false "$(prompt $P)" "$(say $'See `src/foo.ts:42`.')"
 check "path given before the last prompt"       pass  false "$(prompt $P)" "$(say $'\n'"$SCRATCH")" "$(prompt 'thanks, next')" "$(say 'Done.')"
+check "path given before a task notification"   pass  false "$(prompt $P)" "$(say $'\n'"$SCRATCH")" "$(notify)" "$(say 'Still running.')"
+check "path given after a task notification"    block false "$(prompt $P)" "$(say 'Working.')" "$(notify)" "$(say $'\n'"$SCRATCH")"
+check "path before two notifications, clean end" pass false "$(prompt $P)" "$(say $'\n'"$SCRATCH")" "$(notify)" "$(say 'One.')" "$(notify)" "$(say 'Two.')"
+check "path before a mid-turn injection"        block false "$(prompt $P)" "$(say $'\n'"$SCRATCH")" "$(injected)" "$(say 'More.')"
 check "one-segment path is not a handoff"       pass  false "$(prompt $P)" "$(say $'\n/tmp')"
 check "missing transcript"                      pass  false
 

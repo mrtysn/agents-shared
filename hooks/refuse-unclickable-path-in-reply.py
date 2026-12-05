@@ -19,6 +19,9 @@ continuation always passes: an agent whose file cannot move (a system log, a fil
 where it is, a deep repo path) gives it anyway on the next try, with an `open -R` line to reach it.
 Any read failure lets the stop through. No network, no model call.
 
+Only the reply this Stop ends is checked: the assistant text after the last row that started a turn
+(starts_turn), so a path an earlier reply held is not refused again on each later Stop.
+
 Covers claude/rules/absolute-paths-for-handoff.md. Cases: hooks/tests/run-refuse-unclickable-path-in-reply.sh.
 """
 
@@ -50,6 +53,17 @@ def handed_over_paths(text):
     return found
 
 
+def starts_turn(row):
+    """True for a user row that wakes the agent for a new reply: a typed prompt (origin human), a
+    background-task notification, an agent message (peer, coordinator) or an auto-continuation. Each
+    carries an origin kind. A tool result, a mid-turn injection (a system reminder, an image note,
+    meta rows with no origin), a queued-message record and a recap do not start a turn. In a long
+    autonomous stretch the owner types nothing for hours, so counting only human rows made every
+    later Stop re-check every earlier reply."""
+    return (row.get("group") == "user" and bool(row.get("origin")) and not row.get("sidechain")
+            and row.get("label") not in ("USER(queued)", "RECAP"))
+
+
 def why(path):
     reasons = []
     if len(path) > LIMIT:
@@ -78,8 +92,7 @@ def main():
     except Exception:
         return 0
     rows = [r for r in rows if not r.get("sidechain")]
-    last = max((i for i, r in enumerate(rows)
-                if r.get("group") == "user" and r.get("origin") == "human" and not r.get("meta")), default=-1)
+    last = max((i for i, r in enumerate(rows) if starts_turn(r)), default=-1)
     if last < 0:
         return 0
     text = "\n".join(r.get("text") or "" for r in rows[last + 1:] if r.get("group") == "assistant")
