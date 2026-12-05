@@ -6,6 +6,11 @@ for writing and reads it.**
 
     open(path, "w").write(change(open(path).read()))   # empties the file first
     sed … file > file                                   # same, in the shell
+    text = open(path).read(); open(path, "w").write(change(text))   # empties it too when change() raises
+
+The last shape reads first and still loses the file: Python opens it for writing before it
+calls `change`, so an exception or a failed `assert` inside leaves it at 0 bytes. Build the new
+text into a variable, and open for writing only once that line has run.
 
 The `"w"` open truncates the file to 0 bytes before the read runs, so the read
 returns nothing and the file is written back empty. Whatever was only in the
