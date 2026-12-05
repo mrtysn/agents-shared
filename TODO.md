@@ -114,3 +114,16 @@ c12824ff-d242-4ffa-988f-405af1c2973c.
   three times (17:08 to 18:17 UTC in that session). Candidate home: the `Your steps:` clause of
   `claude/rules/asking-for-decisions.md`. A project memory for it was refused by
   `hooks/memory-lint.sh` as not project-scoped.
+
+## Trips met in a work session on 2026-12-05 (pointers, not fixes)
+
+Each line: what tripped, where the fix belongs, the evidence. Session
+03fcd380-c630-4bc4-b994-8eb08c6fdba2.
+
+- `hooks/refuse-idle-end-of-turn.sh` read a conditional clause in an answer ("that matters if you
+  want to resume many sessions at once") as an offer posed in prose and refused the turn. The fix
+  belongs in its `offer` pattern (`if you want`), with a case in
+  `hooks/tests/run-refuse-idle-end-of-turn.sh`.
+- The messages-between-sessions trigger refused, once, a `SendMessage` to a sub-agent the session
+  had spawned itself, a send its own text calls exempt. The fix belongs in that row of
+  `hooks/rule-triggers.tsv` or the script that matches it.
