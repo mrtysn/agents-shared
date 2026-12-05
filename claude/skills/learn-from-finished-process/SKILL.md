@@ -28,5 +28,8 @@ Empty means the work this session just finished.
    first, then an error message, then a line in the repo's `CLAUDE.md` or Lessons table.
    Edit an existing line instead of adding a second one beside it. Show the exact wording
    before writing it.
+   A lesson about how an orchestrated run is driven, true in any project (asking, waiting, parallel
+   work, the heartbeat, briefs), goes into the `orchestrate-a-run` skill; what is specific to this
+   project goes into its "Orchestrated runs" section.
 5. **Commit each lesson on its own** per the commit rule, run the repo's tests first, and
    report one line per lesson: what tripped, what now prevents it, and the went-right items kept.
