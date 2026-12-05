@@ -52,7 +52,14 @@ Once per run. On `resume`, check each step and skip what exists.
        printenv CLAUDE_SUBAGENT_GUARD_BYPASS; ls "$g/bypass-all-sessions" "$g/sessions/<this session's id>.asked"
 
    The id is the UUID in the scratchpad path. The variable `1`, or either file: the guard will not
-   ask. None of them: **start nothing, and ask** with AskUserQuestion how to lift it:
+   ask. None of them, and **the user typed `/orchestrate-a-run` themselves** (their message carries
+   the command, `<command-name>/orchestrate-a-run</command-name>`): that command is the approval
+   the guard asks for. Create `$g/sessions/<id>.asked` (`mkdir -p` its folder), the one file the
+   guard reads for a session and the one CC Sessions' per-session switch makes, say in one line
+   that this session's spawn guard is approved, and go on. No question.
+
+   None of them, and the skill was loaded any other way (by an agent on a phrase, by a heartbeat
+   in a session with no mark): **start nothing, and ask** with AskUserQuestion how to lift it:
 
    - **This session only (recommended):** create `$g/sessions/<id>.asked`, the mark the guard
      itself leaves once its ask is approved. No relaunch; a resume of this session keeps it.
