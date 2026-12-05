@@ -44,6 +44,8 @@ const times = new Map<string, number>()
 // A prompt with several blocks (text and an image) draws each under an id that
 // keeps only the first 24 characters of its row's uuid.
 const stem = (id: string) => id.slice(0, 24)
+/** Text of a prompt typed while a turn ran → when it was typed. */
+const waiting = new Map<string, number>()
 /** A fork's history is not on disk until its first turn is done: read it then. */
 let unread = false
 
@@ -229,6 +231,12 @@ export const register: Register = on => {
     return next(e)
   }).catch(($, e, next) => next(e))
 
+  // A waiting prompt's row has an id that is in no log: it is known by its text.
+  on('prompt.submit', ($, e, next) => {
+    if (e.turnId !== undefined && e.origin.kind === 'composer') waiting.set(e.text, Date.now())
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
   on('session.append', ($, e, next) => {
     if (!e.agentId && isMessage(e.message.type, e.message.name)) {
       note(e.uuid, Date.now())
@@ -245,7 +253,7 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'UserMessage' }, async ($, e, next) => {
     // A prompt is first drawn under this id, before its row is saved.
-    const t = timeOf(e.requestId) ?? (e.requestId === 'placeholder' ? Date.now() : undefined)
+    const t = timeOf(e.requestId) ?? (e.requestId === 'placeholder' ? Date.now() : waiting.get(e.props.text))
     const theirs = await next(e)
     return t === undefined ? theirs : withTime($, e, theirs, t, e.props.origin.kind === 'composer' ? 'mine' : 'claude')
   })

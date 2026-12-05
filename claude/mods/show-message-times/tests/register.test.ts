@@ -110,3 +110,16 @@ test('a picked color repaints at once, and only Apply keeps it', async ($, on) =
   expect(kept).toEqual({ mine: '#abcdef', claude: 'inactive', italic: false })
   await pane.unmount()
 })
+
+test('a prompt typed during a turn shows its time while it waits', async ($, on) => {
+  on('prompt.submit', (_: unknown, e: any) => ({ text: e.text }) as any)
+  const drawn = async () => {
+    const ui = await $.ui.mount(user('88888888-8888-8888-8888-888888888888'))
+    const found = await ui.find({ type: 'Text', text: /^\d\d\/\d\d \d\d:\d\d \u25c2$/ })
+    await ui.unmount()
+    return found !== undefined
+  }
+  expect(await drawn()).toBe(false)
+  await $.prompt.submit({ text: 'hi', turnId: 't1', wait: false, origin: { kind: 'composer' } } as any)
+  expect(await drawn()).toBe(true)
+})
