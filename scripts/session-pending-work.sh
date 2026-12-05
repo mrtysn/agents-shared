@@ -36,6 +36,12 @@ while (( $# )); do
   esac
 done
 
+# with neither there is nothing to check, and a silent exit 0 would read as "nothing pending"
+if [[ -z $session && -z $transcript ]]; then
+  print -u2 "session-pending-work: give --session ID --transcript PATH"
+  exit 2
+fi
+
 command -v jq >/dev/null 2>&1 || exit 0
 
 if [[ -r $transcript && -r $READER ]]; then
