@@ -38,7 +38,8 @@
 #   - the user's last prompt is one question choosing between two ways (hooks/either-or-question-pattern.txt: "do we
 #     keep X or swap to Y") and the turn ends in text: the answer is the verdict, and no question follows it,
 #   - the user's last prompt asks to be walked through something (hooks/walk-through-request-pattern.txt) and the turn
-#     ends in 40+ characters of text with no prose offer and no work of its own named as undone,
+#     ends in 40+ characters of text with no prose offer and no work of its own named as undone. Pasted blocks are cut
+#     from the prompt first, and a turn that used Edit, Write or NotebookEdit does not pass this way,
 #   - the user's last prompt asked to see content (hooks/show-request-pattern.txt: "list me", "show me", "where is",
 #     "table", or a prompt opening with "explain", "why" or "how come") and the turn ends in 40+ characters of text with no prose offer: content is delivered as the last text
 #     of a turn with no tool call, and the proceed question comes in the next turn (hooks/refuse-requested-content-
@@ -204,7 +205,9 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
       elif $question != "" and $ownwork != "" and ($prompt | length) <= 400 and ($prompt | test($question))
            and ($text | length) >= 40 and ($tail | test($ownwork) | not) then "pass"
       # "walk me through": the explanation or the steps end the turn, even after the skill call and reads.
-      elif $walk != "" and $ownwork != "" and ($prompt | test($walk))
+      elif $walk != "" and $ownwork != ""
+           and ($prompt | gsub("<pasted_content[^>]*>[\\s\\S]*?(</pasted_content[^>]*>|\\z)"; " ") | test($walk))
+           and ([ $turn[] | select(.group == "calls" and (.tool == "Edit" or .tool == "Write" or .tool == "NotebookEdit")) ] | length) == 0
            and ($text | length) >= 40 and ($tail | test($ownwork) | not) then "pass"
       elif $turnCalls == 0 and ($text | length) > 0 and ($show == "" or ($prompt | test($show) | not)) then "pass"
       elif $pending > 0 or $workflowsPending > 0 then "pass"

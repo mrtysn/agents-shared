@@ -115,7 +115,7 @@ WALK_LINE=""
 if [ -e "$CONFIG_DIR/skills/walk-me-through/SKILL.md" ] && printf '%s' "$INPUT" | jq -e '.prompt
         | gsub("<pasted_content[^>]*>[\\s\\S]*?</pasted_content[^>]*>"; " ")
         | test("\\bwalk(ing)?\\s+me\\s+(through|thru)\\b"; "i")' >/dev/null 2>&1; then
-    WALK_LINE='This prompt says "walk me through": invoke the walk-me-through skill with the Skill tool before answering.'
+    WALK_LINE='If this prompt asks to be walked through something, invoke the walk-me-through skill with the Skill tool before answering.'
 fi
 WORDCOUNT=$(printf '%s' "$PROMPT" | wc -w | tr -d ' ')
 [ "${WORDCOUNT:-0}" -ge 3 ] 2>/dev/null || emit ""

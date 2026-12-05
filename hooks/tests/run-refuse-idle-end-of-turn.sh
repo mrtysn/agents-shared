@@ -246,6 +246,11 @@ check "walk-through of a plan after reads"             pass  false "$(prompt 'wa
 check "walk-through, answer names its pending step"    block false "$(prompt 'walk me through')" "$(bash_call 1)" "$(say $'Three things could come up: the remote desktop, the file sync and the certificate.\n\nStill pending: logging the reply in status.md.')"
 check "walk-through, prose offer still blocks"         block false "$(prompt 'walk me through')" "$(bash_call 1)" "$(say "$TIPS"$'\n\nWant me to run it?')"
 check "walk me through or do it yourself"              block false "$(prompt 'walk me thru or do it yourself')" "$(bash_call 1)" "$(say $TIPS)"
+edit_call() { call toolu_e1 ${1:-Edit} '{"file_path":"x"}'; }
+check "fix and then walk me through, after an edit"    block false "$(prompt 'fix the login redirect and then walk me through what you changed')" "$(edit_call)" "$(say $TIPS)"
+check "dont walk me through it, after a write"         block false "$(prompt 'dont walk me through it, just fix it')" "$(edit_call Write)" "$(say $TIPS)"
+check "walk phrase only inside a paste"                block false "$(prompt '<pasted_content id="a">they said walk me through it</pasted_content id="a"> carry on')" "$(bash_call 1)" "$(say $TIPS)"
+check "walk phrase after a paste"                      pass  false "$(prompt '<pasted_content id="a">log</pasted_content id="a"> walk me through the rest')" "$(bash_call 1)" "$(say $TIPS)"
 
 AWAY_OBLIGATION=$work/away-open check "away stretch open"  pass  false "$(prompt 'build it')" "$(say $REPORT)"
 

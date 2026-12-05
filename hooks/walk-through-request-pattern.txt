@@ -1,6 +1,7 @@
 (?i)\A(?![\s\S]*\bor (?:just )?do it\b)[\s\S]*\bwalk(?:ing)? +me +(?:through|thru)\b
 Line 1 is the pattern; refuse-idle-end-of-turn.sh reads only that line. It matches a prompt asking to be walked through
 something ("walk me thru", "continue walking me thru"), unless it also offers the doing ("walk me thru or do it
-yourself"). The answer ends the turn as text, with or without a "Your steps" list, unless it names work of its own still
-undone (own-pending-work-pattern.txt). Used only at turn end: show-request-pattern.txt also refuses tool calls, and the
+yourself"). Pasted blocks are cut from the prompt before matching. The answer ends the turn as text, with or without a
+"Your steps" list, unless the turn used Edit, Write or NotebookEdit, or the reply names work of its own still undone
+(own-pending-work-pattern.txt). Used only at turn end: show-request-pattern.txt also refuses tool calls, and the
 walkthrough skill call and its read-only checks must stay free.
