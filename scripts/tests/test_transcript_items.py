@@ -405,6 +405,20 @@ class CliTest(unittest.TestCase):
         self.assertIn("which?", rows[0]["text"])
         self.assertEqual(rows[1]["text"], "A")
 
+    def test_a_pipe_closed_early_ends_quietly(self):
+        long = write_session(self.tmp.name, "-p", "long", [
+            user(f"2026-10-01T10:{i // 60:02d}:{i % 60:02d}Z", "x" * 1000) for i in range(600)])
+        for extra in ([], ["--json"]):
+            p = subprocess.Popen([sys.executable, str(EXTRACT), str(long), *extra],
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            p.stdout.read(10)
+            p.stdout.close()
+            err = p.stderr.read().decode()
+            p.stderr.close()
+            self.assertEqual(p.wait(), 0, err)
+            self.assertNotIn("Traceback", err)
+            self.assertNotIn("BrokenPipeError", err)
+
     def test_argument_errors(self):
         self.assertNotEqual(self.run_cli("--next-user").returncode, 0)
         bare = subprocess.run([sys.executable, str(EXTRACT)], capture_output=True, text=True)
