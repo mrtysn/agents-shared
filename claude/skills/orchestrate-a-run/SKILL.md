@@ -1,0 +1,196 @@
+---
+description: Run a body of work as its orchestrator: one session hands every task to subagents by role, never blocks on the user, and keeps a session log, a live progress page, a heartbeat and a pile of pending questions, so the run survives restarts, compactions and absences. Use when the user invokes /orchestrate-a-run, or says "orchestrate this", "you are the orchestrator", "run the units in turn", "keep going until it needs me", or "subagents handle the work, not you". A project's own half is its CLAUDE.md section "Orchestrated runs".
+argument-hint: [what to run: a plan file, "the open units", or "resume"]
+user-invocable: true
+allowed-tools: Agent, SendMessage, TaskStop, Bash, Read, Glob, Grep, Edit, Write, Skill, AskUserQuestion, CronCreate, CronList, CronDelete, PushNotification
+---
+
+This session becomes the run's orchestrator. It does not do the tasks: it picks the next one,
+briefs an agent for it, reads the report, checks, records and moves on, until nothing is left
+that does not wait on the user.
+
+**Run for this session:** $ARGUMENTS
+
+Empty means the work the user named just before. `resume` means the run recorded in the session
+log. Nothing here assumes git, a gate or a design-build-review cycle: the project's section says
+which of them the project has, and what is not named there does not exist.
+
+## 0. The project's half
+
+Read the project's `CLAUDE.md`, section "Orchestrated runs". It names what a task is and where
+the list of tasks (the ledger) lives, the kinds of work and each kind's steps, the approvals, the
+gate before a commit, the machine's limits, the files only the orchestrator edits, and the state
+folder. **It wins over every default below.** It also holds the short core that must survive a
+compaction, so it is the first thing a fresh, resumed or heartbeat-woken session reads.
+
+No such section: write one from `project-section.md` beside this skill, filled from what the
+project shows (its test command, its plan or ledger, its `.gitignore`, whether it is in git).
+Show it, ask the user once with AskUserQuestion, and add it to the project's `CLAUDE.md`. The user
+is present when they start a run and no run is marked active yet, so this is the one question
+that may hold the turn. The session is launched from the project root, so that file loads at start.
+
+## 1. Set up the run
+
+Once per run. On `resume`, check each step and skip what exists.
+
+1. **The spawn guard comes first.** An unattended run must meet no permission prompt, and the
+   guard (`hooks/subagent-guard.sh`) asks once, past its spawn budget. Check:
+
+       printenv CLAUDE_SUBAGENT_GUARD_BYPASS; ls "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/subagent-guard/bypass-all-sessions"
+
+   Neither the variable `1` nor the file: **stop, start nothing**, and say how to relaunch, in a
+   block for a separate terminal:
+
+       cd <the project root> && CLAUDE_SUBAGENT_GUARD_BYPASS=1 claude --resume <this session's id>
+
+   then `/orchestrate-a-run <the same argument>`. The id is the UUID in the scratchpad path.
+2. **State folder: `<project root>/.private/`.** The run-active hook looks there, so the name is
+   fixed. `git check-ignore .private/` must succeed. If it does not, add `.private/` to the
+   project's `.gitignore` and say so; where the project cannot be edited that way, stop and say
+   so. Never the scratchpad, which a reboot clears. It holds:
+   - `run-active`: the marker, first line `session=<this session's id>`, second the date; `resume`
+     rewrites it. A crashed run leaves it behind, so the hook refuses only when work is also pending.
+   - `session-log.md`, `decisions/pending.json`, `briefs/parts/`, `live-progress/`, `push-hold`.
+3. **Session log,** `session-log.md`: one entry per task, headed `### <date> · <task> · <status>`,
+   with its range of changes, the choices made, every `Stopped for the user:` line and the results.
+   A resumed session, the heartbeat and a compacted context continue from this file, never from a summary.
+4. **Live progress page:** `project-lifecycle page-new --mode progress` in `live-progress/`, served
+   with `project-lifecycle progress-serve --until-finished` as a background command. Give the user
+   its `127.0.0.1` address once.
+   - One item per task, counted in steps (`--unit steps`): its pieces, then whatever checks the
+     kind of work has (`--step`).
+   - Move the item at every step written into the log (`--done`, `--step-state`, `--note` naming
+     what runs now). Work added later goes in with `--stage "<what was added>"`. Stall and stale
+     limits are longer than the longest gate.
+   - **Without `project-lifecycle`** (`command -v` finds nothing): say so once, and keep
+     `progress.md` in the state folder, one line per task rewritten at each step; the pending
+     questions go in `decisions/pending.md` as a numbered list. Nothing is dropped silently.
+5. **Heartbeat.** The session's cron dies with the session. `CronList` first, so a resumed run never
+   adds a second; then one recurring `CronCreate` about every 25 minutes, renewed before it expires,
+   with the prompt below.
+6. **Brief parts** in `briefs/parts/`: `common.md` from `brief-common.md` beside this skill with its
+   slots filled, and per kind of work its part (`brief-build.md` for build work). A brief is assembled
+   from the parts, never retyped.
+7. **Marker, last:** write `run-active` once 1 to 6 hold.
+
+The heartbeat's prompt:
+
+    Orchestrator heartbeat for the run in <project root>. First load the orchestrate-a-run skill with the
+    Skill tool. Then do only this, quietly:
+    1) Run `pmset -g batt`. On battery below 30%, unless <state>/battery-warned exists, send one
+       PushNotification ("Mac on battery at N%: the run stops if it sleeps") and create that file.
+       On AC, or at 30% or more, remove the file.
+    2) If an agent or command of this run is running, or the run's next step waits on the user, end the
+       turn with only what the run waits on, in a few words.
+    3) Otherwise the run has stalled: continue it per /orchestrate-a-run resume from the last entry in
+       <state>/session-log.md. Never ask a question: put it on the pending form.
+
+## 2. The loop
+
+Pick the next task in the section's order (default: one already in progress, then the first ready
+task whose blockers are done). For each: set its status in the ledger, record that on its own where
+the project is in git, open its log entry, move its progress item, then run its kind's steps from the
+section. Never ask whether to continue between tasks or steps.
+
+### Who does the work
+
+**This session does not do the tasks.** It reads reports, check records and test summaries, not
+source, unless a review fails. A side request that arrives mid-run (a page to restyle, a survey
+another session asks for) goes to an agent too; this session's own turns stay on the run. Agents
+are one level deep: an agent never spawns another.
+
+| Role | Model | Brief |
+|---|---|---|
+| Survey, catalogue, read-only report | haiku, or `Explore` | `Explore` skips CLAUDE.md and the rules: the brief carries what they would have said |
+| Build, fix, a page or text from a finished spec | sonnet | one or two pieces per agent, each finished and recorded before the next is written |
+| Design, plan, judgment across the work | opus | writes the design; nothing is built before it is approved where the kind says so |
+| Review | fable, fresh, in its own copy of the tree where there is one | the task's text, the design, the standards, the range of changes and the check results; never the builder's summary. The same reviewer checks the fixes, resumed by message |
+
+Sizes follow `docs/size-subagents-to-the-task.md`, which `hooks/require-subagent-sizing.sh` prints at
+the first spawn. A project's section may change the table.
+
+**Every brief** is assembled from the parts: the task's text quoted; the design's path with the sections
+the piece needs named; the project's rules file; `common.md`; the kind's part; the files the agent may not
+edit; its own `progress-write` line, the one exception to a ban on the state folder; a report of about 250
+words. A brief for work that opens windows carries the window rules, since a subagent sees no hook line.
+
+**It answers its agents' questions itself** from the designs, the decisions file and the standards,
+records each answer with the question quoted, and records an engineering choice as an agent decision.
+Only a choice none of those settle goes to the user.
+
+### Keep the machine busy
+
+- While a task waits (on the user, a check, a review), start the next one that does not depend on it.
+  Documents-only agents run beside builds, on files no other agent writes.
+- The files the section reserves to the orchestrator (ledger, decisions, standards, the log) are edited by
+  this session alone, in the main tree, and recorded at once.
+- `build-runs.md` beside this skill has the rest for build work: design waves, the number of builds at
+  once, worktrees, the push protocol and the **push hold** (`<state>/push-hold`, a file the briefs name),
+  reviews and the fix-round stop rule. A project that names no gate does not use it.
+- **Pushing is off by default** in a repository that is not the owner's own, by the commit rule's own test
+  (`claude/rules/commit-atomically-as-you-build.md`: an origin under the owner's account, or no remote).
+  There, agents commit locally on a branch, and nothing is pushed until the section says so and the user
+  has agreed. A project that is not a git repository has no commits or worktrees; its section names what
+  stands in for them.
+
+### Never block on the user
+
+The user's instruction: do not get blocked by asking questions; pile them up in a form until it is
+crucial for them to weigh in.
+
+- **No AskUserQuestion, and no command that may raise a permission prompt, while the run has work or an
+  agent runs.** Either holds the turn until the user answers, and nothing moves the run meanwhile: no
+  agent's notice and no heartbeat. `hooks/refuse-question-while-run-has-work.sh` refuses the question
+  while `.private/run-active` exists and this session has an agent, workflow or background shell
+  pending, and names the form. A call that might prompt (a push to a public repository, a command of a
+  new kind) waits for the next step that does not need it, and is noted in the log.
+- Where a step needs the user, write `Stopped for the user: <question>; options <...>; recommended <...>`
+  into the task's log entry, add the question to `decisions/pending.json` (a decision-form spec, per
+  /new-html-page), and go on: with the recommended answer where the work can be amended afterwards (a
+  design, a doc, a rule), and with other work where it cannot.
+- The form is opened when the user asks for it or says they are back, or when no work is left that does not
+  wait on an answer. Then `page-new --mode decision-form` and `decision-wait` in the background; it carries
+  every question piled up by then. Opening the form is not the question hook's business: it is a page.
+- Record each answer in the user's words: the log line answered, the decisions file, a design marked
+  approved. An answered form's file is kept and the list starts again.
+- Every question says what is needed, why only the user can give it, and what each answer leads to.
+  What the documents, vendor docs or this machine can settle is settled, not asked. A task that adds
+  machinery, or that costs money or cannot be undone, is approved on its own form, never in a batch.
+- A failure is never silent: a check that cannot run, an agent that handed back unfinished, a push that
+  was refused, a hook that stopped a step: each goes into the log entry and, where it needs the user, onto
+  the form. A step is never recorded as done on a report alone; its check record or result is read.
+
+### Waiting
+
+On completion notices only. Never a `while`, `until` or `sleep` loop, in this session or in a brief.
+With nothing else to do, end the turn in one line naming what the run waits on; the notice or the
+heartbeat wakes it. An agent hands back only once every command it started has ended
+(`hooks/refuse-subagent-handback-with-running-commands.py`).
+
+## 3. Taking the role, resuming, answering
+
+- **Take the role:** `/orchestrate-a-run <plan>`. Read the section, run step 1, then step 2.
+- **Resume:** `/orchestrate-a-run resume`, in the same session, a resumed one, or one the heartbeat woke.
+  `CronList` first and recreate the heartbeat if it is gone; rewrite `run-active` with this session's id;
+  read the last entries of `session-log.md`; list what is running (worktrees where there is git, this
+  session's background shells, agents the log says were started and did not report); then go on from the
+  first task not recorded as finished.
+- **A status question** gets a few lines: what runs now, what waits on the user, the progress page's address.
+  A question about the run is answered and does not stop it. A heartbeat that finds the run moving says only
+  what it waits on.
+
+## 4. Close
+
+When every task is done or waits on the user: the final checks the section names, every log entry closed,
+each worktree removed, the heartbeat removed with `CronDelete`, **`.private/run-active` deleted**, then the
+pending form opened if it holds questions. The close states what still runs and when each ends.
+
+Lessons from the run go through /learn-from-finished-process. A lesson true of any run goes into this
+skill; one about the project goes into its "Orchestrated runs" section.
+
+Provenance: Dec 5 2026, a long build run one session orchestrated. The mode had been written only into that
+project's `CLAUDE.md`, so a session in another project started without it. The owner: "i like this work mode
+operation", and wanted "a persistent way to maintain such a workflow in my future runs in this project and in
+many other projects not necessarily game dev". On questions: "dont get blocked by asking me questions. pile
+them up in a form until its crucial for me to weigh in". On enforcement: "as long as none of these fail
+silently".
