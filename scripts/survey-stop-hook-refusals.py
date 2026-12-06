@@ -112,6 +112,41 @@ def episodes(rows: list[dict]) -> list[dict]:
     return out
 
 
+def shingles(text: str, n: int = 6) -> set:
+    w = re.findall(r"\w+", text.lower())
+    return {" ".join(w[i:i + n]) for i in range(max(0, len(w) - n + 1))}
+
+
+def reasons(text: str) -> list[str]:
+    """The opening words of each hook's reason in one feedback row: Claude Code joins several refusals into one row."""
+    body = text.split("\n", 1)[1] if "\n" in text else ""
+    parts = [p.strip() for p in re.split(r"\n\s*\n|\n(?=\[)", body) if p.strip()]
+    return [re.sub(r"\s+", " ", re.sub(r"^\[[^\]]*\]:?\s*", "", p))[:70] for p in parts] or [body[:70]]
+
+
+def repeats(rows: list[dict]) -> list[dict]:
+    """Every refusal, with the share of the agent's text after it that it had already written earlier in the turn."""
+    out = []
+    for i, r in enumerate(rows):
+        if not refusal(r):
+            continue
+        k = i - 1
+        while k >= 0 and not human(rows[k]):
+            k -= 1
+        before = " ".join(x.get("text") or "" for x in rows[k + 1:i] if x.get("label") == "ASSISTANT")
+        after_rows = []
+        for x in rows[i + 1:]:
+            if human(x) or refusal(x):
+                break
+            after_rows.append(x)
+        after = " ".join(x.get("text") or "" for x in after_rows if x.get("label") == "ASSISTANT")
+        a, b = shingles(after), shingles(before)
+        share = len(a & b) / len(a) if a else 0.0
+        out.append({"time": r["time"], "session": r.get("session", ""), "reasons": reasons(r.get("text") or ""),
+                    "repeat": share, "after_words": len(re.findall(r"\w+", after))})
+    return out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--days", type=int, default=40)
@@ -119,7 +154,30 @@ def main() -> None:
     ap.add_argument("--exclude-session", default="", help="a session to leave out, normally this one")
     ap.add_argument("--episodes", action="store_true",
                     help="also print one line per idle refusal on a turn with tool calls: time, session, calls, reads only, question, what came next, prompt")
+    ap.add_argument("--repeats", action="store_true",
+                    help="only survey repetition: per hook reason, how many refusals were followed by the agent "
+                         "re-sending half or more of what it had already written in that turn; one line per such episode")
     a = ap.parse_args()
+    if a.repeats:
+        base = ["--all", "--days", str(a.days)] + (["--exclude-session", a.exclude_session] if a.exclude_session else [])
+        win = subprocess.run([sys.executable, str(READER), "--all", "--days", str(a.days), "--window"], capture_output=True, text=True).stdout.strip()
+        hits = rows_of(base + ["--kinds", "user", "--max-chars", "200", "--grep", "Stop hook feedback"])
+        sessions = sorted({r["session"] for r in hits if refusal(r)})
+        eps = []
+        for s in sessions:
+            eps += repeats(rows_of([s, "--kinds", "user,assistant,calls", "--max-chars", "4000"]))
+        rep = [e for e in eps if e["repeat"] >= 0.5 and e["after_words"] >= 25]
+        print(f"window: {win}\n{len(eps)} refusals in {len(sessions)} sessions; {len(rep)} followed by a repeat "
+              f"(half or more of the agent's later text already written in the turn, 25+ words)\n")
+        allc = collections.Counter(x for e in eps for x in e["reasons"])
+        repc = collections.Counter(x for e in rep for x in e["reasons"])
+        print("repeats / refusals, by reason opening:")
+        for x, n in repc.most_common():
+            print(f"  {n:4d} / {allc[x]:4d}  {x}")
+        print()
+        for e in sorted(rep, key=lambda e: e["time"]):
+            print("\t".join([e["time"][:16], e["session"], f"{e['repeat']:.2f}", " | ".join(x[:40] for x in e["reasons"])]))
+        return
     hook_date = a.hook_date or subprocess.run(
         ["git", "-C", str(ROOT), "log", "--diff-filter=A", "--format=%ad", "--date=short", "--", HOOK],
         capture_output=True, text=True).stdout.split()[-1]
