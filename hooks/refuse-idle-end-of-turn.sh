@@ -69,7 +69,8 @@
 # the user's screen, so the closing line points at drafts the user cannot see; the drafts are repeated, then the line.
 # Provenance, 2026-12-06: three message drafts written across turns ended up above a Stop-hook status line and behind
 # closing lines that named them; the user: "well when i will see the drafts?". A line that says the drafts were sent,
-# recorded, filed, posted or logged is about messages already out of the user's hands, and passes (2026-12-06).
+# recorded, filed, posted or logged is about messages already out of the user's hands, and passes; so does one that says
+# they were committed, pushed or opened: documents handed over as files or a page, not chat drafts (2026-12-06).
 # Background work is an Agent spawn not set to run in the foreground or a SendMessage that resumed a sub-agent,
 # both in any turn (a reviewer spawned two prompts back is still pending work); a Bash call with
 # run_in_background or one whose timeout moved it to the background, a Monitor, ScheduleWakeup or CronCreate,
@@ -216,7 +217,7 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
       # A closing line that names drafts over a reply with no fenced block points at text the user cannot see.
       elif $skill and ($lastLine | test("^[\\s*_>#-]*nothing (else |more )?(is )?left\\b"; "i"))
            and ($lastLine | test("\\bdrafts?\\b|\\brepl(y|ies)\\b"; "i"))
-           and ($lastLine | test("\\b(sent|recorded|filed|posted|logged)\\b"; "i") | not) and ($text | contains("```") | not) then "draftsNamed"
+           and ($lastLine | test("\\b(sent|recorded|filed|posted|logged|committed|opened|pushed)\\b"; "i") | not) and ($text | contains("```") | not) then "draftsNamed"
       elif $show != "" and ($prompt | test($show)) and ($text | length) >= 40 then
         # "list me X and continue": the content is delivered, but the work the user said to continue needs something
         # armed that resumes it, or the session sits idle with authorized work left.
