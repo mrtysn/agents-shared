@@ -87,7 +87,8 @@ Once per run. On `resume`, check each step and skip what exists.
    - One item per task, counted in steps (`--unit steps`): its pieces, then whatever checks the
      kind of work has (`--step`).
    - Move the item at every step written into the log (`--done`, `--step-state`, `--note` naming
-     what runs now). Work added later goes in with `--stage "<what was added>"`. Stall and stale
+     what runs now). An item ends with `--state done`; `--finished` marks the whole run finished and
+     stops `progress-serve`, so it is written only at the close. Work added later goes in with `--stage "<what was added>"`. Stall and stale
      limits are longer than the longest gate.
    - **Without `project-lifecycle`** (`command -v` finds nothing): say so once, and keep
      `progress.md` in the state folder, one line per task rewritten at each step; the pending
