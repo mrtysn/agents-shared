@@ -95,7 +95,9 @@ check "prose draft, no skill, not a draft"                      pass  true  "$(p
 check "shell command block is not a draft, skill loaded"        pass  true  "$(prompt 'run it')" "$(skillcall)" "$(say $'```\ncd /x && make all the tests now\n```')" "$(feedback $OFFER)" "$(call t1 Bash)" "$(say 'Built.')"
 check "all drafts repeated together as the last text, after calls" pass true "$(prompt 'draft two replies')" "$(say $ALEX)" "$(say $SAM)" "$(feedback $OFFER)" "$(call t1 Bash)" "$(say "Both:"$'\n\n'"$BOTH")"
 check "all drafts as the last text, no call between"            pass  true  "$(prompt 'draft two replies')" "$(say $ALEX)" "$(say $SAM)" "$(feedback $OFFER)" "$(say "Both:"$'\n\n'"$BOTH")"
-check "final holds all drafts but ends on a status line"        block true  "$(prompt 'draft two replies')" "$(say $ALEX)" "$(say $SAM)" "$(feedback $OFFER)" "$(call t1 Bash)" "$(say "$BOTH"$'\n\nFiled.')"
+check "all drafts last, then a Nothing left line"               pass  true  "$(prompt 'draft two replies')" "$(say $ALEX)" "$(say $SAM)" "$(feedback $OFFER)" "$(say "$BOTH"$'\n\nNothing left: both replies are drafted above.')"
+check "all drafts last, then a Nothing left line and a status"  block true  "$(prompt 'draft two replies')" "$(say $ALEX)" "$(say $SAM)" "$(feedback $OFFER)" "$(say "$BOTH"$'\n\nNothing left: both drafted.\n\nThe price check is still running.')"
+check "final holds all drafts but ends on a status line"        block true "$(prompt 'draft two replies')" "$(say $ALEX)" "$(say $SAM)" "$(feedback $OFFER)" "$(call t1 Bash)" "$(say "$BOTH"$'\n\nFiled.')"
 # The payload's last_assistant_message is the final text when the transcript lags.
 payload_case() {  # name want last-assistant-message transcript-lines...
   local name=$1 want=$2 last=$3; shift 3
@@ -119,7 +121,7 @@ reason_has() {  # name phrase transcript-lines...
   else fail=$(( fail + 1 )); print "FAIL  $name: reason lacks \"$phrase\""; fi
 }
 reason_has "lesson reason says to repeat the draft last"  "repeating the revised draft in full" "$(prompt 'draft it')" "$(say $EMAIL)" "$(prompt 'shorter')" "$(say $EMAIL)"
-reason_has "buried reason says to repeat every draft together" "Repeat every draft of this turn, in full, each in its own fenced block, together as the last text, with nothing after." "$(prompt 'draft it')" "$(say $ALEX)" "$(feedback $OFFER)" "$(say 'Filed.')"
+reason_has "buried reason says to repeat every draft together" "Repeat every draft of this turn, in full, each in its own fenced block, together as the last text, with nothing after but a closing Nothing left line." "$(prompt 'draft it')" "$(say $ALEX)" "$(feedback $OFFER)" "$(say 'Filed.')"
 
 (( verbose || fail )) && print
 print "$(( total - fail ))/$total passed"

@@ -88,8 +88,10 @@ OPEN = re.compile(r"^(hi|hello|hey|dear|thanks|thank you|merhaba|selam|selamlar|
                   r"|^[^\W\d_]+ (selamlar|merhaba)\b|^@[^\W\d_][\w.]*[ ,]+[^\W\d_]", re.I)
 NOT_PROSE = re.compile(r"[=({;]|&&|\|\||\s\|\s|\s--|\$\(")
 SHELLISH = re.compile(r"^(/|~|\$|cd |open |git )")
+NOTHING_LEFT = re.compile(r"^[\s*_>#-]*nothing (else |more )?(is )?left\b", re.I)
 def blocks(text):
-    """Closed fenced blocks as (tag, body lines), and whether the last non-empty line closes one."""
+    """Closed fenced blocks as (tag, body lines), and whether the last non-empty line closes one.
+    A Nothing left line after the last block, which refuse-idle-end-of-turn.sh asks for, keeps it closed."""
     out, inblock, tag, body, closed = [], False, "", [], False
     for line in text.splitlines():
         s = line.strip()
@@ -99,7 +101,7 @@ def blocks(text):
             else:
                 inblock, tag, body = True, s[3:].strip().lower(), []
             continue
-        if s:
+        if s and not (closed and not inblock and NOTHING_LEFT.search(s)):
             closed = False
         if inblock:
             body.append(line)
@@ -168,7 +170,7 @@ print("lesson" if said and drafted(said[-1][1]) and any(drafted(t) for t in was)
 ' "$ACTIVE" "$BURIED_MARK" "$FINAL" 2>/dev/null) || exit 0
 
 case $VERDICT in
-  buried) REASON="A message draft you wrote earlier in this turn $BURIED_MARK or a status line, where the user does not read it. Repeat every draft of this turn, in full, each in its own fenced block, together as the last text, with nothing after." ;;
+  buried) REASON="A message draft you wrote earlier in this turn $BURIED_MARK or a status line, where the user does not read it. Repeat every draft of this turn, in full, each in its own fenced block, together as the last text, with nothing after but a closing Nothing left line." ;;
   lesson) REASON="This reply revises a message the user sends, after they answered the previous draft. If that answer corrected the draft (its wording, an ask, a tag, the tone, what it reveals), record the lesson before ending: if a skill for drafting messages is listed, open its Lessons table and sharpen the row that covers this correction or add one, with the user's words verbatim and today's date; commit it. Then end the turn by repeating the revised draft in full, in a fenced block, as the last text, with no tool call after it: the draft above the tool calls is not read. If the answer was not a correction, end the turn with no further text." ;;
   *) exit 0 ;;
 esac
