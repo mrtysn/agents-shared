@@ -212,6 +212,11 @@ When every task is done or waits on the user: the final checks the section names
 each worktree removed, the heartbeat removed with `CronDelete`, **`.private/run-active` deleted**, then the
 pending form opened if it holds questions. The close states what still runs and when each ends.
 
+**The progress page is frozen at the close**: `project-lifecycle progress-freeze <state>/live-progress/<page>.html
+--out <file>` writes one self-contained copy, state embedded and images inlined, that opens from disk once the
+server has stopped. The file goes where the section says, else `<state>/live-progress/<date>-<run>-frozen.html`;
+the close names its path. A task that comes back after the close freezes it again over the same file.
+
 Lessons from the run go through /learn-from-finished-process. A lesson true of any run goes into this
 skill; one about the project goes into its "Orchestrated runs" section.
 
