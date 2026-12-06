@@ -24,7 +24,9 @@ This runs in the session, so read the argument together with the conversation ar
 what the agent keeps doing wrong or should do, and in which kind of project. The user's
 words are rarely the ones prompt authors use. Write down:
 
-1. The user's words, as given.
+1. The user's words, as given, and the core term: the thing alone in two words
+   (`slack export`). Keyword searches require every word, so every term is two or three
+   words; a four-word term (`slack export extract links`) matches almost nothing.
 2. At most two terms the field uses for it: the name rule files give the behaviour
    (`commit message conventions`, `test-first`), and the tool or stack's own name.
 3. One end-goal term, when the user named a goal beyond the prompt.

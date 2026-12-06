@@ -18,12 +18,14 @@ This runs in the session, so read the argument together with the conversation ar
 what the data or thing is, and what the user wants out of it. The user's words are rarely
 the ones the field uses. Write down:
 
-1. The user's words, as given.
+1. The user's words, as given, and the core term: the thing alone in two words
+   (`slack export`). Keyword searches require every word, so every term is two or three
+   words; a four-word term (`slack export extract links`) matches almost nothing.
 2. At most two terms the field uses for it: the word a tool for this is usually named with
    (viewer, parser, exporter, CLI, SDK), the format's or platform's own name, and a GitHub
    topic slug (`slack-export`).
 3. One end-goal term, when the user named a goal beyond the tool ("grab the links I posted
-   to one channel" → `slack export extract links`).
+   to one channel" → `slack links`).
 
 ## 2. Search through one helper agent
 
@@ -36,8 +38,8 @@ that is not among the terms.
 
 ## Sources
 
-Run them in parallel. The user's words and the topic slug go to every row; the extra terms
-go to the GitHub keyword row only. Every command asks for 15 results or fewer, and the run
+Run them in parallel. The core term goes to every row, the topic slug to the topic row; the
+user's words and the other terms go to the GitHub keyword row only. Every command asks for 15 results or fewer, and the run
 stays at 14 requests or fewer, so no loop confirmation is needed.
 
 | Source | Command |
