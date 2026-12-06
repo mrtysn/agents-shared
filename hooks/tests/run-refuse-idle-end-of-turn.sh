@@ -252,6 +252,40 @@ check "dont walk me through it, after a write"         block false "$(prompt 'do
 check "walk phrase only inside a paste"                block false "$(prompt '<pasted_content id="a">they said walk me through it</pasted_content id="a"> carry on')" "$(bash_call 1)" "$(say $TIPS)"
 check "walk phrase after a paste"                      pass  false "$(prompt '<pasted_content id="a">log</pasted_content id="a"> walk me through the rest')" "$(bash_call 1)" "$(say $TIPS)"
 
+# Message drafts for the user (2026-12-06): with the drafting skill loaded, a turn may end on the drafts themselves, and a
+# closing line that names drafts must show them in the same message.
+skill_call() { call toolu_sk Skill '{"skill":"draft-message-for-user"}'; }
+D_ALEX=$'```\nHi Alex,\n\nThursday works for the review.\n```'
+D_SAM=$'```\nSounds good, Tuesday morning works better for me.\n```'
+D_ALL="$D_ALEX"$'\n\n'"$D_SAM"
+reason_of() {  # transcript-lines... : the block reason, empty when the hook passes
+  local t=$work/reason-$total.jsonl; print -rl -- "$@" > $t; total=$(( total + 1 ))
+  jq -cn --arg p $t '{session_id: "s", transcript_path: $p, stop_hook_active: false}' | $HOOK | jq -r '.reason // empty'
+}
+reason_has() {  # name phrase transcript-lines...
+  local name=$1 phrase=$2; shift 2
+  if reason_of "$@" | grep -qF -- "$phrase"; then (( verbose )) && print "ok    $name"
+  else fail=$(( fail + 1 )); print "FAIL  $name: reason lacks \"$phrase\""; fi
+}
+check "drafts as the last text after tool calls, skill loaded"    pass  false "$(prompt 'draft the replies')" "$(skill_call)" "$(bash_call 1)" "$(say "Both are ready."$'\n\n'"$D_ALL")"
+check "draft ending on a greeting block, skill loaded"            pass  false "$(prompt 'draft the reply')" "$(skill_call)" "$(bash_call 1)" "$(say "$D_ALEX")"
+check "prose draft as the last text, no skill, still idle"        block false "$(prompt 'draft the reply')" "$(bash_call 1)" "$(say "$D_SAM")"
+check "last block a shell command, skill loaded: refused as before" block false "$(prompt 'build it')" "$(skill_call)" "$(bash_call 1)" "$(say $'Run this:\n\n```\ncd /x && make\n```')"
+check "last block a git command, skill loaded: refused as before"  block false "$(prompt 'build it')" "$(skill_call)" "$(bash_call 1)" "$(say $'Run this:\n\n```\ngit log --oneline --decorate\n```')"
+check "drafts, then a status line, skill loaded: idle"            block false "$(prompt 'draft the replies')" "$(skill_call)" "$(bash_call 1)" "$(say "$D_ALL"$'\n\nBoth drafts are written.')"
+check "offer before the drafts, skill loaded"                     block false "$(prompt 'draft the replies')" "$(skill_call)" "$(bash_call 1)" "$(say $'Want me to also file them?\n\n'"$D_ALL")"
+check "nothing left naming drafts, none shown, skill loaded"      block false "$(prompt 'draft the replies')" "$(skill_call)" "$(bash_call 1)" "$(say 'Nothing left: all three drafts are written.')"
+check "same, no tool call after the skill"                        block false "$(prompt 'draft the replies')" "$(skill_call)" "$(say 'Nothing left: all three drafts are written.')"
+check "nothing left naming replies, none shown, skill loaded"     block false "$(prompt 'draft the replies')" "$(skill_call)" "$(bash_call 1)" "$(say 'Nothing left: the replies are written.')"
+check "nothing left naming drafts, drafts fenced above it"        pass  false "$(prompt 'draft the replies')" "$(skill_call)" "$(bash_call 1)" "$(say "$D_ALL"$'\n\nNothing left: both drafts are written.')"
+check "nothing left naming other work, skill loaded"              pass  false "$(prompt 'draft the replies')" "$(skill_call)" "$(bash_call 1)" "$(say 'Nothing left: the messages are filed.')"
+check "nothing left naming drafts, skill not loaded"              pass  false "$(prompt 'write the replies')" "$(bash_call 1)" "$(say 'Nothing left: all three drafts are written.')"
+reason_has "drafts closing line: reason says to show them"  "Your closing line names drafts, but this message does not show them" "$(prompt 'draft the replies')" "$(skill_call)" "$(bash_call 1)" "$(say 'Nothing left: all three drafts are written.')"
+reason_has "idle reply holding drafts: reason leads with them" "Your reply holds message drafts for the user. Whatever else you do, end the turn by repeating every draft, each in its own fenced block, together as the last text; a question or status line after them hides them." "$(prompt 'draft the replies')" "$(skill_call)" "$(bash_call 1)" "$(say "$D_ALL"$'\n\nBoth drafts are written.')"
+reason_has "offer reply holding drafts: reason leads with them" "Your reply holds message drafts for the user." "$(prompt 'draft the replies')" "$(skill_call)" "$(bash_call 1)" "$(say $'Want me to also file them?\n\n'"$D_ALL")"
+if reason_of "$(prompt 'build it')" "$(skill_call)" "$(bash_call 1)" "$(say 'Built, want me to run it?')" | grep -qF "message drafts"
+then fail=$(( fail + 1 )); print "FAIL  a reply with no draft block gets no drafts prefix"; fi
+
 AWAY_OBLIGATION=$work/away-open check "away stretch open"  pass  false "$(prompt 'build it')" "$(say $REPORT)"
 
 # Real tails: cut the recorded transcript at the last line of the turn and run the hook on it.

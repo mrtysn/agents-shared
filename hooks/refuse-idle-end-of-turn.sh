@@ -53,12 +53,22 @@
 #     ("1."), with no prose offer after it. Such steps are text on the user's screen, never a question
 #     (claude/rules/asking-for-decisions.md; 2026-11-27: a refusal here turned a walk-through into "Where are you?"
 #     questions with the steps folded inside). A bulleted report under the same heading is still judged,
+#   - the session loaded the drafting skill (a Skill call whose skill name contains "draft-message") and the reply ends on
+#     a closing fence whose block is a message draft for the user (a greeting opening, or an untagged / text / markdown
+#     block with a line of 4+ words and no code punctuation, not starting like a shell command): drafts are the last text
+#     on purpose, so they end the turn (an offer in the prose before them is still refused). Such a reply that is refused
+#     anyway (offer or idle) carries a first sentence saying to repeat every draft as the last text,
 #   - the turn made no tool call and the reply has text and no prose offer: a conversational answer ends with the
 #     answer, even a one-word one the user asked for (survey 2026-11-12, scripts/survey-stop-hook-refusals.py: of 66 idle refusals on such turns,
 #     45 ended in a bare "Nothing left" or text only, 9 forced questions were rejected, 12 were useful),
 #   - the reply's only offer or choice phrase sits inside a fenced block (``` or ~~~): a copy-ready message for the user
 #     to hand on ("Tell me which of the hooks fired") is quoted text, not a prose offer to the user (2026-11-17),
 #   - the transcript or the reader cannot be read: it never blocks on a read it could not make.
+# It refuses one more thing: with the drafting skill loaded, a "Nothing left" closing line that names drafts or replies
+# ("all three drafts are written") over a reply holding no fenced block. Earlier turns are collapsed or scrolled away on
+# the user's screen, so the closing line points at drafts the user cannot see; the drafts are repeated, then the line.
+# Provenance, 2026-12-06: three message drafts written across turns ended up above a Stop-hook status line and behind
+# closing lines that named them; the user: "well when i will see the drafts?".
 # Background work is an Agent spawn not set to run in the foreground or a SendMessage that resumed a sub-agent,
 # both in any turn (a reviewer spawned two prompts back is still pending work); a Bash call with
 # run_in_background or one whose timeout moved it to the background, a Monitor, ScheduleWakeup or CronCreate,
@@ -110,7 +120,18 @@ ROWS=$(python3 "$READER" "$TRANSCRIPT" --kinds user,assistant,agents,calls,tools
 
 VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATTERN" --arg either "$EITHER_PATTERN" --arg cont "$CONTINUE_PATTERN" --arg question "$QUESTION_PATTERN" --arg ownwork "$OWN_WORK_PATTERN" --arg walk "$WALK_PATTERN" '
   def offer: "say the word|say go ahead|(do you |would you )?want me to|would you like me to|shall i |should i (go|proceed|build|run|start|do|edit|add|make|commit|fix|wire|set)|let me know (if|when|whether|which)|(?<!will )(?<!ll )(?<!to )(?<!would )(?<!can )(?<!could )(?<!it )(?<!that )tell me (to|if|when|which)|if you.?d like|if you want|if you prefer|ready (to (go|proceed) )?when you are|your call|up to you|(waits?|waiting) (for|on) your (word|go|call|ok)|on your (word|go-ahead|say-so)|the (choice|decision|question)( that [a-z ]+)? (is|here is)|which (one|would you|do you)|(in|with|on) (my|the|your) next (message|reply|turn|response)";
+  # A message draft for the user: a fenced block opening like a message, or (with the drafting skill) an untagged,
+  # text, markdown or md block holding a line of 4+ words with no code punctuation, not starting like a shell command.
+  def draftblock($skill): (.[0] | ascii_downcase | test("^\\s*(text|markdown|md)?\\s*$")) as $plain
+    | (.[1] | split("\n") | map(select(test("\\S")) | sub("^\\s+"; "")) ) as $lines
+    | ($lines | length) > 0
+      and ( (($lines[0] | test("^(hi|hello|hey|dear|thanks|thank you|merhaba|selam|selamlar|good (morning|afternoon|evening))\\b|^[^\\W\\d_]+ (selamlar|merhaba)\\b|^@[^\\W\\d_][\\w.]*[ ,]+[^\\W\\d_]"; "i"))
+              and ($lines[0] | test("[=({;]") | not))
+            or ($skill and $plain and ($lines[0] | test("^(/|~|\\$|cd |open |git )") | not)
+                and any($lines[]; test("^\\S+(\\s+\\S+){3,}$") and (test("[=({;]|&&|\\|\\||\\s\\|\\s|\\s--|\\$\\(") | not))) );
+  def fences: [ scan("(?:^|\n)[ \\t]*```([^\n]*)\n([\\s\\S]*?)\n[ \\t]*```[ \\t]*(?=\n|$)") ];
   [ .[] | select(type == "object" and (.sidechain | not)) ] as $rows
+  | any($rows[]; .group == "calls" and .tool == "Skill" and ((.input.skill // "") | tostring | contains("draft-message"))) as $skill
   | ([ range(0; $rows | length) as $i | $rows[$i]
        | select(.group == "user" and .label == "USER" and .origin == "human" and (.meta | not)
                 and ((.text // "") | test("^\\s*<(bash-|local-command)") | not)
@@ -188,6 +209,12 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
       elif $rejected then "pass"
       elif $a >= 0 and $workAfterAsk == 0 then "pass"
       elif ($text | test("(^|\\n)[ \\t*_>#-]*your steps\\b[^\\n]*\\n(\\s*\\n)*[ \\t]*1[.)][ \\t]+\\S"; "i")) then "pass"
+      # Drafts for the user, written as the last text on purpose: the turn ends on them.
+      elif $skill and ($lastLine | test("^\\s*```\\s*$")) and ($text | [ scan("(?:^|\\n)[ \\t]*```") ] | length % 2 == 0)
+           and ($text | fences | last // null | . != null and draftblock($skill)) then "pass"
+      # A closing line that names drafts over a reply with no fenced block points at text the user cannot see.
+      elif $skill and ($lastLine | test("^[\\s*_>#-]*nothing (else |more )?(is )?left\\b"; "i"))
+           and ($lastLine | test("\\bdrafts?\\b|\\brepl(y|ies)\\b"; "i")) and ($text | contains("```") | not) then "draftsNamed"
       elif $show != "" and ($prompt | test($show)) and ($text | length) >= 40 then
         # "list me X and continue": the content is delivered, but the work the user said to continue needs something
         # armed that resumes it, or the session sits idle with authorized work left.
@@ -216,7 +243,10 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
         # "Nothing left ... Only the opening of the browser is undone" passed while the link the user asked for was never opened.
         if ($lastLine | test("\\b(undone|not (yet )?(done|opened|deployed|built|delivered|shown)|blocked|refused|could not|couldn.t)\\b"; "i")) then "undone" else "pass" end
       else "idle" end
+    | if . != "pass" and $skill and ($text | fences | any(.[]; draftblock($skill))) then . + "\u0001drafts" else . end
     end' 2>/dev/null) || exit 0
+DRAFTS=0
+if [[ $VERDICT == *$'\001drafts' ]]; then DRAFTS=1; VERDICT=${VERDICT%$'\001drafts'}; fi
 [[ -n $VERDICT && $VERDICT != pass ]] || exit 0
 # A background shell launched in an earlier turn and still alive is pending work; only the process table knows.
 SHELLS=${SESSION_SHELLS_LISTER:-$HERE/../scripts/list-session-background-shells.sh}
@@ -227,6 +257,8 @@ fi
 ASK="If this turn handed over a page or other output for the user to read, ask nothing about it: drop the offer and end with 'Nothing left: <what, the link, opened>.' Otherwise: Call AskUserQuestion now: first any open decision, then the proceed question (multiSelect): one option per unfinished part of what the user asked for that you could do next, recommended first and marked (Recommended), and last \"Stop here\". A step only the user can take is never an option and is never asked about: when your own remaining work waits on such steps (a login, a reboot before a test), write all of them, numbered from 1, under a line 'Your steps:' as the last text, and end the turn there with no question. What the user does with a finished deliverable (upload, paste, send, deploy) is never an option, and neither is work nobody asked for. A step of the user's with a later date is never an option: record it and name it on the Nothing left line. The ask-open-decisions skill, step 5, has the format. Answering a question still authorizes no edits: offering the follow-up in the question is what replaces stopping."
 if [[ $VERDICT == continue ]]; then
   REASON="The content is delivered, but the user also told you to continue, and nothing is armed that resumes that work (claude/rules/end-every-turn-with-a-next-step.md). Arm a ScheduleWakeup (or start the remaining work in the background: a background Agent or Bash call) so the work the user said to continue resumes; then end the turn."
+elif [[ $VERDICT == draftsNamed ]]; then
+  REASON="Your closing line names drafts, but this message does not show them: earlier turns are collapsed or scrolled away on the user's screen. Repeat every draft the line names, in full, each in its own fenced block, together as the last text, then the Nothing left line."
 elif [[ $VERDICT == closed* ]]; then
   PHRASE=${VERDICT#closed$'\t'}
   REASON="The user just answered a question, and your reply poses another choice in prose (\"$PHRASE\"). That decision is closed: do not ask it again, reworded or not. Reword the line as a plain statement and end the turn in text, or, if something different is genuinely open, ask only that with AskUserQuestion (claude/rules/end-every-turn-with-a-next-step.md)."
@@ -240,5 +272,8 @@ elif [[ $VERDICT == offer* ]]; then
   REASON="Your reply ends by offering work or posing a choice in prose (\"$PHRASE\"), which leaves the user to re-type it (claude/rules/end-every-turn-with-a-next-step.md). A question promised for a later message never arrives: you write only after the user does. If it is work already authorized or plainly in scope, do it now instead of asking. Otherwise: $ASK"
 else
   REASON="You are ending the turn idle: nothing was asked since the user's last prompt (or work followed the answer), no background work is pending, and the reply does not end with a 'Nothing left' line (claude/rules/end-every-turn-with-a-next-step.md). The user does not want turns that stop for no reason. Do one of these: (1) if authorized work remains that you can do, including anything you said you would do next, do it now; (2) otherwise $ASK (3) if nothing of what the user asked for is left, end with one line: 'Nothing left: <what was delivered>.' Do not list the user's own use of the deliverable before it."
+fi
+if (( DRAFTS )) && [[ $VERDICT == idle || $VERDICT == offer* ]]; then
+  REASON="Your reply holds message drafts for the user. Whatever else you do, end the turn by repeating every draft, each in its own fenced block, together as the last text; a question or status line after them hides them. $REASON"
 fi
 jq -cn --arg r "$REASON" '{decision: "block", reason: $r}'
