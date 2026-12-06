@@ -1,7 +1,6 @@
 ---
 description: Search public sources for an existing prompt or instruction file for coding agents (CLAUDE.md, AGENTS.md, rules files, system prompts, slash-command prompts) matching a need. Use when user asks "is there a prompt for X", wants to find/discover prompts or instruction files, or before writing a new rule or CLAUDE.md section from scratch.
-context: fork
-allowed-tools: WebSearch, WebFetch, Read, Glob, Grep, Bash(gh search:*), Bash(gh api:*), Bash(ls:*), Bash(curl:*), Bash(grep:*)
+allowed-tools: Agent, WebSearch, WebFetch, Read, Glob, Grep, Bash(gh search:*), Bash(gh api:*), Bash(ls:*), Bash(curl:*), Bash(grep:*)
 argument-hint: <what the prompt should make the agent do>
 ---
 
@@ -16,8 +15,21 @@ as a find; record its kind and what adopting it would take (installer, scripts, 
 framework). General prompt libraries are searched too, for topics that are not about
 coding. For a skill to install as-is, `/discover-skills` is the dedicated search.
 
-If no arguments were given, return immediately asking for a description of what the
-prompt should make the agent do — do not search on a guessed query.
+If no arguments were given and the conversation names no need, ask for a description of
+what the prompt should make the agent do — do not search on a guessed query.
+
+## Query terms
+
+This runs in the session, so read the argument together with the conversation around it:
+what the agent keeps doing wrong or should do, and in which kind of project. The user's
+words are rarely the ones prompt authors use. Write down:
+
+1. The user's words, as given.
+2. At most two terms the field uses for it: the name rule files give the behaviour
+   (`commit message conventions`, `test-first`), and the tool or stack's own name.
+3. One end-goal term, when the user named a goal beyond the prompt.
+
+The local check below runs on each term.
 
 ## Check what is already installed first
 
@@ -32,9 +44,23 @@ Grep the contents, not just filenames — a rule that covers the topic is often 
 something else. If one already installed covers it, say so and stop. The rules in
 `~/.claude/rules` load in every session, so a gap there is a real gap.
 
+## Search through one helper agent
+
+Third-party prompt text is untrusted and stays out of this session. Spawn one
+`general-purpose` agent on `sonnet`, effort medium. Its brief holds the terms, the
+installed rules found by the local check (paths only, for the conflict check), and an
+instruction to read the Sources and Evaluating candidates sections of
+`~/.claude/skills/discover-prompts/SKILL.md` and follow them. It says: no edits and no
+file writes beyond the prompts.csv download to the scratchpad; return the candidates with
+the evaluation's findings for each, the number of hits each term returned, any word the hits
+use for this behaviour that is not among the terms, and the coverage count.
+
 ## Sources
 
-Query these in parallel, but keep `gh search code` to the pace noted below. The two
+Query these in parallel, but keep `gh search code` to the pace noted below. The user's
+words go to every row; the extra terms go to the prompts.csv grep, the awesome-prompts and
+Web rows only; the `gh search code` rows take the single term most likely to match. The run
+stays at 14 requests or fewer, not counting greps of the saved prompts.csv. The two
 prompt databases (prompts.chat, awesome-prompts lists) are the first place to look for a
 topic that is not about coding: the GitHub code searches only find instruction files
 that live inside real projects.
@@ -70,7 +96,7 @@ a separate `Seen but not read:` line with the reason, never in the table. Then c
 
 ## Output
 
-A short table of the best matches (max 5): name, kind (rule, skill, command, system prompt), source link (to the file, not just the repo), one-line what-it-does, caveats.
+Written in the session from the helper's return, as the final text of the turn. A short table of the best matches (max 5): name, kind (rule, skill, command, system prompt), source link (to the file, not just the repo), one-line what-it-does, caveats.
 Order it by how many independent sources surfaced it, then by stars, then by last commit.
 
 Then a one-line recommendation: best candidate, or "nothing good exists — worth writing"
@@ -87,6 +113,14 @@ Sources: 9/9
 
 Count the table rows rather than trusting the number in this example — rows get added.
 The local-installed check is not one of them.
+
+Below the coverage line, the terms, with `Next time:` only when the hits used a better word
+than the user's:
+
+```
+Terms: stop asking me (0) · confirm before acting (6) · best: confirm before acting
+Next time: confirm before acting
+```
 
 Do not install or save anything. A found prompt is reported, not written into
 `~/.claude/rules` or any CLAUDE.md. If the user wants one adopted, they will say so; read
