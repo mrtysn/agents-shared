@@ -21,12 +21,15 @@ moved: a pull there changes code that a local environment was built for (Nov 202
 ComfyUI 677 commits past the packages in its `.venv`, and it was rolled back), and the owner
 updates those by hand. The tags come from each folder's `origin`, plus any the owner set in the app.
 
-With no argument and no `$DEV_ROOT`, ask which folder holds the repos before running the block.
+`$DEV_ROOT` is exported by `~/.config/agents-shared/env.zsh`, which a session's shell may not have
+sourced: the block below sources it first. Only when that file is missing too, and no argument is
+given, ask which folder holds the repos.
 `repo-survey` takes one root per run: for several folders, repeat the block's last two commands
 for each. Its exit 1 means a repo is still behind, diverged or dirty, not that the run failed.
 
 ```bash
 git -C "$(dirname "$(dirname "$(readlink -f "$(command -v repo-survey)")")")" pull --ff-only -q
+[ -n "$ARGUMENTS$DEV_ROOT" ] || source "$HOME/.config/agents-shared/env.zsh" 2>/dev/null
 root="${ARGUMENTS:-$DEV_ROOT}"
 [ -n "$root" ] || { echo "sync-repos: no folder given and DEV_ROOT is unset: ask which" >&2; exit 2; }
 owned="$(mktemp)"
@@ -81,7 +84,7 @@ so the record matches the tree.
 ## 3. Rebuilds and relaunches
 
 ```bash
-project-lifecycle fleet --json --root "${ARGUMENTS:-$DEV_ROOT}"
+project-lifecycle fleet --json --root "${ARGUMENTS:-${DEV_ROOT:-$root}}"
 ```
 
 Keep the rows whose `manifest` sits in a pulled or settled repo and whose `up_to_date` is
