@@ -27,7 +27,24 @@
 #
 # A fenced block is message-shaped when its first non-empty line opens like a message: a greeting (Hi, Hello,
 # Hey, Dear, Thanks, Merhaba, Selam, "<Name> selamlar"…) or an @-mention followed by words, and the line holds no
-# code punctuation (= ( { ; ). Any read failure lets the stop through. No network, no model call.
+# code punctuation (= ( { ; ). A second recognizer applies only when the session loaded the drafting skill (a Skill
+# call whose skill name contains "draft-message", anywhere in the transcript): a block with no language tag (or text,
+# markdown, md) is a draft when it holds a line of 4+ words with none of = ( { ; && || " | " " --" $( and its first
+# non-empty line does not start with / ~ $ "cd " "open " "git ". Any read failure lets the stop through. No network,
+# no model call.
+#
+# Buried-draft details (2026-12-06):
+#   - A queued row counts as the user having read the screen only when it is a message they typed: an empty row, an
+#     agent message, a task notification or a "[SYSTEM NOTIFICATION" row (a sub-agent's completion) does not reset it.
+#   - A draft followed by a Stop-hook feedback row is buried when the turn's final text comes after that feedback,
+#     with or without a tool call between: a status line after the drafts hides them. The final text is the payload's
+#     last_assistant_message when present (the transcript lags), else the last assistant row. It passes only when its
+#     last non-empty line is a closing fence and it holds the body of every draft block written since the user last
+#     read the screen (whitespace-normalized). A lesson-check feedback with no tool call after it is exempt: its own
+#     reason tells the agent to end with no further text when the answer was not a correction.
+#   - The reason says to repeat every draft of the turn, each in its own fenced block, together as the last text.
+# Provenance, 2026-12-06: three message drafts written across turns ended up above a Stop-hook status line and behind
+# closing lines that named them; the user: "well when i will see the drafts?".
 #
 # Covers claude/rules/drafting-messages-for-the-user.md and the delivery line of
 # claude/rules/end-every-turn-with-a-next-step.md. Cases: hooks/tests/run-note-lesson-on-revised-draft.sh.
@@ -42,11 +59,14 @@ ACTIVE=$(print -rn -- "$INPUT" | jq -r '.stop_hook_active // false' 2>/dev/null)
 TRANSCRIPT=$(print -rn -- "$INPUT" | jq -r '.transcript_path // empty' 2>/dev/null)
 [[ -r $TRANSCRIPT && -r $READER ]] || exit 0
 
+# The transcript lags the turn's last reply; the payload carries it (see refuse-idle-end-of-turn.sh).
+FINAL=$(print -rn -- "$INPUT" | jq -r '.last_assistant_message // empty' 2>/dev/null)
 ROWS=$(python3 "$READER" "$TRANSCRIPT" --kinds user,assistant,calls --json --max-chars 0 2>/dev/null) || exit 0
 
 VERDICT=$(print -r -- "$ROWS" | python3 -I -c '
 import json, re, sys
-active, mark = sys.argv[1] == "true", sys.argv[2]
+active, mark, final_msg = sys.argv[1] == "true", sys.argv[2], sys.argv[3]
+LESSON_MARK = "revises a message the user sends"
 rows = []
 for line in sys.stdin:
     line = line.strip()
@@ -62,46 +82,93 @@ prompts = [i for i, r in enumerate(rows)
            if r.get("group") == "user" and r.get("origin") == "human" and not r.get("meta")]
 if not prompts:
     print("pass"); sys.exit()
+skill = any(r.get("group") == "calls" and r.get("tool") == "Skill"
+            and "draft-message" in str((r.get("input") or {}).get("skill", "")) for r in rows)
 OPEN = re.compile(r"^(hi|hello|hey|dear|thanks|thank you|merhaba|selam|selamlar|good (morning|afternoon|evening))\b"
                   r"|^[^\W\d_]+ (selamlar|merhaba)\b|^@[^\W\d_][\w.]*[ ,]+[^\W\d_]", re.I)
-def drafted(text):
-    inblock, first = False, None
+NOT_PROSE = re.compile(r"[=({;]|&&|\|\||\s\|\s|\s--|\$\(")
+SHELLISH = re.compile(r"^(/|~|\$|cd |open |git )")
+def blocks(text):
+    """Closed fenced blocks as (tag, body lines), and whether the last non-empty line closes one."""
+    out, inblock, tag, body, closed = [], False, "", [], False
     for line in text.splitlines():
-        if line.startswith("```"):
-            if inblock and first is not None and OPEN.search(first) and not re.search(r"[=({;]", first):
-                return True
-            inblock, first = not inblock, None
+        s = line.strip()
+        if s.startswith("```"):
+            if inblock:
+                out.append((tag, body)); inblock, closed = False, True
+            else:
+                inblock, tag, body = True, s[3:].strip().lower(), []
             continue
-        if inblock and first is None and line.strip():
-            first = line.strip()
+        if s:
+            closed = False
+        if inblock:
+            body.append(line)
+    return out, closed
+def is_draft(tag, body, skill):
+    first = next((l.strip() for l in body if l.strip()), None)
+    if first is None:
+        return False
+    if OPEN.search(first) and not re.search(r"[=({;]", first):
+        return True
+    if skill and tag in ("", "text", "markdown", "md") and not SHELLISH.search(first):
+        return any(len(l.split()) >= 4 and not NOT_PROSE.search(l) for l in body)
     return False
+def norm(body):
+    return " ".join("\n".join(body).split())
+def drafts_in(text):
+    return [norm(b) for t, b in blocks(text)[0] if is_draft(t, b, skill)]
+def drafted(text):
+    return bool(drafts_in(text))
 last = prompts[-1]
 turn = list(enumerate(rows))[last + 1:]
 said = [(i, r.get("text") or "") for i, r in turn if r.get("group") == "assistant"]
 feedback = [(i, r.get("text") or "") for i, r in turn
             if r.get("group") == "user" and (r.get("text") or "").lstrip().startswith("Stop hook feedback:")]
 calls = [i for i, r in turn if r.get("group") == "calls"]
-# A message the user typed mid-turn (USER(queued), not an agent hand-back) means they read the screen up to there,
-# so only a draft after the latest such message can be buried; and only the latest draft matters.
-seen = max([i for i, r in turn if r.get("label") == "USER(queued)"
-            and not (r.get("text") or "").lstrip().startswith("<agent-message")], default=last)
-draft = next((i for i, t in reversed(said) if i > seen and drafted(t)), None)
+# A message the user typed mid-turn means they read the screen up to there, so only a draft after the latest such
+# message can be buried. A user row counts when it has text of its own: an empty row, an agent message, a task or
+# system notification, a meta row (a skill expansion) and a Stop hook feedback row do not.
+def typed(r):
+    t = (r.get("text") or "").lstrip()
+    return (r.get("group") == "user" and r.get("label") in ("USER", "USER(queued)") and not r.get("meta")
+            and bool(t) and not t.startswith("<") and not t.startswith("[SYSTEM NOTIFICATION")
+            and not t.startswith("Stop hook feedback:"))
+seen = max([i for i, r in turn if typed(r)], default=last)
+since = [(i, t) for i, t in said if i > seen]
+draft = next((i for i, t in since if drafted(t)), None)
 if draft is not None:
     fed = next((i for i, _ in feedback if i > draft), None)
-    called = next((i for i in calls if fed is not None and i > fed), None)
     blocked = any(i > draft and mark in t for i, t in feedback)
-    final = said[-1] if said else None
-    if called is not None and not blocked and (final[0] < called or not drafted(final[1])):
-        print("buried"); sys.exit()
+    if fed is not None and not blocked:
+        if final_msg:
+            final_i, final_t = len(rows), final_msg
+        elif said:
+            final_i, final_t = said[-1]
+        else:
+            final_i, final_t = -1, ""
+        called = next((i for i in calls if i > fed), None)
+        late = final_i > fed
+        stale = called is not None and final_i < called
+        lesson_only = all(LESSON_MARK in t for i, t in feedback if i > draft)
+        if late and called is None and lesson_only:
+            pass
+        elif late:
+            fb, closed = blocks(final_t)
+            have = {norm(b) for _, b in fb}
+            need = [d for _, t in since for d in drafts_in(t)]
+            if not (closed and all(d in have for d in need)):
+                print("buried"); sys.exit()
+        elif stale:
+            print("buried"); sys.exit()
 if active or len(prompts) < 2:
     print("pass"); sys.exit()
 before = prompts[-2]
 was = [r.get("text") or "" for r in rows[before + 1:last] if r.get("group") == "assistant"]
 print("lesson" if said and drafted(said[-1][1]) and any(drafted(t) for t in was) else "pass")
-' "$ACTIVE" "$BURIED_MARK" 2>/dev/null) || exit 0
+' "$ACTIVE" "$BURIED_MARK" "$FINAL" 2>/dev/null) || exit 0
 
 case $VERDICT in
-  buried) REASON="A message draft you wrote earlier in this turn $BURIED_MARK, where the user does not read it. End the turn by repeating that draft in full, in a fenced block, as the last text, with no tool call after it." ;;
+  buried) REASON="A message draft you wrote earlier in this turn $BURIED_MARK or a status line, where the user does not read it. Repeat every draft of this turn, in full, each in its own fenced block, together as the last text, with nothing after." ;;
   lesson) REASON="This reply revises a message the user sends, after they answered the previous draft. If that answer corrected the draft (its wording, an ask, a tag, the tone, what it reveals), record the lesson before ending: if a skill for drafting messages is listed, open its Lessons table and sharpen the row that covers this correction or add one, with the user's words verbatim and today's date; commit it. Then end the turn by repeating the revised draft in full, in a fenced block, as the last text, with no tool call after it: the draft above the tool calls is not read. If the answer was not a correction, end the turn with no further text." ;;
   *) exit 0 ;;
 esac

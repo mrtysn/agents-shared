@@ -76,6 +76,39 @@ QUEUED=$(row user "$(jq -cn '[{type: "text", text: "still waiting for the messag
 check "a typed mid-turn message, then the draft delivered last"  pass true "$(prompt 'finish it')" "$(say $EMAIL)" "$(feedback $LESSON)" "$(call t1 Edit)" "$QUEUED" "$(say $EMAIL)" "$(call t2 Bash)" "$(say 'Built.')"
 check "code block buried is not a message"               pass  true  "$(prompt 'fix')" "$(say $CODE)" "$(feedback $LESSON)" "$(call t1 Edit)" "$(say 'Done.')"
 
+# Drafting skill and queued rows (2026-12-06): a status line after drafts, a sub-agent notice that is not the user's
+# message, a draft of plain prose only the skill recognizes, and a final text that repeats every draft.
+skillcall() { row assistant "$(jq -cn '[{type: "tool_use", id: "tsk", name: "Skill", input: {skill: "draft-message-for-user"}}]')"; }
+queued() { jq -cn --arg x "$1" '{type: "queue-operation", operation: "enqueue", timestamp: "2026-11-12T05:01:00.000Z",
+    sessionId: "00000000-0000-4000-8000-000000000003", content: $x}'; }
+OFFER=$'Your reply ends by offering work or posing a choice in prose ("want me to"). Call AskUserQuestion now.'
+PROSE=$'```\nSounds good, Tuesday morning works better for me.\n```'
+ALEX=$'```\nHi Alex,\n\nThursday works.\n```'
+SAM=$'```\nHi Sam,\n\nFriday is better for the review.\n```'
+BOTH="$ALEX"$'\n\n'"$SAM"
+check "draft, offer-style feedback, status text after"          block true  "$(prompt 'draft two replies')" "$(say $EMAIL)" "$(feedback $OFFER)" "$(say 'Both drafts are written.')"
+check "drafts, feedback, empty queued row, calls, one of two"   block true  "$(prompt 'draft two replies')" "$(say $ALEX)" "$(say $SAM)" "$(feedback $OFFER)" "$(queued '')" "$(call t1 Bash)" "$(say "Here is the first:"$'\n\n'"$ALEX"$'\n\nThe second waits.')"
+check "drafts, feedback, task notice row, calls, status only"   block true  "$(prompt 'draft two replies')" "$(say $ALEX)" "$(feedback $OFFER)" "$(queued '<task-notification>done</task-notification>')" "$(call t1 Bash)" "$(say 'Filed.')"
+check "typed queued row after the draft resets what was seen"   pass  true  "$(prompt 'draft two replies')" "$(say $ALEX)" "$(feedback $OFFER)" "$(queued 'where is it?')" "$(call t1 Bash)" "$(say 'Filed.')"
+check "prose draft, skill loaded, buried"                       block true  "$(prompt 'draft it')" "$(skillcall)" "$(say $PROSE)" "$(feedback $OFFER)" "$(call t1 Bash)" "$(say 'Filed.')"
+check "prose draft, no skill, not a draft"                      pass  true  "$(prompt 'draft it')" "$(say $PROSE)" "$(feedback $OFFER)" "$(call t1 Bash)" "$(say 'Filed.')"
+check "shell command block is not a draft, skill loaded"        pass  true  "$(prompt 'run it')" "$(skillcall)" "$(say $'```\ncd /x && make all the tests now\n```')" "$(feedback $OFFER)" "$(call t1 Bash)" "$(say 'Built.')"
+check "all drafts repeated together as the last text, after calls" pass true "$(prompt 'draft two replies')" "$(say $ALEX)" "$(say $SAM)" "$(feedback $OFFER)" "$(call t1 Bash)" "$(say "Both:"$'\n\n'"$BOTH")"
+check "all drafts as the last text, no call between"            pass  true  "$(prompt 'draft two replies')" "$(say $ALEX)" "$(say $SAM)" "$(feedback $OFFER)" "$(say "Both:"$'\n\n'"$BOTH")"
+check "final holds all drafts but ends on a status line"        block true  "$(prompt 'draft two replies')" "$(say $ALEX)" "$(say $SAM)" "$(feedback $OFFER)" "$(call t1 Bash)" "$(say "$BOTH"$'\n\nFiled.')"
+# The payload's last_assistant_message is the final text when the transcript lags.
+payload_case() {  # name want last-assistant-message transcript-lines...
+  local name=$1 want=$2 last=$3; shift 3
+  local t=$work/$total.jsonl got=pass
+  print -rl -- "$@" > $t
+  total=$(( total + 1 ))
+  [[ $(jq -cn --arg p $t --arg l "$last" '{transcript_path: $p, stop_hook_active: true, last_assistant_message: $l}' | $HOOK | jq -r '.decision // empty') == block ]] && got=block
+  if [[ $got == $want ]]; then (( verbose )) && print "ok    $name"
+  else fail=$(( fail + 1 )); print "FAIL  $name: want $want got $got"; fi
+}
+payload_case "payload final: status line after the drafts"  block "Filed." "$(prompt 'draft it')" "$(say $ALEX)" "$(feedback $OFFER)" "$(call t1 Bash)"
+payload_case "payload final: the draft repeated last"       pass  "$ALEX" "$(prompt 'draft it')" "$(say $ALEX)" "$(feedback $OFFER)" "$(call t1 Bash)"
+
 reason_has() {  # name phrase transcript-lines...
   local name=$1 phrase=$2; shift 2
   local t=$work/$total.jsonl
@@ -86,6 +119,7 @@ reason_has() {  # name phrase transcript-lines...
   else fail=$(( fail + 1 )); print "FAIL  $name: reason lacks \"$phrase\""; fi
 }
 reason_has "lesson reason says to repeat the draft last"  "repeating the revised draft in full" "$(prompt 'draft it')" "$(say $EMAIL)" "$(prompt 'shorter')" "$(say $EMAIL)"
+reason_has "buried reason says to repeat every draft together" "Repeat every draft of this turn, in full, each in its own fenced block, together as the last text, with nothing after." "$(prompt 'draft it')" "$(say $ALEX)" "$(feedback $OFFER)" "$(say 'Filed.')"
 
 (( verbose || fail )) && print
 print "$(( total - fail ))/$total passed"
