@@ -121,7 +121,7 @@ OWN_WORK_PATTERN=""
 ROWS=$(python3 "$READER" "$TRANSCRIPT" --kinds user,assistant,agents,calls,tools --launch-receipts --json --max-chars 400 2>/dev/null) || exit 0
 
 VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATTERN" --arg either "$EITHER_PATTERN" --arg cont "$CONTINUE_PATTERN" --arg question "$QUESTION_PATTERN" --arg ownwork "$OWN_WORK_PATTERN" --arg walk "$WALK_PATTERN" '
-  def offer: "say the word|say go ahead|(do you |would you )?want me to|would you like me to|shall i |should i (go|proceed|build|run|start|do|edit|add|make|commit|fix|wire|set)|let me know (if|when|whether|which)|(?<!will )(?<!ll )(?<!to )(?<!would )(?<!can )(?<!could )(?<!it )(?<!that )tell me (to|if|when|which)|if you.?d like|if you want|if you prefer|ready (to (go|proceed) )?when you are|your call|up to you|(waits?|waiting) (for|on) your (word|go|call|ok)|on your (word|go-ahead|say-so)|the (choice|decision|question)( that [a-z ]+)? (is|here is)|which (one|would you|do you)|(in|with|on) (my|the|your) next (message|reply|turn|response)";
+  def offer: "say the word|say go ahead|(do you |would you )?want me to|would you like me to|shall i |should i (go|proceed|build|run|start|do|edit|add|make|commit|fix|wire|set)|let me know (if|when|whether|which)|(?<!will )(?<!ll )(?<!to )(?<!would )(?<!can )(?<!could )(?<!it )(?<!that )tell me (to|if|when|which)|ready (to (go|proceed) )?when you are|your call|up to you|(waits?|waiting) (for|on) your (word|go|call|ok)|on your (word|go-ahead|say-so)|the (choice|decision|question)( that [a-z ]+)? (is|here is)|which (one|would you|do you)|(in|with|on) (my|the|your) next (message|reply|turn|response)";
   # A message draft for the user: a fenced block opening like a message, or (with the drafting skill) an untagged,
   # text, markdown or md block holding a line of 4+ words with no code punctuation, not starting like a shell command.
   def draftblock($skill): (.[0] | ascii_downcase | test("^\\s*(text|markdown|md)?\\s*$")) as $plain
@@ -155,7 +155,16 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
     # another session, not an offer the user is asked to answer: the offer patterns never see them.
     | ($text | gsub("(^|\\n)[ \\t]*(?<m>```|~~~)[\\s\\S]*?(\\n[ \\t]*\\k<m>[^\\n]*|$)"; "\n")
        | .[(length - 600 | if . < 0 then 0 else . end):] | gsub("\"[^\"]*\"|`[^`]*`|“[^”]*”"; " ")) as $tail
-    | ([ $tail | match(offer; "gi") | .string ] | last // "") as $phrase
+    # The closing "Nothing left" line and the numbered items of a "Your steps:" list are formats the rule asks for,
+    # never offers ("Nothing left: the question is answered", "3. Tell me when it is done"). "If you want" offers
+    # only in a sentence where the agent speaks of itself ("If you want, I can..."), not in a description ("the
+    # slider is there if you want an offset"). 2026-12-06: 12 false offers made the agent re-send whole replies.
+    | ($tail | gsub("(^|\\n)[ \\t*_>#-]*nothing (else |more )?(is )?left\\b[^\\n]*"; ""; "i")
+       | if test("(^|\\n)[ \\t*_]*your steps:"; "i") then gsub("(^|\\n)[ \\t]*[0-9]+[.)][^\\n]*"; "") else . end) as $scan
+    | ([ $scan | match(offer; "gi") | .string ] | last
+       // ([ $scan | splits("(?<=[.!?])\\s+|\\n") | select(test("\\b(I|I.(ll|d|m)|me|my)\\b"))
+             | match("if you.?d like|if you want|if you prefer"; "gi") | .string ] | last)
+       // "") as $phrase
     | ([ range(0; $turn | length) as $i | select($turn[$i].label == "RESULT AskUserQuestion") | $i ] | max // -1) as $a
     | ([ $turn[$a + 1:][] | select(.group == "calls" or .label == "AGENT-SPAWN" or .label == "SENDMSG") ] | length) as $workAfterAsk
     | ([ $turn[] | select(.group == "calls" or .label == "AGENT-SPAWN" or .label == "SENDMSG" or .label == "ASK") ] | length) as $turnCalls
@@ -272,7 +281,7 @@ elif [[ $VERDICT == offerRejected* ]]; then
   REASON="The user rejected your last question, so do not ask it again, reworded or not, and do not offer it in prose (\"$PHRASE\") (claude/rules/end-every-turn-with-a-next-step.md). Do the authorized work now; otherwise say in one line what is unfinished, with no offer and no question, and end the turn in text: that turn passes."
 elif [[ $VERDICT == offer* ]]; then
   PHRASE=${VERDICT#offer$'\t'}
-  REASON="Your reply ends by offering work or posing a choice in prose (\"$PHRASE\"), which leaves the user to re-type it (claude/rules/end-every-turn-with-a-next-step.md). A question promised for a later message never arrives: you write only after the user does. If it is work already authorized or plainly in scope, do it now instead of asking. Otherwise: $ASK"
+  REASON="Your reply ends by offering work or posing a choice in prose (\"$PHRASE\"), which leaves the user to re-type it (claude/rules/end-every-turn-with-a-next-step.md). Your reply stays on screen as written: do not send it again. Add only what is missing (the question, or one closing line). If the phrase offers nothing (it describes something, or is a step under 'Your steps:'), end with one line saying so. A question promised for a later message never arrives: you write only after the user does. If it is work already authorized or plainly in scope, do it now instead of asking. Otherwise: $ASK"
 else
   REASON="You are ending the turn idle: nothing was asked since the user's last prompt (or work followed the answer), no background work is pending, and the reply does not end with a 'Nothing left' line (claude/rules/end-every-turn-with-a-next-step.md). The user does not want turns that stop for no reason. Do one of these: (1) if authorized work remains that you can do, including anything you said you would do next, do it now; (2) otherwise $ASK (3) if nothing of what the user asked for is left, end with one line: 'Nothing left: <what was delivered>.' Do not list the user's own use of the deliverable before it."
 fi
