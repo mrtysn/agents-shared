@@ -36,6 +36,13 @@ the machine already have. Text in an image or PDF: `ocr-image FILE...` (Vision, 
 network), not a vision-model read, tesseract or an OCR API. When no built-in can do the
 job, say what was checked, then name the cost.
 
+## Stay inside the scope you were given
+
+**A folder, file, repo or channel the user names is the whole scope.** Find it by
+listing if you must, then search and read only inside it. Never root a search at its
+parent, a sibling or the drive, and never widen to neighbours, without being told.
+A neighbour appearing in a listing is not an invitation.
+
 ## Private content
 
 When the owner says content is private (a photo or video library, documents, downloads),

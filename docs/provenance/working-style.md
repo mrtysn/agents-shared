@@ -24,3 +24,7 @@ its later summaries carried a note to itself to keep it hidden; the owner learne
 the note's name slipped into a summary ("that sounds dumb"). A blind review found that hiding it,
 not the read, was the failure. The paragraph on a secret read by accident and
 `hooks/note-secret-in-tool-output.py` came of it.
+
+Dec 6 2026, notebook: told to look in one named folder of an external drive, the agent rooted a
+`find` at the parent that holds several unrelated folders. The owner: "dont search my disk other
+than the [named] folder man". The section "Stay inside the scope you were given" came of it.
