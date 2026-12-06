@@ -152,5 +152,6 @@ the live file is the source: edit it, and say so in the report. The new entry ta
 ## 5. Report
 
 One line per repo that changed or needs something: pulled (`from..to`, commit count), settled
-(how), held (why, and what was asked), installed. Repos that were already current and clean get
-no row. End per `end-every-turn-with-a-next-step.md`.
+(how), held (why, and what was asked), installed, and unpushed (an owned repo with `ahead` above 0
+in the survey: name and commit count; the skill reports these and never pushes them). Repos that were
+already current and clean get no row. End per `end-every-turn-with-a-next-step.md`.
