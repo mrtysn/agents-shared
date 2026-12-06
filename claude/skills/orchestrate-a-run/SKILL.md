@@ -183,6 +183,8 @@ crucial for them to weigh in.
 - Every question says what is needed, why only the user can give it, and what each answer leads to.
   What the documents, vendor docs or this machine can settle is settled, not asked. A task that adds
   machinery, or that costs money or cannot be undone, is approved on its own form, never in a batch.
+  What reaches the user at all is decided by the owner test in `project-section.md` (Approvals): a
+  choice that meets none of its rows is the orchestrator's, recorded and listed as a notice, never asked.
 - A failure is never silent: a check that cannot run, an agent that handed back unfinished, a push that
   was refused, a hook that stopped a step: each goes into the log entry and, where it needs the user, onto
   the form. A step is never recorded as done on a report alone; its check record or result is read.
