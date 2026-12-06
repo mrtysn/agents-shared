@@ -14,27 +14,18 @@ An optional trailing `rising` biases toward repos created in the last 90 days; `
 
 ## 1. Query terms
 
-This runs in the session, so read the argument together with the conversation around it:
-what the data or thing is, and what the user wants out of it. The user's words are rarely
-the ones the field uses. Write down:
-
-1. The user's words, as given, and the core term: the thing alone in two words
-   (`slack export`). Keyword searches require every word, so every term is two or three
-   words; a four-word term (`slack export extract links`) matches almost nothing.
-2. At most two terms the field uses for it: the word a tool for this is usually named with
-   (viewer, parser, exporter, CLI, SDK), the format's or platform's own name, and a GitHub
-   topic slug (`slack-export`).
-3. One end-goal term, when the user named a goal beyond the tool ("grab the links I posted
-   to one channel" → `slack links`).
+Read `~/.claude/skills/discover-skills/references/search-steps.md`, section Query terms,
+and write the terms down. The field terms here are the word a tool for this is usually
+named with (viewer, parser, exporter, CLI, SDK), the format's or platform's own name, and
+a GitHub topic slug (`slack-export`).
 
 ## 2. Search through one helper agent
 
-Spawn one `general-purpose` agent on `haiku`, effort low. Its brief holds the terms, the
-`rising`/`established` choice with today's date, and an instruction to read the Sources and
-Limits sections of `~/.claude/skills/discover-repos/SKILL.md` and follow them. It says: no
-edits and no file writes; return each candidate repo with its stars, last push and one-clause
-purpose, the number of hits each term returned, and any word the hits use for this thing
-that is not among the terms.
+Follow the helper-agent section of `references/search-steps.md` in that folder: one
+`general-purpose` agent on `haiku`, effort low, told to read the Sources and Limits
+sections of `~/.claude/skills/discover-repos/SKILL.md` and follow them. Its brief also
+holds the `rising`/`established` choice with today's date. It may write no files, and
+returns each candidate repo with its stars, last push and one-clause purpose.
 
 ## Sources
 
@@ -70,11 +61,4 @@ Written in the session from the helper's return, as the final text of the turn. 
 
 One table, at most 10 rows, columns: repo (as a link), host, stars (`–` where the host gives none), last push, what it is in one clause. Below it, one line naming the single best pick and why. If a host failed or returned nothing, say so in one line.
 
-Last, the terms:
-
-```
-Terms: slack export browsing (4) · slack export viewer (9) · slack-export (0) · best: slack export viewer
-Next time: slack export viewer
-```
-
-`Next time:` appears only when the hits used a better word than the user's.
+Last, the Terms and `Next time:` lines, as `references/search-steps.md` describes.
