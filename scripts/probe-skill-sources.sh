@@ -7,9 +7,6 @@
 #
 # Usage: probe-skill-sources.sh <query> [<query> ...]
 #        CODE_SLEEP=7 probe-skill-sources.sh pdf kubernetes godot
-#        PROMPTS_CSV=<saved prompts.csv> probe-skill-sources.sh "code review"
-# PROMPTS_CSV is the prompts.chat dataset saved once (see the skill's prompts.chat row);
-# without it that row is skipped rather than downloaded on every run.
 #
 # Note: deliberately NOT `set -e`. Every line here is a probe, and a probe returning
 # nothing is a result, not an error.
@@ -81,15 +78,6 @@ for Q in "$@"; do
   sec "anthropics/plugins-official";  gh_code --repo anthropics/claude-plugins-official "$Q"
   sec "anthropics/plugins-community"; gh_code --repo anthropics/claude-plugins-community "$Q"
   sec "anthropics/skills";            gh_code --repo anthropics/skills --filename SKILL.md "$Q"
-  sec "gh code CLAUDE.md (adapt)";    gh_code --filename CLAUDE.md "$Q"
-  sec "gh code AGENTS.md (adapt)";    gh_code --filename AGENTS.md "$Q"
-  sec "gh code .claude/rules (adapt)"; gh_code "$Q" path:.claude/rules
-  sec "prompts.chat csv (adapt)"
-  if [[ -r "${PROMPTS_CSV:-}" ]]; then
-    print -r -- "$(grep -ic -- "$Q" "$PROMPTS_CSV") matching lines"
-  else
-    print -r -- "skipped: PROMPTS_CSV not set"
-  fi
   sec "HN algolia (story)";           hn "$Q" story
   sec "HN algolia (comment)";         hn "$Q" comment
 
