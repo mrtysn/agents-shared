@@ -237,7 +237,10 @@ export const register: Register = on => {
     return next(e)
   }).catch(($, e, next) => next(e))
 
-  on('session.append', ($, e, next) => {
+  // Only the rows that are messages or answers. Under an organization's security mod,
+  // attachment, hook-context and compaction rows are sent on past personal mods, and a
+  // hook that stands on them raises "its session.append hook was skipped" each session.
+  on('session.append', { door: ['prompt', 'response', 'delivery', 'tool-result'] }, ($, e, next) => {
     if (!e.agentId && isMessage(e.message.type, e.message.name)) {
       note(e.uuid, Date.now())
       noteResults(e.message.content, Date.now())
