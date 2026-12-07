@@ -7,7 +7,7 @@ quit by hand:**
 
 It detaches iTerm's tmux clients, ends iTerm, hangs up each tmux tab's shell, opens iTerm and
 brings the tabs back from the automatic save in their order, printing each step. The menu item
-Session → Force Restart iTerm2 Now does the same in one click; Restart iTerm2, Keep Tabs… offers
+iTerm → Force Restart iTerm2 Now does the same in one click; Restart iTerm2, Keep Tabs… offers
 it when iTerm does not answer. Where CC Sessions is not
 installed, say so and hand the user the steps; do not improvise a kill.
 
