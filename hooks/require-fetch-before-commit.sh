@@ -16,6 +16,10 @@
 #     `git pull --ff-only` when the branch has no unpushed commits, `git pull --rebase`
 #     when it has.
 # Always allowed, silently:
+#   - a command that first runs `git pull --ff-only` or `git pull --rebase` (also `git -C DIR
+#     pull ...`, with other options such as -q) in the repository the commit runs in, joined
+#     to the commit by `&&` only, so the commit runs only if the pull succeeded. A pull after
+#     the commit, or joined by `;` or `||`, or aimed at another repository, does not count
 #   - not a git commit, not a repository, a detached HEAD, a branch with no upstream
 #   - a fetch that fails or exceeds the time limit (offline, no credentials, a slow
 #     remote): the check fails open and costs at most that limit
@@ -39,6 +43,11 @@ case "$COMMAND" in
     echo\ *|printf\ *|grep\ *|rg\ *) exit 0 ;;
 esac
 
+# The text before the commit, to look for a pull that runs first.
+COMMIT_AT=${BASH_REMATCH[0]}
+PREFIX=${COMMAND%%"$COMMIT_AT"*}
+NL=$'\n'
+
 CWD=$(printf '%s' "$INPUT" | jq -r '.cwd // empty')
 DIR=$CWD
 C_RE='git([[:space:]]+-c[[:space:]]+[^[:space:]]+)*[[:space:]]+-C[[:space:]]+([^[:space:]]+)'
@@ -60,6 +69,30 @@ if [ -n "$FOUND" ]; then
 fi
 [ -z "$DIR" ] && DIR=.
 [ -d "$DIR" ] || exit 0
+
+# A pull that is the last step before the commit, chained to it with && only, in the same
+# repository: the commit then builds on what the pull fetched.
+PULL_RE='(^|[;&|(]|[[:space:]])(git(([[:space:]]+-C[[:space:]]+[^[:space:]]+)|([[:space:]]+-c[[:space:]]+[^[:space:]]+)|([[:space:]]+--[a-z-]+(=[^[:space:]]+)?))*[[:space:]]+pull)([[:space:]][^;&|'"$NL"']*)?[[:space:]]*&&(([^;&|'"$NL"']|&&)*)$'
+if [[ "$PREFIX" =~ $PULL_RE ]]; then
+    PULL_HEAD=${BASH_REMATCH[2]}
+    PULL_ARGS=${BASH_REMATCH[8]}
+    BEFORE=${PREFIX%"${BASH_REMATCH[0]}"}
+    BEFORE=${BEFORE%"${BASH_REMATCH[1]}"}
+    BEFORE=${BEFORE%"${BEFORE##*[![:space:]]}"}
+    # -C of the pull and of the commit, else the cd folder: both must name one place.
+    unquote() { local v=$1; v=${v#[\"\']}; v=${v%[\"\']}; printf '%s' "$v"; }
+    PULL_C=; COMMIT_C=
+    [[ "$PULL_HEAD" =~ -C[[:space:]]+([^[:space:]]+) ]] && PULL_C=$(unquote "${BASH_REMATCH[1]}")
+    [[ "$COMMIT_AT" =~ -C[[:space:]]+([^[:space:]]+) ]] && COMMIT_C=$(unquote "${BASH_REMATCH[1]}")
+    CD_DIR=
+    [[ "$COMMAND" =~ $CD_RE ]] && CD_DIR=$(unquote "${BASH_REMATCH[1]}")
+    [ -z "$PULL_C" ] && PULL_C=$CD_DIR
+    [ -z "$COMMIT_C" ] && COMMIT_C=$CD_DIR
+    if [[ " $PULL_ARGS " =~ [[:space:]]--(ff-only|rebase)([=[:space:]]) ]] \
+        && [ "$PULL_C" = "$COMMIT_C" ] && [[ "$BEFORE" != *'||' ]]; then
+        exit 0
+    fi
+fi
 
 g() { git -C "$DIR" "$@"; }
 

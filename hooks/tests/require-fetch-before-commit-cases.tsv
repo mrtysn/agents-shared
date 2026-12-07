@@ -26,3 +26,20 @@ pass	uptodate/elsewhere	cd @REPO@ && git commit -m "x"
 pass	behind/elsewhere	git commit -m "x"
 block	behind	git -c user.name=a -C @REPO@ commit -m "x"
 block	behind-ahead	git commit -m "x"
+
+# A pull that runs first and gates the commit with && lets it through; anything else still refuses.
+pass	behind	git pull -q --ff-only origin main && git commit -m "x"
+pass	behind	git pull --rebase && git commit -m "x"
+pass	behind-ahead	git pull -q --rebase origin main && git commit -m "x"
+pass	behind	git -C @REPO@ pull --ff-only && git -C @REPO@ commit -m "x"
+pass	behind/elsewhere	cd @REPO@ && git pull -q --ff-only origin main && python3 -c "print(1)" && scripts/gate && git commit -q -m "x" -- a.txt && git push
+pass	behind/elsewhere	cd @REPO@ && git -C @REPO@ pull --ff-only && git commit -m "x"
+block	behind	git commit -m "x" && git pull --ff-only
+block	behind	git pull --ff-only; git commit -m "x"
+block	behind	git pull --ff-only || git commit -m "x"
+block	behind	false || git pull --ff-only && git commit -m "x"
+block	behind	git pull --ff-only && echo a; git commit -m "x"
+block	behind	git pull origin main && git commit -m "x"
+block	behind	git pull --ff-only & git commit -m "x"
+block	behind/elsewhere	git pull --ff-only && git -C @REPO@ commit -m "x"
+block	behind	git fetch && git commit -m "x"
