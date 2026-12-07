@@ -138,6 +138,9 @@ def inside_quotes_or_comment(s):
             if c == "\\":
                 i += 2
                 continue
+            if s.startswith("$'", i):  # $'…': a backslash escapes the quote inside it
+                state, i = "$", i + 2
+                continue
             if c in "'\"":
                 state = c
             elif c == "#" and (i == 0 or s[i - 1] in " \t\n;&|("):
@@ -147,11 +150,11 @@ def inside_quotes_or_comment(s):
                 state = None
                 continue
             inside.add(i)
-            if state == '"' and c == "\\":
+            if state in ('"', "$") and c == "\\":
                 inside.add(i + 1)
                 i += 2
                 continue
-            if c == state:
+            if c == ("'" if state == "$" else state):
                 state = None
         i += 1
     return inside
@@ -159,19 +162,17 @@ def inside_quotes_or_comment(s):
 
 def command_words(pattern, before):
     """Matches of pattern, whose group "at" is the first word of a command. A command starts at the
-    start of the text, after ; & |, or on a new line; a new line inside a quoted string or a comment
-    starts none."""
+    start of the text, after ; & |, or on a new line; nothing inside a quoted string or a comment is
+    one."""
     quoted = inside_quotes_or_comment(before)
     for m in re.finditer(pattern, before):
-        at = m.start("at")
-        lead = before[:at].rstrip(" \t")
-        if lead.endswith("\n") and not lead.rstrip().endswith((";", "&", "|")) and len(lead) - 1 in quoted:
-            continue
-        yield m
+        if m.start("at") not in quoted:
+            yield m
 
 
 def repo_dir(command, start, git_opts, cwd):
-    before = command[:start].replace("\\\n", "  ")  # a backslash at a line's end continues it
+    # An odd number of backslashes at a line's end continues it.
+    before = re.sub(r"(?<!\\)((?:\\\\)*)\\\n", r"\1  ", command[:start])
     assigned = {}
     for m in command_words(r"(?:^|(?<=[;&|\n]))[ \t]*(?P<at>(?P<name>[A-Za-z_]\w*)=(?P<value>\"[^\"]*\"|'[^']*'|[^\s;&|]+))",
                            before):
