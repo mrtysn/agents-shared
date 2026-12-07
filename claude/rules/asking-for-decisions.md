@@ -28,14 +28,14 @@ turn, with no tool call after them, and the turn ends there. No question carries
 asks which step the user has reached; they reply when done or stuck.
 
 **A fact only the user holds is asked, never reported as unknowable.** What they changed,
-saw or did on their own screen or device (a setting they flipped, what a window did) cannot
-be read from the machine: ask it at once with this tool. That is what they did or saw before
-now, never their progress through steps just handed to them. "I can't tell whether you…" is the
-failure. Nov 18 2026, iTerm hotkey window: after "I can't tell whether it was already on or
-whether you just turned it on", the user: "WHY CAN YOU NOT JUST ASK ME".
-**What this session's own screen shows is not such a fact:** when `$TMUX` is set (every `clo`
-launch runs in tmux), read it with `tmux capture-pane -p -t "$TMUX_PANE"` before asking. Dec 7
-2026, after being asked whether message times showed: "cant you see? … you can check yourself".
+saw or did on their own screen or device (a setting they flipped, what a window did) is asked
+at once with this tool. That is what they did or saw before now, never their progress through
+steps just handed to them. "I can't tell whether you…" is the failure.
+
+**What this session can already read is read, never asked:** its own screen (`tmux
+capture-pane -p -t "$TMUX_PANE"` when `$TMUX` is set, as under every `clo` launch), a file,
+a log, a process, git state. Only a fact that needs something new launched to observe (an
+app, a window, another session) is the user's to answer.
 
 The question text is laid out in lines, never one paragraph: the topic on line 1, a blank
 line, one fact per line (numbered when they are items), a blank line, then the question
