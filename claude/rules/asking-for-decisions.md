@@ -33,6 +33,9 @@ be read from the machine: ask it at once with this tool. That is what they did o
 now, never their progress through steps just handed to them. "I can't tell whether you…" is the
 failure. Nov 18 2026, iTerm hotkey window: after "I can't tell whether it was already on or
 whether you just turned it on", the user: "WHY CAN YOU NOT JUST ASK ME".
+**What this session's own screen shows is not such a fact:** when `$TMUX` is set (every `clo`
+launch runs in tmux), read it with `tmux capture-pane -p -t "$TMUX_PANE"` before asking. Dec 7
+2026, after being asked whether message times showed: "cant you see? … you can check yourself".
 
 The question text is laid out in lines, never one paragraph: the topic on line 1, a blank
 line, one fact per line (numbered when they are items), a blank line, then the question
