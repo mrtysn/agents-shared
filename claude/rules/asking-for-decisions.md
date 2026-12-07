@@ -13,7 +13,10 @@ each option inside the option, puts the recommended option first marked
 `(Recommended)`, and offers at most four options. A decision that turns on
 something seen, or on more context than a few sentences, goes to an HTML decision
 form instead (`/new-html-page`, decision-form mode). Routine judgment calls are
-decided and stated, not asked. Outward-facing or hard-to-reverse actions are
+decided and stated, not asked. A flaw you find in your own output (a frozen frame,
+overlapping text, a broken layout) is fixed and reported, never offered as "fix it
+or leave it"; only a fix that changes the content the user chose, or costs money, is
+asked (Dec 2026: an agent asked whether to fix a frozen frame it had found, and the owner wanted it simply fixed). Outward-facing or hard-to-reverse actions are
 confirmed with the tool before they run. Ask only for names the user will type or
 see; pick the rest without asking, and every name, picked or offered, says what
 the thing does (verb-object, never a metaphor noun).
