@@ -59,9 +59,9 @@ nothing personal.** That is the common case, and it needs no question. Pushing p
 and a force-push does not take it back, so personal content needs the user's approval
 for each item first: names of people or companies, contact addresses, clients, business
 terms or prices, unreleased projects, private repos described, pictures of private work,
-and a quote of the user that reveals a private topic (their shopping, health, money). A
-correction quote in a provenance line that reveals none of these is not personal. Commit
-it locally, show the user the list, ask with AskUserQuestion, and push only what they
+and anything that reveals a private topic (their shopping, health, money). A line from the
+user's chats is never written into a public repo at all: a provenance line there describes
+the incident in the agent's own words. Commit personal content locally, show the user the list, ask with AskUserQuestion, and push only what they
 approve, with `# public-push: user approved "<their words>"`; the rest waits on a branch
 with no upstream. A private tool repo's bare name is fine. A name that is itself a company,
 client, person or unreleased project is never pushed to a public repo: the local denylist
