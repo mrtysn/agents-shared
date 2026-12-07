@@ -7,6 +7,10 @@ const AT = new Date(2026, 0, 2, 12, 34, 56)
 
 const row = (uuid: string, extra: object) => JSON.stringify({ uuid, timestamp: AT.toISOString(), ...extra })
 
+// session.start reads the transcript through $.session.info(), as a session does at launch
+// (new, --resume, --continue or a fork). A test cannot stand for core's answer to a load.
+const START = { cwd: '/w', surface: 'terminal', isInteractive: true } as const
+
 const PROMPT = '11111111-1111-1111-1111-111111111111'
 const REPLY = '22222222-2222-2222-2222-222222222222'
 const QUEUED = '33333333-3333-3333-3333-333333333333'
@@ -33,7 +37,10 @@ const user = (requestId: string) =>
 function world(on: any, isThere: () => boolean) {
   on('fs.stat', () => (isThere() ? { value: { kind: 'file', size: LOG.length, isLink: false } } : { deny: 'ENOENT' }))
   on('fs.read', (_: unknown, e: any) => ({ value: LOG.slice(e.offset ?? 0, (e.offset ?? 0) + (e.length ?? LOG.length)) }))
-  on('classic.SessionStart', () => ({}))
+  on('session.info', () => ({ value: { transcriptPath: PATH } }))
+  on('session.start', (_: unknown, e: any) => ({ cwd: e.cwd }))
+  on('command.register', () => ({ value: undefined }) as any)
+  on('store.get', () => ({ value: undefined }))
   on('turn.complete', () => ({ text: 'done' }))
 }
 
@@ -47,7 +54,7 @@ const shows = async ($: any, id: string) => {
 test('times are read back from a log over 4 MiB', async ($, on) => {
   const clock = mock.clock(on, { now: AT.getTime() })
   world(on, () => true)
-  await $.classic.SessionStart({ source: 'resume', transcript_path: PATH })
+  await $.session.start(START)
   await clock.settle()
 
   for (const id of [PROMPT, REPLY, QUEUED]) expect(await shows($, id)).toBe(true)
@@ -60,8 +67,7 @@ test('a log not there yet is read when the turn is done', async ($, on) => {
   const clock = mock.clock(on, { now: AT.getTime() })
   let isThere = false
   world(on, () => isThere)
-  on('session.info', () => ({ value: { transcriptPath: PATH } }))
-  await $.classic.SessionStart({ source: 'fork', transcript_path: PATH })
+  await $.session.start(START)
   await clock.settle()
   expect(await shows($, REPLY)).toBe(false)
 
@@ -82,11 +88,10 @@ const PICKER = {
 test('a picked color repaints at once, and only Apply keeps it', async ($, on) => {
   const clock = mock.clock(on, { now: AT.getTime() })
   world(on, () => true)
-  on('store.get', () => ({ value: undefined }))
   let kept: unknown
   on('store.set', (_: unknown, e: any) => ((kept = e.value), { value: undefined }))
   on('ui.close', () => ({ value: undefined }) as any)
-  await $.classic.SessionStart({ source: 'resume', transcript_path: PATH })
+  await $.session.start(START)
   await clock.settle()
 
   const color = async () => {

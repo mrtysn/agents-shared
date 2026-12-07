@@ -225,11 +225,14 @@ export const register: Register = on => {
     return next(e)
   }).catch(($, e, next) => next(e))
 
-  // Startup, resume, fork and /clear name the transcript here.
-  on('classic.SessionStart', ($, e, next) => {
-    readSoon($, e.transcript_path)
-    return next(e)
-  }).catch(($, e, next) => next(e))
+  // /resume, /clear, /branch and /rewind swap the conversation in this process without
+  // a new session.start: read the times again from the transcript now bound. (Not
+  // classic.SessionStart: an organization's security mod sends it on past personal mods.)
+  on('session.load', async ($, e, next) => {
+    const done = await next(e)
+    if (done.id !== undefined) readSoon($, undefined)
+    return done
+  }).catch(($, e, next) => (next.called ? next(e) : { skip: 'show-message-times failed' }))
 
   // A waiting prompt's row has an id that is in no log: it is known by its text.
   on('prompt.submit', ($, e, next) => {
