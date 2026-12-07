@@ -33,7 +33,10 @@ staged now, and untracked files count only when a `git add` earlier in the comma
 this hook does not confidently recognise (`add -A`, `.` or `-u`, `--amend`, `-i`, `git mv`, merge, pull,
 rebase, stash, `-C`, any other command that may stage or commit) falls back to every changed, staged and untracked file.
 Heredoc bodies are text, not commands,
-and are skipped when looking for a push. Private, internal and non-GitHub remotes pass. Visibility comes from `gh repo view`,
+and are skipped when looking for a push. The repo is worked out from `cd` and `git -C`. A push after
+`pushd`, `popd` or `cd -`, or inside ( ) that hold a `cd`, is refused unless it names an absolute
+`-C`: this hook does not follow those. A push written as `git --git-dir=…`, `git --no-pager push` or
+`git -P push` is not handled. Private, internal and non-GitHub remotes pass. Visibility comes from `gh repo view`,
 cached a day under ${XDG_CACHE_HOME:-~/.cache}/agents-shared/repo-visibility/ (a cached PUBLIC is
 asked again before a refusal, so a repo just made private is not refused for a day); when it cannot be
 found the push is refused. Provenance: 2026-11-10, a site rebuild full of new personal content
@@ -170,14 +173,48 @@ def command_words(pattern, before):
             yield m
 
 
-def repo_dir(command, start, git_opts, cwd):
-    # An odd number of backslashes at a line's end continues it.
-    before = re.sub(r"(?<!\\)((?:\\\\)*)\\\n", r"\1  ", command[:start])
+def joined(text):
+    """text with continued lines joined: an odd number of backslashes at a line's end continues it."""
+    return re.sub(r"(?<!\\)((?:\\\\)*)\\\n", r"\1  ", text)
+
+
+def assignments(before):
     assigned = {}
     for m in command_words(r"(?:^|(?<=[;&|\n]))[ \t]*(?P<at>(?P<name>[A-Za-z_]\w*)=(?P<value>\"[^\"]*\"|'[^']*'|[^\s;&|]+))",
                            before):
         value = m.group("value")
         assigned[m.group("name")] = expand(value, assigned) if not value.startswith("'") else value.strip("'")
+    return assigned
+
+
+def refuse_untracked_move(command, start, git_opts):
+    """Refuses a push whose folder is set in a way repo_dir does not follow."""
+    before = joined(command[:start])
+    opt = re.findall(r"-C\s+(\S+)", git_opts)
+    if opt and os.path.isabs(expand(opt[-1], assignments(before))):
+        return
+    word = r"(?:^|(?<=[;&|\n(]))[ \t]*(?P<at>%s)"
+    moved = any(command_words(word % r"(?:pushd|popd)(?![\w-])|cd[ \t]+-(?![\w-])", before))
+    # The ( and $( still open at the push, each marked when a cd was run inside it.
+    quoted = inside_quotes_or_comment(before)
+    cds = {m.start("at") for m in command_words(word % r"cd(?![\w-])", before)}
+    open_groups = []
+    for i, c in enumerate(before):
+        if i in cds and open_groups:
+            open_groups[-1] = True
+        elif i not in quoted and c == "(":
+            open_groups.append(False)
+        elif i not in quoted and c == ")" and open_groups:
+            open_groups.pop()
+    if moved or any(open_groups):
+        refuse("the hook cannot tell which repo this push is from: pushd, popd, `cd -` or a cd inside ( ) "
+               "comes before it. Put the repo's full path on the push (git -C /full/path push), commit in a "
+               "separate call, then push again.")
+
+
+def repo_dir(command, start, git_opts, cwd):
+    before = joined(command[:start])
+    assigned = assignments(before)
     opt = re.findall(r"-C\s+(\S+)", git_opts)
     if opt:
         d = expand(opt[-1], assigned)
@@ -495,6 +532,7 @@ def main():
     if not m:
         return
 
+    refuse_untracked_move(scan, m.start(1), m.group(1))
     d = repo_dir(scan, m.start(1), m.group(1), cwd)
     remote, commits = outgoing(d, m.group(2))
     pending = bool(MAKES_COMMITS.search(scan[:m.start()]))
