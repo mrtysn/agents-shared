@@ -100,14 +100,14 @@ test('a picked color repaints at once, and only Apply keeps it', async ($, on) =
   await pane.press({ key: '#feca57' })
   expect(await color()).toBe('#feca57')
   await pane.press({ key: 'cancel' })
-  expect(await color()).toBe('inactive')
+  expect(await color()).toBe('#66a80f')
   expect(kept).toBeUndefined()
 
   await pane.press({ key: 'for-mine' })
   await pane.input({ key: 'hex', text: 'ABCDEF' })
   await pane.press({ key: 'apply' })
   expect(await color()).toBe('#abcdef')
-  expect(kept).toEqual({ mine: '#abcdef', claude: 'inactive', italic: false })
+  expect(kept).toEqual({ mine: '#abcdef', claude: '#1f5f6b', italic: false })
   await pane.unmount()
 })
 

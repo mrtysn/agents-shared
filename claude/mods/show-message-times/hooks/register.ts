@@ -9,7 +9,7 @@ const CHUNK = 4 * 1024 * 1024
 type Look = { mine: string; claude: string; italic: boolean }
 type Target = 'mine' | 'claude' | 'both'
 const PANE = 'time-style'
-const START: Look = { mine: 'inactive', claude: 'inactive', italic: false }
+const START: Look = { mine: '#66a80f', claude: '#1f5f6b', italic: false }
 /** What the rows are drawn with, and the last applied look Cancel returns to. */
 let look: Look = START
 let applied: Look = START
