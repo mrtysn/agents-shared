@@ -129,23 +129,64 @@ def unresolved(d):
     return d
 
 
+def inside_quotes_or_comment(s):
+    """The positions of s that the shell reads as quoted text or as a comment."""
+    inside, state, i = set(), None, 0
+    while i < len(s):
+        c = s[i]
+        if state is None:
+            if c == "\\":
+                i += 2
+                continue
+            if c in "'\"":
+                state = c
+            elif c == "#" and (i == 0 or s[i - 1] in " \t\n;&|("):
+                state = "#"
+        else:
+            if state == "#" and c == "\n":
+                state = None
+                continue
+            inside.add(i)
+            if state == '"' and c == "\\":
+                inside.add(i + 1)
+                i += 2
+                continue
+            if c == state:
+                state = None
+        i += 1
+    return inside
+
+
+def command_words(pattern, before):
+    """Matches of pattern, whose group "at" is the first word of a command. A command starts at the
+    start of the text, after ; & |, or on a new line; a new line inside a quoted string or a comment
+    starts none."""
+    quoted = inside_quotes_or_comment(before)
+    for m in re.finditer(pattern, before):
+        at = m.start("at")
+        lead = before[:at].rstrip(" \t")
+        if lead.endswith("\n") and not lead.rstrip().endswith((";", "&", "|")) and len(lead) - 1 in quoted:
+            continue
+        yield m
+
+
 def repo_dir(command, start, git_opts, cwd):
-    before = command[:start]
+    before = command[:start].replace("\\\n", "  ")  # a backslash at a line's end continues it
     assigned = {}
-    for name, value in re.findall(r"(?:^|[;&|\n]\s*)([A-Za-z_]\w*)=(\"[^\"]*\"|'[^']*'|[^\s;&|]+)", before):
-        assigned[name] = expand(value, assigned) if not value.startswith("'") else value.strip("'")
-    m = re.findall(r"-C\s+(\S+)", git_opts)
-    if m:
-        d = expand(m[-1], assigned)
+    for m in command_words(r"(?:^|(?<=[;&|\n]))[ \t]*(?P<at>(?P<name>[A-Za-z_]\w*)=(?P<value>\"[^\"]*\"|'[^']*'|[^\s;&|]+))",
+                           before):
+        value = m.group("value")
+        assigned[m.group("name")] = expand(value, assigned) if not value.startswith("'") else value.strip("'")
+    opt = re.findall(r"-C\s+(\S+)", git_opts)
+    if opt:
+        d = expand(opt[-1], assigned)
         return unresolved(os.path.normpath(d if os.path.isabs(d) else os.path.join(cwd, d)))
-    # A command starts at the start of the text, on a new line, or after ; & |. Both ends are
-    # lookarounds, so two cd lines in a row are each found.
-    cds = re.findall(r"(?:^|(?<=[;&|\n]))[ \t]*cd[ \t]+(\"[^\"]+\"|'[^']+'|[^\s;&|]+)[ \t]*(?=&&|;|\n)", before)
     # Each cd moves from where the one before it left the shell, so a relative cd after an
     # absolute one resolves against that, not against the session's cwd.
     d = cwd
-    for target in cds:
-        t = expand(target, assigned)
+    for m in command_words(r"(?:^|(?<=[;&|\n]))[ \t]*(?P<at>cd)[ \t]+(?P<to>\"[^\"\n]+\"|'[^'\n]+'|[^\s;&|]+)"
+                           r"[ \t]*(?=&&|\|\||;|\n|#)", before):
+        t = expand(m.group("to"), assigned)
         d = os.path.normpath(t if os.path.isabs(t) else os.path.join(d, t))
     return unresolved(d)
 
