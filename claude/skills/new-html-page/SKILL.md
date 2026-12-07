@@ -76,7 +76,8 @@ network imports, headings for sections, a contents list of anchor links at the t
 4. **Fill the sections.** Edit the file. The scaffold's markup names web-shared's classes and
    its HTML comments say how to fill them: replace each placeholder, repeat the item markup
    (a card, an event, a status row) as often as needed. Outside those, plain semantic HTML
-   (headings, lists, `<table>` of three or four short columns, `<blockquote>`, `<code>`). Any
+   (headings, lists, `<table>` of three or four short columns, `<blockquote>`, `<code>`). A table whose
+   cells hold sentences takes `class="ws-table--wrap"`; the default table keeps cells on one line, for figures. Any
    page may use any mode's components (`ws-callout`, `ws-facts`, `ws-stats--tiles`, tags with
    `data-tone="1"`…`"8"`, never one tone for two categories); README of web-shared and `components.css` list them. Add `<h3>`
    inside a section freely; the contents column lists only the `<h2>` sections.
