@@ -123,11 +123,14 @@ def resume_session(sid: str, claude_args: list[str] = ()) -> None:
     """Resume <sid> the way every resume should: in its own folder and config,
     after asking when it looks live in another tab. clo resumes through this."""
     path, config = find_transcript(sid)
+    if not path:
+        # claude would fail inside a tmux session that closes at once, taking its error along
+        sys.exit(f"No session {sid} in any Claude config folder.")
     cwd = _session_cwd(path) if path else None
 
     # refuse to double-resume a session that is already running in another tab
     live = sid in live_resume_uuids() or (
-        path and datetime.now().timestamp() - os.path.getmtime(path) < 300
+        datetime.now().timestamp() - os.path.getmtime(path) < 300
         and cwd in live_claude_cwds()
     )
     if live:
@@ -139,8 +142,13 @@ def resume_session(sid: str, claude_args: list[str] = ()) -> None:
     # transcript store are picked up regardless of where this runs from
     if cwd and os.path.isdir(cwd):
         os.chdir(cwd)
-    if config and config != DEFAULT_CONFIG_DIR:
+        # tell clo's shell function (clo --init zsh) where to leave the terminal
+        if os.environ.get("CLO_CD_FILE"):
+            Path(os.environ["CLO_CD_FILE"]).write_text(cwd + "\n")
+    if config != DEFAULT_CONFIG_DIR:
         os.environ["CLAUDE_CONFIG_DIR"] = config
+    else:
+        os.environ.pop("CLAUDE_CONFIG_DIR", None)  # another account's, from clo -a or the shell
     # clo, beside this script, runs claude inside tmux like every other launch, so a
     # resumed session can be reached from clo-remote too.
     clo = Path(__file__).resolve().parent / "clo"

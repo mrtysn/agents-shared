@@ -269,5 +269,33 @@ check "clo NAME finds a folder under an extra root" 0 \
     TERM_PROGRAM=Apple_Terminal "${roots_env[@]}" -- some-repo 2
 check "an unknown NAME off a terminal still exits 2" 2 -- "${roots_env[@]}" -- no-such-folder 2
 
+# clo --resume: no menus. An id resumes in the session's own folder and config.
+# recent-sessions.py runs on `env python3`; a version manager's shim does not run under the fake HOME.
+ln -s "$(python3 -c 'import sys; print(sys.executable)')" "$stub/python3"
+sid=0f0f0f0f-1111-2222-3333-444444444444
+mkdir -p "$stub/.claude/projects/p" "$stub/sessdir"
+print -r -- "{\"cwd\":\"$stub/sessdir\"}" > "$stub/.claude/projects/p/$sid.jsonl"
+touch -t 202001010000 "$stub/.claude/projects/p/$sid.jsonl"
+for flag in --resume -r; do
+    check "clo $flag ID reopens it in its own folder" 0 \
+        "tmux new-session -s sessdir-?? -c */sessdir * claude --resume $sid" -- TERM_PROGRAM=Apple_Terminal -- $flag $sid
+done
+check "clo --resume=ID, with flags around it and their values" 0 \
+    "claude --resume $sid --chrome --model opus hello" -- \
+    TERM_PROGRAM=Apple_Terminal -- --chrome --resume=$sid --model opus --prompt hello
+check "the session's config replaces an inherited one" 0 "tmux new-session*claude --resume $sid" -- \
+    TERM_PROGRAM=Apple_Terminal CLAUDE_CONFIG_DIR="$stub/other-cfg" -- --resume $sid
+[[ "$(<"$calls")" != *CLAUDE_CONFIG_DIR* ]] || { (( fails++ )); print "FAIL inherited config dir kept on resume"; }
+check "the shell is told the session's folder" 0 "tmux new-session*" -- \
+    TERM_PROGRAM=Apple_Terminal CLO_CD_FILE="$stub/cd-file" -- --resume $sid
+[[ "$(<"$stub/cd-file")" == "$stub/sessdir" ]] || { (( fails++ )); print "FAIL CLO_CD_FILE on resume"; }
+check "an unknown id exits 1 and starts nothing" 1 -- TERM_PROGRAM=Apple_Terminal -- \
+    --resume 99999999-1111-2222-3333-444444444444
+[[ "$(<"$calls")" != *new-session* ]] || { (( fails++ )); print "FAIL unknown id started a session"; }
+check "bare --resume opens claude's picker here" 0 \
+    "tmux new-session -s $base-?? * claude --resume" -- TERM_PROGRAM=Apple_Terminal -- --resume
+check "a search term goes to claude's picker" 0 \
+    "claude --resume statusline" -- TERM_PROGRAM=Apple_Terminal -- -r statusline
+
 print "clo launch tests: $n cases, $fails failed"
 (( fails == 0 ))

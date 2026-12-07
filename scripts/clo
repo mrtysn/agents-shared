@@ -17,6 +17,13 @@ Usage:
                           --prompt, anywhere among them, is sent as the first message.
                           A first message is only ever given with --prompt; a bare word
                           among the arguments exits 2.
+  clo --resume ID | -r ID [claude args...]
+                          No menus: reopen that session, from any folder, in its own folder
+                          and Claude config, asking first when it looks live in another tab;
+                          the other arguments go to claude and --prompt is sent as a message.
+                          An unknown id exits 1.
+  clo --resume | -r [search term]
+                          No menus: Claude Code's own session picker, in the current folder.
   clo f [--prompt text]   Fast mode: no menus, launch with Sonnet at medium effort;
                           --prompt, if given, is sent as the first message. `fclo`
                           is the same thing. Without -a, the folder you stand in picks
@@ -650,6 +657,35 @@ case "${1:-}" in
     --init)    [[ "${2:-}" == zsh ]] || { print -u2 "clo: --init supports zsh only"; exit 1; }
                init_zsh; exit 0 ;;
 esac
+
+# resume_cmd [args...] — `clo --resume [ID|term]`, as claude takes it, with no menus. An id goes
+# through recent-sessions.py, which finds the session's folder and config; without one, Claude
+# Code's picker opens here. Other arguments pass to claude untouched, values included.
+resume_cmd() {
+    local value="" prompt=""
+    local -a others=()
+    while (( $# )); do
+        case "$1" in
+            -r|--resume) [[ -n "${2:-}" && "$2" != -* ]] && { value="$2"; shift; }; shift ;;
+            --resume=*)  value="${1#--resume=}"; shift ;;
+            --prompt)    prompt="${2:?clo: --prompt needs the first message}"; shift 2 ;;
+            *)           others+=("$1"); shift ;;
+        esac
+    done
+    command -v claude >/dev/null || { print -u2 "clo: claude is not on PATH"; exit 1; }
+    if [[ "$value" =~ '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$' ]]; then
+        exec "${self:h}/recent-sessions.py" --resume-id "$value" -- "${others[@]}" ${prompt:+"$prompt"}
+    fi
+    run_claude --resume ${value:+"$value"} "${others[@]}" ${prompt:+"$prompt"}
+}
+
+# -r / --resume anywhere among the flags. The menu handlers are left out: their argument is
+# whatever was typed in the menu.
+if [[ "${1:-}" == -* && "$1" != (--rows|--pos|--search-run|--change|--next|--back|--preview|--folders-json) ]]; then
+    for arg in "$@"; do
+        [[ "$arg" == (-r|--resume|--resume=*) ]] && resume_cmd "$@"
+    done
+fi
 
 # A bare first word is a folder name under $DEV_ROOT (clo NAME [1-4] [--prompt text]).
 if [[ -n "${1:-}" && "$1" != -* ]]; then
