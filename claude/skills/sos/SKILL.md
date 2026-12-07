@@ -25,7 +25,8 @@ cleanup, fix notes or commits.
 
 **Once the user is working again**, say so in one line, then turn to what went wrong:
 follow `claude/skills/fix-it-at-its-source/SKILL.md` on it. Find the cause and the owner
-of what let it happen, and propose options to prevent it from ever happening again,
+of what let it happen (after a frozen iTerm, read the sample the force restart saved, which its report names:
+`~/Library/Application Support/CC Sessions/iterm-freeze-<time>.txt`), and propose options to prevent it from ever happening again,
 asked with AskUserQuestion, recommended first. Build nothing before the user picks.
 
 Each urgent message needs /sos again: the low effort lasts one turn.

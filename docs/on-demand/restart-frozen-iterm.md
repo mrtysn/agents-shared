@@ -16,7 +16,9 @@ installed, say so and hand the user the steps; do not improvise a kill.
 - **`it2 session|tab|window close` raises iTerm's "Close tab?" modal**, `--force` included, and the
   modal blocks iTerm's main thread and its API. To end a tab, detach its tmux client
   (`tmux detach-client -t <tty>`); to clean up after a freeze, use the command above.
-- **Once the user is working again**, find what froze it before anything else.
+- **Once the user is working again**, find what froze it before anything else, starting from the
+  sample the force restart saved first (`iterm-freeze-<time>.txt` in CC Sessions' support folder,
+  named in its report).
 
 Provenance: Dec 6 2026, notebook: iTerm froze; an agent killed it, attached sessions into the
 adopted garbage window, ran an `it2 session close --force` loop that raised the modal twice, and
