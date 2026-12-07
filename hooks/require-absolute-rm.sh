@@ -85,21 +85,29 @@ strip_heredocs() {
 
 # Split a segment into tokens, one per line, honouring quotes so that a path
 # containing spaces stays a single operand and quote characters are stripped.
+# A quoted or backslashed * ? [ is a literal character to the shell, so it is
+# carried as \001 \002 \003 and unlit() turns it back.
 tokenize() {
     awk '
+    function lit(c) {
+        if (c == "*") return "\001"
+        if (c == "?") return "\002"
+        if (c == "[") return "\003"
+        return c
+    }
     {
         n = length($0); quote = ""; tokseen = 0; tok = ""
         for (i = 1; i <= n; i++) {
             c = substr($0, i, 1)
             if (quote != "") {
                 if (quote == "\"" && c == "\\") {
-                    i++; tok = tok substr($0, i, 1); continue
+                    i++; tok = tok lit(substr($0, i, 1)); continue
                 }
                 if (c == quote) { quote = ""; continue }
-                tok = tok c; continue
+                tok = tok lit(c); continue
             }
             if (c == "\"" || c == "'\''") { quote = c; tokseen = 1; continue }
-            if (c == "\\") { i++; tok = tok substr($0, i, 1); tokseen = 1; continue }
+            if (c == "\\") { i++; tok = tok lit(substr($0, i, 1)); tokseen = 1; continue }
             if (c == " " || c == "\t") {
                 if (tokseen) { print tok; tok = ""; tokseen = 0 }
                 continue
@@ -109,6 +117,10 @@ tokenize() {
         if (tokseen) print tok
     }
     '
+}
+
+unlit() {
+    printf '%s' "$1" | tr '\001\002\003' '*?['
 }
 
 # An operand is acceptable only if it is unambiguously absolute, free of globs,
@@ -121,8 +133,12 @@ check_operand() {
 
     case "$p" in
         *'*'*|*'?'*|*'['*)
-            deny "$verb $p — glob in a deletion target"
+            deny "$verb $(unlit "$p") — glob in a deletion target"
             ;;
+    esac
+    p=$(unlit "$p")
+
+    case "$p" in
         '$HOME/'*|'${HOME}/'*|'~/'*)
             ;;
         *'$'*|*'`'*)
@@ -232,7 +248,7 @@ scan_nested_shells() {
                             ;;
                         -*c)
                             if [ $((k + 1)) -lt $n ]; then
-                                check_command "${a[$((k + 1))]}" "$((depth + 1))"
+                                check_command "$(unlit "${a[$((k + 1))]}")" "$((depth + 1))"
                             fi
                             break
                             ;;
@@ -314,7 +330,7 @@ check_segment() {
             # eval's operands ARE the command text; the tokenizer already
             # stripped one layer of quoting, so rejoin and re-check.
             if [ ${#rest[@]} -gt 0 ]; then
-                check_command "${rest[*]}" "$((depth + 1))"
+                check_command "$(unlit "${rest[*]}")" "$((depth + 1))"
             fi
             ;;
     esac

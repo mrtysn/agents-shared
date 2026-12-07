@@ -83,3 +83,13 @@ pass	grep -rn rm /Users/example/project
 pass	ls -la && git status
 pass	echo "rm -rf build"
 pass	git rm --cached /Users/example/project/a.md
+
+# --- a quoted or escaped * ? [ is a literal file name, not a glob ---
+pass	rm "/Users/example/books/[Author]_Title.epub"
+pass	rm '/Users/example/books/What is it?.pdf'
+pass	rm /Users/example/books/\\[Author\\].epub
+block	rm /Users/example/books/[Author].epub
+block	rm "/Users/example/books/"*.epub
+block	bash -c 'rm /Users/example/project/*.md'
+block	eval "rm /Users/example/project/*.md"
+block	rm "build[1]"
