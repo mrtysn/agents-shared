@@ -20,6 +20,21 @@ non-fork `subagent_type` and set `model`: `fable` by default. A model the user n
 (opus, sonnet) wins. Omit `effort` for `fable` and `opus`, per the sizing table the
 Agent hook prints on a session's first spawn.
 
+**Check the Fable quota before a `fable` spawn**, from the cache cc-statusline keeps
+(a local read, no request):
+
+```zsh
+jq -r 'select(.fable.percent >= 100) | .fable.resets_at
+  | select((sub("\\.[0-9]+"; "") | sub("\\+00:00$"; "Z") | fromdateiso8601) > now)' \
+  ~/.cache/cc-statusline/usage.json 2>/dev/null
+```
+
+- **It prints a time:** the quota is used up until then. Spawn `opus` instead.
+- **It prints nothing** (quota left, reset passed, no file, or no `jq`): spawn `fable`.
+- **The `fable` spawn then fails on quota:** the cache was behind. Retry once on `opus`.
+
+Whenever `opus` stands in, say so in one line of the reply, with the reset time if known.
+
 ## 2. Write a blind brief
 
 The brief can only be unbiased by omission: this session cannot neutrally summarise its
