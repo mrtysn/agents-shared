@@ -132,13 +132,15 @@ def unresolved(d):
 def repo_dir(command, start, git_opts, cwd):
     before = command[:start]
     assigned = {}
-    for name, value in re.findall(r"(?:^|[;&|]\s*)([A-Za-z_]\w*)=(\"[^\"]*\"|'[^']*'|[^\s;&|]+)", before):
+    for name, value in re.findall(r"(?:^|[;&|\n]\s*)([A-Za-z_]\w*)=(\"[^\"]*\"|'[^']*'|[^\s;&|]+)", before):
         assigned[name] = expand(value, assigned) if not value.startswith("'") else value.strip("'")
     m = re.findall(r"-C\s+(\S+)", git_opts)
     if m:
         d = expand(m[-1], assigned)
         return unresolved(os.path.normpath(d if os.path.isabs(d) else os.path.join(cwd, d)))
-    cds = re.findall(r"(?:^|[;&|]\s*)cd\s+(\"[^\"]+\"|'[^']+'|\S+)\s*(?:&&|;)", before)
+    # A command starts at the start of the text, on a new line, or after ; & |. Both ends are
+    # lookarounds, so two cd lines in a row are each found.
+    cds = re.findall(r"(?:^|(?<=[;&|\n]))[ \t]*cd[ \t]+(\"[^\"]+\"|'[^']+'|[^\s;&|]+)[ \t]*(?=&&|;|\n)", before)
     # Each cd moves from where the one before it left the shell, so a relative cd after an
     # absolute one resolves against that, not against the session's cwd.
     d = cwd
