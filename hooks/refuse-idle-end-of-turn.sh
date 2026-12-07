@@ -64,6 +64,11 @@
 #   - the reply's only offer or choice phrase sits inside a fenced block (``` or ~~~): a copy-ready message for the user
 #     to hand on ("Tell me which of the hooks fired") is quoted text, not a prose offer to the user (2026-11-17),
 #   - the transcript or the reader cannot be read: it never blocks on a read it could not make.
+# It also refuses a turn with exactly one auto-mode denial (a tool result "Permission for this action was denied by the
+# Claude Code auto mode classifier") and no later call of the same tool: the step went to the user, or was dropped,
+# with no retry (claude/rules/auto-mode-denials.md). Provenance, 2026-12-06, session e3459041: a bundled iTerm
+# restart was denied, and the agent handed the user both steps instead of retrying the allowed one. It sits after the
+# stop, rejected-question and answered-question passes, and before the "Your steps" pass, which is how the hand-off looks.
 # It refuses one more thing: with the drafting skill loaded, a "Nothing left" closing line that names drafts or replies
 # ("all three drafts are written") over a reply holding no fenced block. Earlier turns are collapsed or scrolled away on
 # the user's screen, so the closing line points at drafts the user cannot see; the drafts are repeated, then the line.
@@ -206,6 +211,9 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
        | length) as $workflowsPending
     | ([ $text | split("\n")[] | select(test("\\S")) ] | last // "") as $lastLine
     | ([ $turn[] | select(.label == "USER(queued)" and ((.text // "") | test("^\\s*/[A-Za-z]"))) ] | length > 0) as $slashQueued
+    | ([ range(0; $turn | length) as $i | $turn[$i]
+         | select(((.label // "") | test("RESULT")) and ((.text // "") | test("^\\s*Permission for this action was denied by the Claude Code auto mode classifier")))
+         | { i: $i, tool: .tool } ]) as $denials
     | if $slashQueued then "pass"
       elif ($text | .[(length - 600 | if . < 0 then 0 else . end):] | test("\\b(type|run|enter)s?\\s+`?/[a-z][\\w:-]*(?![\\w:-]|[/.][\\w~])"; "i")) then "pass"
       elif $phrase != "" then
@@ -219,6 +227,11 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
       elif ($prompt | length) < 60 and ($prompt | test("^\\s*(stop|stop here|that.?s (all|it)|enough|nothing else|pause|hold on|wait|no more|done for (now|today))\\b"; "i")) then "pass"
       elif $rejected then "pass"
       elif $a >= 0 and $workAfterAsk == 0 then "pass"
+      # One auto-mode denial in this turn and no later call of the same tool: the step was handed to the user, or
+      # dropped, without the one retry claude/rules/auto-mode-denials.md asks for. A second denial ends it.
+      elif ($denials | length) == 1
+           and ([ $turn[$denials[0].i + 1:][] | select(.group == "calls" and .tool == $denials[0].tool) ] | length) == 0
+        then "denial\t\($denials[0].tool // "the tool")"
       elif ($text | test("(^|\\n)[ \\t*_>#-]*your steps\\b[^\\n]*\\n(\\s*\\n)*[ \\t]*1[.)][ \\t]+\\S"; "i")) then "pass"
       # Drafts for the user, written as the last text on purpose: the turn ends on them.
       elif $skill and ($lastLine | test("^\\s*```\\s*$")) and ($text | [ scan("(?:^|\\n)[ \\t]*```") ] | length % 2 == 0)
@@ -269,6 +282,9 @@ fi
 ASK="If this turn handed over a page or other output for the user to read, ask nothing about it: drop the offer and end with 'Nothing left: <what, the link, opened>.' Otherwise: Call AskUserQuestion now: first any open decision, then the proceed question (multiSelect): one option per unfinished part of what the user asked for that you could do next, recommended first and marked (Recommended), and last \"Stop here\". A step only the user can take is never an option and is never asked about: when your own remaining work waits on such steps (a login, a reboot before a test), write all of them, numbered from 1, under a line 'Your steps:' as the last text, and end the turn there with no question. What the user does with a finished deliverable (upload, paste, send, deploy) is never an option, and neither is work nobody asked for. A step of the user's with a later date is never an option: record it and name it on the Nothing left line. The ask-open-decisions skill, step 5, has the format. Answering a question still authorizes no edits: offering the follow-up in the question is what replaces stopping."
 if [[ $VERDICT == continue ]]; then
   REASON="The content is delivered, but the user also told you to continue, and nothing is armed that resumes that work (claude/rules/end-every-turn-with-a-next-step.md). Arm a ScheduleWakeup (or start the remaining work in the background: a background Agent or Bash call) so the work the user said to continue resumes; then end the turn."
+elif [[ $VERDICT == denial* ]]; then
+  TOOL=${VERDICT#denial$'\t'}
+  REASON="The auto-mode check denied one $TOOL call in this turn, and nothing retried it (claude/rules/auto-mode-denials.md). A denial judges that one command for the reason it states, not the task. Read the reason, remove its cause (a bundled step, a dropped quote), and run the command again on its own now. Only a second denial goes to the user, with its text quoted."
 elif [[ $VERDICT == draftsNamed ]]; then
   REASON="Your closing line names drafts, but this message does not show them: earlier turns are collapsed or scrolled away on the user's screen. Repeat every draft the line names, in full, each in its own fenced block, together as the last text, then the Nothing left line."
 elif [[ $VERDICT == closed* ]]; then
