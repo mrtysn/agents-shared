@@ -29,7 +29,8 @@ message a session to learn what the user decided.
 told you to, or your own work is stuck until that session acts; a user's question or remark
 about a session is not an instruction to message it. A hook refuses a first send whose
 `summary` does not quote words the user typed, or answered in a question, after your
-previous send; words already quoted to a peer cover the rest of the conversation with it,
+previous send; the option text of a pick, and any note, in a decision form of this session's
+active orchestrated run (`decisions/*.answers.json`) count as answered, if submitted after that send; words already quoted to a peer cover the rest of the conversation with it,
 and a prompt naming several sessions covers each. Send only to a session confirmed by
 evidence (its cwd, or its transcript holding the commit or file at issue), never by a
 name; unconfirmed, ask the user which.

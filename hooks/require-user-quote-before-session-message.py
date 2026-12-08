@@ -10,6 +10,13 @@ they gave to an AskUserQuestion, later than this session's previous message to a
 or remark about a session ("isn't X working on that?") authorises nothing unless it is quoted as
 the instruction it is not.
 
+A form answer counts too. Where this session runs an orchestrated run (`.private/run-active` naming
+this session, or a project run's folder named by `~/.claude/run-markers/<session-id>`), the run's
+`decisions/*.answers.json` files are the user's answers: the label and consequence text of a picked option,
+and any typed note, are quotable, only when the answer was submitted after this session's previous send
+(2026-12-08, owner: "The gate also reads decisions/*.answers.json of an active run, so a form pick
+authorizes the send it names."). Another session's run, an unreadable file or a missing spec counts for nothing.
+
 A reply is not gated. When the transcript holds a `<cross-session-message>` from the recipient
 (its `from` address or `from-name`), the send passes with no quote: the peer opened the exchange,
 and the user counts its questions as their own ("fully answers questions coming from other agent
@@ -46,6 +53,7 @@ import json
 import os
 import re
 import sys
+from datetime import datetime, timezone
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "scripts"))
@@ -111,6 +119,83 @@ def answers(text):
     return [p.split('"', 1)[0] for p in text.split('"="')[1:]] or [text]
 
 
+def parse_time(t):
+    try:
+        d = datetime.fromisoformat(str(t).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+
+
+def read_json(path):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return None
+
+
+def run_folders(session, cwds):
+    """State folders of orchestrated runs owned by `session`: a repo run's `.private`, a project run's folder."""
+    found = []
+    for cwd in cwds:
+        d = os.path.abspath(cwd) if cwd else ""
+        while d and d != os.path.dirname(d):
+            try:
+                with open(os.path.join(d, ".private", "run-active"), encoding="utf-8") as fh:
+                    if fh.readline().strip() == "session=" + session:
+                        found.append(os.path.join(d, ".private"))
+            except OSError:
+                pass
+            d = os.path.dirname(d)
+    if re.fullmatch(r"[\w-]+", session or ""):
+        try:
+            with open(os.path.join(os.path.expanduser("~"), ".claude", "run-markers", session), encoding="utf-8") as fh:
+                for line in fh:
+                    if line.startswith("run="):
+                        found.append(line[4:].strip())
+        except OSError:
+            pass
+    return found
+
+
+def form_answers(session, cwds, since):
+    """Texts of picked options and typed notes in answers files submitted after `since` (None: any time)."""
+    said = []
+    for folder in run_folders(session, cwds):
+        dec = os.path.join(folder, "decisions")
+        try:
+            names = sorted(n for n in os.listdir(dec) if n.endswith(".answers.json"))
+        except OSError:
+            continue
+        for name in names:
+            ans = read_json(os.path.join(dec, name))
+            if not isinstance(ans, dict) or not isinstance(ans.get("answers"), dict):
+                continue
+            when = parse_time(ans.get("submitted"))
+            if when is None or (since is not None and when <= since):
+                continue
+            stem = str(ans.get("form") or name[: -len(".answers.json")])
+            stem = re.sub(r"(-form)?(\.html)?$", "", stem)
+            spec = read_json(os.path.join(dec, stem + "-spec.json")) or {}
+            options = {}
+            for q in spec.get("questions") or []:
+                if isinstance(q, dict):
+                    for o in q.get("options") or []:
+                        if isinstance(o, dict):
+                            options[(q.get("id"), o.get("id"))] = [o.get("label"), o.get("consequence")]
+            for qid, a in ans["answers"].items():
+                if not isinstance(a, dict):
+                    continue
+                picked = ([a["choice"]] if a.get("choice") else []) + list(a.get("choices") or [])
+                for oid in picked:
+                    said.extend(norm(t) for t in options.get((qid, oid), []) if isinstance(t, str) and t)
+                for k, v in a.items():
+                    if k not in ("choice", "choices") and isinstance(v, str) and v.strip():
+                        said.append(norm(v))
+    return said
+
+
 def main():
     try:
         data = json.load(sys.stdin)
@@ -118,6 +203,7 @@ def main():
         to = str(tool_input.get("to") or "")
         summary = str(tool_input.get("summary") or "")
         path = data.get("transcript_path") or ""
+        session = str(data.get("session_id") or "")
     except (ValueError, AttributeError):
         refuse("the hook could not read its input.")
 
@@ -183,6 +269,16 @@ def main():
         said_ever.extend(words)
         if n > last:
             said.extend(words)
+
+    if not session:
+        session = os.path.splitext(os.path.basename(path))[0]
+    since = None
+    if last >= 0:
+        since = parse_time(rows[last].get("time"))
+        if since is None:
+            since = datetime.now(timezone.utc)  # an undated previous send: no older answer can count
+    cwds = {data.get("cwd") or ""} | {it.get("cwd") or "" for it in rows[:50]}
+    said.extend(form_answers(session, sorted(c for c in cwds if c), since))
 
     quotes = [norm(q) for q in re.findall(r'"([^"]+)"', summary)]
     quotes = [q for q in quotes if len(q) >= MIN_QUOTE]
