@@ -81,7 +81,13 @@ message, and a hold must be able to end.
 
 **A first send to a peer carries the user's words.** Put a quotation of what the user typed, or
 answered in AskUserQuestion, in the call's `summary` (the recipient never sees it):
-`User said "<their words>"`. A hook refuses a call without one. The instruction covers the whole
+`User said "<their words>"`. A hook refuses a call without one. The answers files of this session's own orchestrated run
+(`decisions/*.answers.json` of a `.private` whose `run-active` reads `session=<this id>`, found by walking up from the
+call's cwd, or the `run=` folder of `~/.claude/run-markers/<session-id>`) count as answers: the label and
+consequence text of a picked option (a topic's `parts` included, labels read from the matching `*-spec.json`)
+and any typed note are quotable when submitted after this session started and after your previous send.
+Another session's run or an older answer is not; a malformed answers file or spec refuses the send. Nothing
+guards these files, so a deliberate agent could fake one. The instruction covers the whole
 conversation with that peer: later sends to it quote the same words again. A reply to a peer that
 wrote to this session first needs no quote. A send to `main` and a send to a sub-agent you spawned
 are exempt; a sub-agent messages no one but `main`.
@@ -175,3 +181,7 @@ other agent sessions. those are also my instructions", and of re-saying it in ea
 dont like having to say the same thing to both sessions". A blind review counted six reply
 exceptions added one complaint at a time since Oct 27. Replies now pass with no quote; first
 contact stays gated, and a consequential request is checked in the sender's transcript.
+
+Dec 8 2026, an orchestrated run: after two earlier attempts were reverted, the owner picked "Yes, simple version,
+no guard: a pick or note in this session's own run form counts as your words for a send it names. Malformed files
+are refused. No write guard, so a deliberate agent could fake one."

@@ -160,8 +160,98 @@ CASES = [
 ]
 
 
+SPEC = {"questions": [
+    {"id": "gate", "options": [
+        {"id": "accept", "label": "Accept it", "consequence": "The gate also reads decisions answers of an active run."},
+        {"id": "other2", "label": "Decline it", "consequence": "Nothing changes in the gate."}]},
+    {"id": "topic", "parts": [
+        {"id": "p1", "options": [{"id": "yes", "label": "Rename the step", "consequence": "The ledger shows the new name."}]}]}]}
+T0 = "2026-12-08T03:00:00.000Z"
+
+
+def form_case(name, quote, answers=None, spec=SPEC, submitted="2026-12-08T07:33:08+03:00", owner="sess-1",
+              sent_at=None, want=0, run_active=True, raw_answers=None, send_to_peer=False):
+    """A run folder with one answers file; `owner` is who the run-active marker names."""
+    import shutil
+    base = tempfile.mkdtemp()
+    try:
+        dec = os.path.join(base, "repo", ".private", "decisions")
+        os.makedirs(dec)
+        if run_active:
+            with open(os.path.join(base, "repo", ".private", "run-active"), "w") as fh:
+                fh.write("session=%s\n2026-12-08\n" % owner)
+        with open(os.path.join(dec, "g-spec.json"), "w") as fh:
+            if isinstance(spec, str):
+                fh.write(spec)
+            else:
+                json.dump(spec, fh)
+        with open(os.path.join(dec, "g-form.answers.json"), "w") as fh:
+            if raw_answers is not None:
+                fh.write(raw_answers)
+            else:
+                json.dump({"form": "g-form.html", "submitted": submitted,
+                           "answers": answers or {"gate": {"choice": "accept"}}}, fh)
+        first = user("carry on")
+        first["timestamp"] = T0
+        rows = [first]
+        if sent_at:
+            snd = send("p1", "someone", 'User said "carry on please"')
+            snd["timestamp"] = sent_at
+            rows += [snd, result("p1", "ok")]
+        if send_to_peer:
+            snd = send("p2", "peer-q", 'User said "%s"' % quote)
+            snd["timestamp"] = sent_at
+            rows[-2:] = [snd, result("p2", "ok")]
+        tp = os.path.join(base, "t.jsonl")
+        with open(tp, "w") as fh:
+            for r in rows:
+                r.setdefault("sessionId", "sess-1")
+                fh.write(json.dumps(r) + "\n")
+        payload = {"tool_name": "SendMessage", "transcript_path": tp, "session_id": "sess-1",
+                   "cwd": os.path.join(base, "repo", "sub"),
+                   "tool_input": {"to": "peer-q", "summary": 'User said "%s"' % quote, "message": "m"}}
+        env = dict(os.environ, HOME=os.path.join(base, "home"))
+        got = subprocess.run([sys.executable, "-I", HOOK], input=json.dumps(payload), text=True,
+                             capture_output=True, env=env).returncode
+        return [] if got == want else ["FAIL  %s: want exit %s, got %s" % (name, want, got)]
+    finally:
+        shutil.rmtree(base)
+
+
+FORM_CASE_COUNT = 16
+
+
+def form_cases():
+    c = "The gate also reads decisions answers of an active run"
+    out = []
+    out += form_case("a picked option's consequence is quotable", c)
+    out += form_case("a picked option's label is quotable", "Accept it")
+    out += form_case("an option not picked is not quotable", "Nothing changes in the gate", want=2)
+    out += form_case("a typed note is quotable", "I am usually alone",
+                     answers={"gate": {"choice": "accept", "text": "I am usually alone, or two"}})
+    out += form_case("a pick inside a topic's parts is quotable", "The ledger shows the new name",
+                     answers={"topic": {"parts": {"p1": {"choice": "yes"}}, "text": "x"}})
+    out += form_case("a note on a topic is quotable", "keep it short please",
+                     answers={"topic": {"parts": {"p1": {"choice": None}}, "text": "keep it short please"}})
+    out += form_case("another session's run counts for nothing", c, owner="sess-2", want=2)
+    out += form_case("no run, as before", c, run_active=False, want=2)
+    out += form_case("an answer older than the previous send is refused", c, sent_at="2026-12-08T05:00:00.000Z", want=2)
+    out += form_case("a follow-up to the same peer quoting the same pick passes", c, sent_at="2026-12-08T05:00:00.000Z",
+                     send_to_peer=True)
+    out += form_case("an answer older than the session start is refused", c, submitted="2026-12-08T01:00:00+00:00", want=2)
+    out += form_case("an answer newer than the previous send passes", c, sent_at="2026-12-08T03:30:00.000Z")
+    out += form_case("an unreadable submit time refuses", c, submitted="yesterday", want=2)
+    out += form_case("a malformed answers file refuses", c, raw_answers="{not json", want=2)
+    out += form_case("a malformed spec refuses", c, spec="[1,", want=2)
+    out += form_case("a pick the spec lacks refuses", c, answers={"gate": {"choice": "ghost"}}, want=2)
+    return out
+
+
 def main():
     failed = 0
+    for line in form_cases():
+        failed += 1
+        print(line)
     for name, rows, to, summary, agent, want in CASES:
         got = run(rows, to, summary, agent)
         if got != want:
@@ -184,7 +274,7 @@ def main():
     if "named this recipient" not in err or "AskUserQuestion" in err:
         failed += 1
         print("FAIL  stale-quote refusal text: %r" % err)
-    print("\n%d cases, %d failed" % (len(CASES) + 3, failed))
+    print("\n%d cases, %d failed" % (len(CASES) + 3 + FORM_CASE_COUNT, failed))
     sys.exit(1 if failed else 0)
 
 

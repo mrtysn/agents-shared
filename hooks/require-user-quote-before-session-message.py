@@ -10,6 +10,15 @@ they gave to an AskUserQuestion, later than this session's previous message to a
 or remark about a session ("isn't X working on that?") authorises nothing unless it is quoted as
 the instruction it is not.
 
+A decision form's answer counts too. Where this session owns an orchestrated run (`.private/run-active`
+reading `session=<this id>`, found by walking up from the call's cwd, or the `run=` folder of
+`~/.claude/run-markers/<session-id>`), the label and consequence text of each picked option (a topic's
+`parts` included), and each typed note, in the run's `decisions/*.answers.json` are quotable, labels
+resolved from the matching `*-spec.json`, only for answers submitted after this session started and after
+its previous send to a peer. Nothing guards the file: an agent that wrote one could pass this gate
+(2026-12-08, owner: "Yes, simple version, no guard"). A malformed answers file or spec in such a run, or
+any error reading it, refuses the send. Another session's run counts for nothing.
+
 A reply is not gated. When the transcript holds a `<cross-session-message>` from the recipient
 (its `from` address or `from-name`), the send passes with no quote: the peer opened the exchange,
 and the user counts its questions as their own ("fully answers questions coming from other agent
@@ -46,6 +55,7 @@ import json
 import os
 import re
 import sys
+from datetime import datetime, timezone
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "scripts"))
@@ -112,6 +122,130 @@ def answers(text):
     return [p.split('"', 1)[0] for p in text.split('"="')[1:]] or [text]
 
 
+class Malformed(Exception):
+    pass
+
+
+def parse_time(t):
+    try:
+        d = datetime.fromisoformat(str(t).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+
+
+def read_json(path):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError) as e:
+        raise Malformed("%s cannot be read as JSON (%s)" % (path, e.__class__.__name__))
+
+
+def run_folders(session, cwd):
+    """State folders of orchestrated runs owned by `session`."""
+    found = []
+    d = os.path.abspath(cwd) if cwd else ""
+    while d and d != os.path.dirname(d):
+        try:
+            with open(os.path.join(d, ".private", "run-active"), encoding="utf-8") as fh:
+                if fh.readline().strip() == "session=" + session:
+                    found.append(os.path.join(d, ".private"))
+        except OSError:
+            pass
+        d = os.path.dirname(d)
+    if re.fullmatch(r"[\w-]+", session or ""):
+        try:
+            with open(os.path.join(os.path.expanduser("~"), ".claude", "run-markers", session), encoding="utf-8") as fh:
+                found.extend(l[4:].strip() for l in fh if l.startswith("run=") and l[4:].strip())
+        except OSError:
+            pass
+    return found
+
+
+def spec_options(spec, path):
+    """{(question id, part id or None, option id): [label, consequence]} from a spec."""
+    out = {}
+    if not isinstance(spec, dict) or not isinstance(spec.get("questions"), list):
+        raise Malformed("%s has no questions list" % path)
+    for q in spec["questions"]:
+        if not isinstance(q, dict):
+            raise Malformed("%s holds a question that is not an object" % path)
+        units = [(None, q)] + [(p.get("id") if isinstance(p, dict) else None, p) for p in q.get("parts") or []]
+        for pid, u in units:
+            if not isinstance(u, dict) or not isinstance(u.get("options") or [], list):
+                raise Malformed("%s holds a malformed question or part" % path)
+            for o in u.get("options") or []:
+                if not isinstance(o, dict) or not isinstance(o.get("id"), str):
+                    raise Malformed("%s holds a malformed option" % path)
+                out[(q.get("id"), pid, o["id"])] = [o.get("label"), o.get("consequence")]
+    return out
+
+
+def answer_texts(a, qid, pid, options, path):
+    """Quotable texts of one answer object: its picked options and its note."""
+    if not isinstance(a, dict):
+        raise Malformed("%s holds an answer that is not an object" % path)
+    out = []
+    if a.get("skipped") is True:
+        return out
+    picked = []
+    if a.get("choice") is not None:
+        picked.append(a["choice"])
+    if a.get("choices") is not None:
+        if not isinstance(a["choices"], list):
+            raise Malformed("%s holds a `choices` that is not a list" % path)
+        picked.extend(a["choices"])
+    for oid in picked:
+        if not isinstance(oid, str):
+            raise Malformed("%s holds a pick that is not an option id" % path)
+        if oid == "other":
+            continue
+        if (qid, pid, oid) not in options:
+            raise Malformed("%s picks %r, which its spec has no option for" % (path, oid))
+        out.extend(norm(t) for t in options[(qid, pid, oid)] if isinstance(t, str) and t.strip())
+    if a.get("text") is not None:
+        if not isinstance(a["text"], str):
+            raise Malformed("%s holds a note that is not text" % path)
+        if a["text"].strip():
+            out.append(norm(a["text"]))
+    if a.get("parts") is not None:
+        if not isinstance(a["parts"], dict):
+            raise Malformed("%s holds `parts` that is not an object" % path)
+        for sub, pa in a["parts"].items():
+            out.extend(answer_texts(pa, qid, sub, options, path))
+    return out
+
+
+def form_answers(session, cwd, since):
+    """Texts of picks and notes in this session's run answers submitted after `since`; raises Malformed."""
+    said = []
+    if since is None:
+        return said
+    for folder in run_folders(session, cwd):
+        dec = os.path.join(folder, "decisions")
+        try:
+            names = sorted(n for n in os.listdir(dec) if n.endswith(".answers.json"))
+        except OSError:
+            continue
+        for name in names:
+            path = os.path.join(dec, name)
+            ans = read_json(path)
+            if not isinstance(ans, dict) or not isinstance(ans.get("answers"), dict):
+                raise Malformed("%s has no `answers` object" % path)
+            when = parse_time(ans.get("submitted"))
+            if when is None:
+                raise Malformed("%s has no readable `submitted` time" % path)
+            if when <= since:
+                continue
+            stem = re.sub(r"(-form)?$", "", name[: -len(".answers.json")])
+            specpath = os.path.join(dec, stem + "-spec.json")
+            options = spec_options(read_json(specpath), specpath)
+            for qid, a in ans["answers"].items():
+                said.extend(answer_texts(a, qid, None, options, path))
+    return said
+
+
 def main():
     try:
         data = json.load(sys.stdin)
@@ -119,6 +253,8 @@ def main():
         to = str(tool_input.get("to") or "")
         summary = str(tool_input.get("summary") or "")
         path = data.get("transcript_path") or ""
+        session = str(data.get("session_id") or "")
+        cwd = str(data.get("cwd") or "")
     except (ValueError, AttributeError):
         refuse("the hook could not read its input.")
 
@@ -184,6 +320,22 @@ def main():
         said_ever.extend(words)
         if n > last:
             said.extend(words)
+
+    # Answers of this session's own run: submitted after the session started and after its last send.
+    if not session:
+        session = os.path.splitext(os.path.basename(path))[0]
+    start = parse_time(rows[0].get("time")) if rows else None
+    prev = None
+    if last >= 0:
+        prev = parse_time(rows[last].get("time")) or datetime.now(timezone.utc)
+    try:
+        # said_ever takes every answer since the session began, so a follow-up to the same peer passes.
+        ever = form_answers(session, cwd, start)
+        recent = form_answers(session, cwd, max(start, prev) if start and prev else start if last < 0 else None)
+    except Malformed as e:
+        refuse("a decision answers file of this session's run is malformed: %s." % e)
+    said.extend(recent)
+    said_ever.extend(ever)
 
     quotes = [norm(q) for q in re.findall(r'"([^"]+)"', summary)]
     quotes = [q for q in quotes if len(q) >= MIN_QUOTE]

@@ -14,6 +14,10 @@ If neither is yes, do not send. Findings you think a peer lacks, a status update
 courtesy copy and "staying out of your files" are not reasons: the peer has its own
 user and its own context.
 
+A pick or typed note in a decision form of this session's own orchestrated run counts as the user telling
+you: quote the picked option's label or consequence text, or the note. Nothing guards those files; a deliberate
+agent could fake one, and that is accepted.
+
 If the user told you to: quote their words in `summary` as `User said "..."`, check the
 recipient by evidence (not by its name), and send. If only your own work is stuck, ask the
 user with AskUserQuestion; their answer is then the quotation.
