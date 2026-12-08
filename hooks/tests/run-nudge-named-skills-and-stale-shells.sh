@@ -97,6 +97,13 @@ for p in "look in /usr/bin for the binary" "see https://example.com/foo/bar for 
     out=$(hook_out "$p")
     [ -z "$out" ] && check "no unknown-name line for: $p" 1 || check "no unknown-name line for: $p" 0
 done
+# A bare name inside a paste is not a request; a /name there is, and so is a bare name typed beside it.
+out=$(hook_out "<pasted_content id=\"a\">Modified search-history environment</pasted_content id=\"a\">")
+[ -z "$out" ] && check "bare name inside a paste: no line" 1 || check "bare name inside a paste: no line" 0
+for p in "<pasted_content id=\"a\">please run /search-history now</pasted_content id=\"a\">" "<pasted_content id=\"a\">a log</pasted_content id=\"a\"> use search-history on this"; do
+    out=$(hook_out "$p")
+    case "$out" in *"names the skill /search-history"*) check "skill line: $p" 1 ;; *) check "skill line: $p" 0 ;; esac
+done
 # "walk me through" names its skill, only when installed and only outside a paste.
 out=$(hook_out "walk me thru")
 [ -z "$out" ] && check "walk line needs the skill installed" 1 || check "walk line needs the skill installed" 0

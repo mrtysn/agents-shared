@@ -7,7 +7,9 @@
 #    skills ($CLAUDE_CONFIG_DIR/skills/*/SKILL.md) and commands ($CLAUDE_CONFIG_DIR/commands/*.md); a plugin
 #    group's sub-skills are not in it. Skipped for a slash command itself, for a prompt under 3 words, for
 #    text the harness relays between turns (subagent hand-backs, cross-session messages, task notifications,
-#    system reminders), and for a name followed by a `--flag` (pasted shell output, not a request).
+#    system reminders), and for a name followed by a `--flag` (pasted shell output, not a request). A bare
+#    name counts only outside a <pasted_content> block (a log that mentions a tool is not asking for its
+#    skill); a /name counts anywhere.
 # 2. Stale background shells. A Stop hook cannot reach the model without blocking, so the warning rides on
 #    the next prompt: this session's background shells running over 60 minutes, from
 #    scripts/list-session-background-shells.sh (SESSION_SHELLS_LISTER overrides it), as one line. Silent when
@@ -168,10 +170,18 @@ fi
 # Newlines flattened to spaces before -v: this platform's awk (BWK "one true awk") errors on a raw newline
 # inside a -v value, and the matcher splits on whitespace anyway.
 PROMPT_FLAT=$(printf '%s' "$PROMPT" | tr '\n\t' '  ')
-MATCHED=$(printf '%s\n' "$ROSTER" | awk -F '\t' -v prompt="$PROMPT_FLAT" -v allow="$ALLOW_BARE" -v notcmd="$NOT_COMMANDS" '
+TYPED_FLAT=$(printf '%s' "$INPUT" | jq -r '.prompt
+    | gsub("<pasted_content[^>]*>[\\s\\S]*?</pasted_content[^>]*>"; " ")' 2>/dev/null | tr '\n\t' '  ')
+MATCHED=$(printf '%s\n' "$ROSTER" | awk -F '\t' -v prompt="$PROMPT_FLAT" -v typed="$TYPED_FLAT" -v allow="$ALLOW_BARE" -v notcmd="$NOT_COMMANDS" '
     BEGIN {
         lp = tolower(prompt)
         n = split(lp, toks, /[ \t]+/)
+        ntyped = split(tolower(typed), typedarr, /[ \t]+/)
+        for (i = 1; i <= ntyped; i++) {
+            t = typedarr[i]
+            gsub(/^["\x27(\[{<.,!?:;*`]+|["\x27)\]}>.,!?:;*`]+$/, "", t)
+            if (t != "") typedset[t] = 1
+        }
         nallow = split(allow, allowarr, " ")
         for (i = 1; i <= nallow; i++) if (allowarr[i] != "") allowset[allowarr[i]] = 1
         nnot = split(notcmd, notarr, " ")
@@ -195,7 +205,7 @@ MATCHED=$(printf '%s\n' "$ROSTER" | awk -F '\t' -v prompt="$PROMPT_FLAT" -v allo
                 continue
             }
             if (is_slash) { matched[name] = 1; continue }
-            if (index(name, "-") > 0 || (name in allowset)) matched[name] = 1
+            if ((name in typedset) && (index(name, "-") > 0 || (name in allowset))) matched[name] = 1
         }
         out = ""
         for (m in matched) out = out (out == "" ? "" : "\n") m "\t" kind[m] "\t" path[m]
