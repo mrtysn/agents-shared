@@ -14,10 +14,6 @@ If neither is yes, do not send. Findings you think a peer lacks, a status update
 courtesy copy and "staying out of your files" are not reasons: the peer has its own
 user and its own context.
 
-A pick in a decision form this session waited on (`decision-wait`) counts as the user telling you: quote the
-picked option's label or consequence text, or the user's note. It is read from the receipt the form's server
-wrote at submission; an answers file you write yourself has no receipt and refuses the send.
-
 If the user told you to: quote their words in `summary` as `User said "..."`, check the
 recipient by evidence (not by its name), and send. If only your own work is stuck, ask the
 user with AskUserQuestion; their answer is then the quotation.

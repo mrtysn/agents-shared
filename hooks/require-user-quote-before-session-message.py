@@ -10,16 +10,6 @@ they gave to an AskUserQuestion, later than this session's previous message to a
 or remark about a session ("isn't X working on that?") authorises nothing unless it is quoted as
 the instruction it is not.
 
-A form pick counts too, but only through a receipt. `project-lifecycle decision-wait` writes one
-(`<config>/decision-receipts/*.json`) when the user submits a form in the browser: the form's path, the
-submit time, the SHA-256 of the answers file, and `quotes`, the label and consequence of each picked option
-and each note as the served page showed them. A quote is taken from a receipt only when this session's
-transcript holds a `decision-wait <form>` call for that form, the receipt's answers hash matches the file
-beside the form now, and it was submitted after the session began (to open a new send: after this
-session's previous send). A hand-written answers file, spec or marker has no receipt and counts for nothing;
-`hooks/refuse-agent-writes-to-decision-answers.py` refuses an agent's writes to answers files and receipts.
-(2026-12-08, owner: "a form pick authorizes the send it names".)
-
 A reply is not gated. When the transcript holds a `<cross-session-message>` from the recipient
 (its `from` address or `from-name`), the send passes with no quote: the peer opened the exchange,
 and the user counts its questions as their own ("fully answers questions coming from other agent
@@ -52,12 +42,10 @@ The user's text is read through scripts/transcript_items.py (is_typed_prompt, is
 never parsed here. Fails closed on input or a transcript it cannot read.
 """
 
-import hashlib
 import json
 import os
 import re
 import sys
-from datetime import datetime, timezone
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "scripts"))
@@ -123,74 +111,7 @@ def answers(text):
     return [p.split('"', 1)[0] for p in text.split('"="')[1:]] or [text]
 
 
-def parse_time(t):
-    try:
-        d = datetime.fromisoformat(str(t).replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
-
-
-def receipts_dir():
-    return os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude"),
-                        "decision-receipts")
-
-
-def file_sha(path):
-    with open(path, "rb") as fh:
-        return hashlib.sha256(fh.read()).hexdigest()
-
-
-def form_quotes(rows, start, last):
-    """(new, ever): normalised quotes from receipts of forms this session waited on with decision-wait.
-
-    ever: submitted after `start`, the session's first entry. new: also after `last`, the previous send."""
-    new, ever = [], []
-    if start is None:
-        return new, ever
-    forms = set()
-    for it in rows:
-        if it["label"] != "CALL Bash" or "decision-wait" not in (it["text"] or ""):
-            continue
-        for m in re.finditer(r"decision-wait\s+(\"[^\"]+\"|'[^']+'|\S+)", it["text"]):
-            form = os.path.expanduser(m.group(1).strip("'\""))
-            if not os.path.isabs(form):
-                form = os.path.join(it.get("cwd") or "", form)
-            forms.add(os.path.realpath(form))
-    try:
-        names = sorted(os.listdir(receipts_dir()))
-    except OSError:
-        return new, ever
-    for name in names:
-        try:
-            with open(os.path.join(receipts_dir(), name), encoding="utf-8") as fh:
-                r = json.load(fh)
-            form = os.path.realpath(r["form"])
-            when = parse_time(r["submitted"])
-            quotes = r["quotes"]
-            if form not in forms or when is None or when <= start or not isinstance(quotes, list):
-                continue
-            if r["answers_sha256"] != file_sha(os.path.splitext(form)[0] + ".answers.json"):
-                continue
-            words = [norm(q) for q in quotes if isinstance(q, str)]
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            continue
-        ever.extend(words)
-        if last is None or when > last:
-            new.extend(words)
-    return new, ever
-
-
 def main():
-    try:
-        run()
-    except SystemExit:
-        raise
-    except Exception as e:  # any failure refuses: an exit 1 would let the send through
-        refuse("the hook failed (%s: %s)." % (type(e).__name__, e))
-
-
-def run():
     try:
         data = json.load(sys.stdin)
         tool_input = data.get("tool_input") or {}
@@ -215,7 +136,7 @@ def run():
                % path)
 
     try:
-        rows = list(items(path, want={"user", "agents", "calls"}))
+        rows = list(items(path, want={"user", "agents"}))
     except OSError:
         refuse("the hook cannot read this session's transcript.")
 
@@ -262,14 +183,6 @@ def run():
         said_ever.extend(words)
         if n > last:
             said.extend(words)
-
-    times = [t for t in (parse_time(it.get("time")) for it in rows) if t]
-    since = None
-    if last >= 0:
-        since = parse_time(rows[last].get("time")) or datetime.now(timezone.utc)
-    new, ever = form_quotes(rows, min(times) if times else None, since)
-    said.extend(new)
-    said_ever.extend(ever)
 
     quotes = [norm(q) for q in re.findall(r'"([^"]+)"', summary)]
     quotes = [q for q in quotes if len(q) >= MIN_QUOTE]

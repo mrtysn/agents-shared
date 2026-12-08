@@ -153,86 +153,8 @@ CASES = [
 ]
 
 
-def sha(b):
-    import hashlib
-    return hashlib.sha256(b).hexdigest()
-
-
-def form_case(name, want, quote, start="2026-12-08T03:00:00.000Z", submitted="2026-12-08T07:33:08+03:00",
-              waited=True, receipt=True, tamper=False, sent_at=None, follow_up=False, receipt_quotes=None,
-              forge_receipt=False, answers_text=None, to="peer-q"):
-    """A transcript with a decision-wait call and a receipt under a temp config folder."""
-    import shutil
-    base = tempfile.mkdtemp()
-    try:
-        form = os.path.join(base, "g-form.html")
-        raw = (answers_text if answers_text is not None else json.dumps({"answers": {}})).encode()
-        with open(os.path.splitext(form)[0] + ".answers.json", "wb") as fh:
-            fh.write(raw)
-        with open(form, "w") as fh:
-            fh.write("<html></html>")
-        rdir = os.path.join(base, "cfg", "decision-receipts")
-        os.makedirs(rdir)
-        if receipt:
-            body = {"form": form, "submitted": submitted, "answers_sha256": sha(raw),
-                    "quotes": receipt_quotes if receipt_quotes is not None else ["Accept it", "The gate also reads receipts"]}
-            with open(os.path.join(rdir, "r.json"), "w") as fh:
-                fh.write(json.dumps(body) if not isinstance(body["quotes"], str) else json.dumps(body))
-        if tamper:
-            with open(os.path.splitext(form)[0] + ".answers.json", "w") as fh:
-                fh.write('{"answers": {"x": 1}}')
-        rows = [user("carry on")]
-        rows[0]["timestamp"] = start
-        if waited:
-            rows.append(call("d1", "Bash", {"command": "project-lifecycle decision-wait " + form}))
-        if sent_at:
-            snd = send("p1", "peer-q" if follow_up else "other",
-                       'User said "The gate also reads receipts"' if follow_up else 'User said "carry on please"')
-            snd["timestamp"] = sent_at
-            rows += [snd, result("p1", "ok")]
-        tp = os.path.join(base, "t.jsonl")
-        with open(tp, "w") as fh:
-            for r in rows:
-                r.setdefault("sessionId", "sess-1")
-                r.setdefault("cwd", base)
-                fh.write(json.dumps(r) + "\n")
-        payload = {"tool_name": "SendMessage", "transcript_path": tp, "session_id": "sess-1",
-                   "tool_input": {"to": to, "summary": 'User said "%s"' % quote, "message": "m"}}
-        env = dict(os.environ, CLAUDE_CONFIG_DIR=os.path.join(base, "cfg"))
-        got = subprocess.run([sys.executable, "-I", HOOK], input=json.dumps(payload), text=True,
-                             capture_output=True, env=env).returncode
-        return [] if got == want else ["FAIL  %s: want exit %s, got %s" % (name, want, got)]
-    finally:
-        shutil.rmtree(base)
-
-
-def form_cases():
-    c = "The gate also reads receipts"
-    out = []
-    out += form_case("a receipted pick is quotable", 0, c)
-    out += form_case("a receipted label is quotable", 0, "Accept it")
-    out += form_case("a quote not in the receipt is refused", 2, "Decline it please")
-    out += form_case("no decision-wait call in this session is refused", 2, c, waited=False)
-    out += form_case("no receipt (a hand-written answers file) is refused", 2, c, receipt=False)
-    out += form_case("answers file changed after the pick is refused", 2, c, tamper=True)
-    out += form_case("a receipt older than the session is refused", 2, c, submitted="2026-12-08T01:00:00+03:00")
-    out += form_case("a receipt dated 2099 for a note-only forgery still needs the call and hash",
-                     2, c, receipt=False, submitted="2099-01-01T00:00:00Z")
-    out += form_case("an answer older than the previous send is refused", 2, c, sent_at="2026-12-08T05:00:00.000Z")
-    out += form_case("an answer newer than the previous send passes", 0, c, sent_at="2026-12-08T03:30:00.000Z")
-    out += form_case("a follow-up send to the same peer passes after a send", 0, c, sent_at="2026-12-08T05:00:00.000Z",
-                     follow_up=True, to="peer-q")
-    out += form_case("quotes of the wrong type are refused, not a crash", 2, c, receipt_quotes="Accept it")
-    out += form_case("quotes holding non-strings are refused", 2, c, receipt_quotes=[1, None, {"a": 2}])
-    out += form_case("a garbage answers file is refused", 2, c, answers_text="not json", tamper=True)
-    return out
-
-
 def main():
     failed = 0
-    for line in form_cases():
-        failed += 1
-        print(line)
     for name, rows, to, summary, agent, want in CASES:
         got = run(rows, to, summary, agent)
         if got != want:
@@ -255,7 +177,7 @@ def main():
     if "named this recipient" not in err or "AskUserQuestion" in err:
         failed += 1
         print("FAIL  stale-quote refusal text: %r" % err)
-    print("\n%d cases, %d failed" % (len(CASES) + 17, failed))
+    print("\n%d cases, %d failed" % (len(CASES) + 3, failed))
     sys.exit(1 if failed else 0)
 
 

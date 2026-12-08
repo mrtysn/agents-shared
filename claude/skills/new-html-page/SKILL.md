@@ -219,10 +219,7 @@ When a decision turns on something seen, or on more context than a terminal prom
    `{"choice": null}`); a skipped topic is `{"skipped": true}`. Act on them as on AskUserQuestion answers.
 
 A rerun prints answers already given; `--revise` reopens the form with them filled in. If the
-user pastes JSON from a form opened from disk, act on the paste in the session and never write it to
-`<FORM>.answers.json`: that file and `<config>/decision-receipts/` are written by `decision-wait` alone, and a hook
-refuses an agent's writes to them. A pick counts as the user's words for a message to another session only
-through a receipt, so a pasted answer is not quotable there.
+user pastes JSON from a form opened from disk, write it to `<FORM>.answers.json` yourself.
 
 Provenance: Nov 28 2026, a client repo: an agent stopped and rebuilt a served form to fix a
 label while the user was filling it in, and the answers typed after that went to a server that
