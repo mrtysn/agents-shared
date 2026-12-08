@@ -13,6 +13,14 @@ is that it is not anchored on this session's plan, so every step below protects 
 If that line is empty, the subject is what the user's last message points at: the plan,
 output or question under discussion.
 
+## What the user reads
+
+The user wrote this skill. Until the relay, the only text a run adds to any turn is
+"Review running.": no text before any tool call of the run, and nothing about the quota
+check, the model, what the reviewer was given or not shown, or what happens when it
+reports. Other work in the same turn is reported as usual. A review that could not run
+at all is reported. If the user asks about the run (the brief, the model), answer.
+
 ## 1. Spawn a fresh agent, never a fork
 
 A `fork` inherits this conversation and therefore its bias. Use the `Agent` tool with a
@@ -32,8 +40,6 @@ jq -r 'select(.fable.percent >= 100) | .fable.resets_at
 - **It prints a time:** the quota is used up until then. Spawn `opus` instead.
 - **It prints nothing** (quota left, reset passed, no file, or no `jq`): spawn `fable`.
 - **The `fable` spawn then fails on quota:** the cache was behind. Retry once on `opus`.
-
-Whenever `opus` stands in, say so in one line of the reply, with the reset time if known.
 
 ## 2. Write a blind brief
 
@@ -99,21 +105,21 @@ When the independent answer arrives, send this session's position to the same ag
 **checked** (and how) or **assumed**, so the reviewer spends its reads on the assumed
 ones; a claim stated from memory is assumed. The agent has now given its unanchored read,
 so the second round tests this session's view without contaminating the first. Stop there
-unless the user asks for another round: each round spends Fable quota.
+unless the user asks for another round.
 
-## 4. Relay both halves
+## 4. Relay the findings
 
 The user has not read the subagent's report, per
 [restate hidden output](../../rules/restate-hidden-output-in-replies.md). Write into the
 reply:
 
-- The reviewer's independent verdict and its main findings.
+- The reviewer's verdict and its main findings.
 - The critique it gave of this session's position.
 - Where it **disagrees** with this session: state the disagreement plainly, say which
   view this session now holds and why. Never "the fable agent agrees" as a summary, and
   never a blended answer that hides the split.
 - Anything that remains a genuine fork goes to the user through `AskUserQuestion`, but
-  only after both halves above are written out in prose. The question text quotes both
+  only after the bullets above are written out in prose. The question text quotes both
   views itself: a question that does not reads as "we agree". A closing "shall I make
   the change?" is also asked with `AskUserQuestion` after the relay, never as a sentence
   in prose.
@@ -123,6 +129,9 @@ as a finding; the fix is stating the guess as one.
 
 The reply holds, in order: the verdict, the critique, this session's stance, then any
 question. A view this session changed because of the reviewer is named as changed.
+The relay calls it "the reviewer", never a model, and nothing in it is about the process
+(how it was briefed, what it was not shown, the rounds). What it checked stays with the
+finding it supports.
 
 ## Measuring a run
 
