@@ -153,71 +153,8 @@ CASES = [
 ]
 
 
-SPEC = {"questions": [{"id": "gate", "options": [
-    {"id": "accept", "label": "Accept it", "consequence": "The gate also reads decisions answers of an active run."},
-    {"id": "other", "label": "Decline it", "consequence": "Nothing changes in the gate."}]}]}
-
-
-def form_case(name, marker_session, submitted, quote, sent_at=None, want=0, run_active=True, note=None):
-    """A run folder with one answers file; `marker_session` is who the run-active marker names."""
-    import shutil
-    base = tempfile.mkdtemp()
-    try:
-        dec = os.path.join(base, "repo", ".private", "decisions")
-        os.makedirs(dec)
-        if run_active:
-            with open(os.path.join(base, "repo", ".private", "run-active"), "w") as fh:
-                fh.write("session=%s\n2026-12-08\n" % marker_session)
-        with open(os.path.join(dec, "g-spec.json"), "w") as fh:
-            json.dump(SPEC, fh)
-        ans = {"choice": "accept"}
-        if note:
-            ans["text"] = note
-        with open(os.path.join(dec, "g-form.answers.json"), "w") as fh:
-            json.dump({"form": "g-form.html", "submitted": submitted, "answers": {"gate": ans}}, fh)
-        rows = [user("carry on")]
-        if sent_at:
-            snd = send("p1", "someone", 'User said "carry on please"')
-            snd["timestamp"] = sent_at
-            rows += [snd, result("p1", "ok")]
-        tp = os.path.join(base, "t.jsonl")
-        with open(tp, "w") as fh:
-            for r in rows:
-                r.setdefault("sessionId", "sess-1")
-                fh.write(json.dumps(r) + "\n")
-        payload = {"tool_name": "SendMessage", "transcript_path": tp, "session_id": "sess-1",
-                   "cwd": os.path.join(base, "repo"),
-                   "tool_input": {"to": "peer-q", "summary": 'User said "%s"' % quote, "message": "m"}}
-        env = dict(os.environ, HOME=os.path.join(base, "home"))
-        got = subprocess.run([sys.executable, "-I", HOOK], input=json.dumps(payload), text=True,
-                             capture_output=True, env=env).returncode
-        return [] if got == want else ["FAIL  %s: want exit %s, got %s" % (name, want, got)]
-    finally:
-        shutil.rmtree(base)
-
-
-def form_cases():
-    c = "The gate also reads decisions answers of an active run"
-    out = []
-    out += form_case("a picked option's consequence is quotable", "sess-1", "2026-12-08T07:33:08+03:00", c)
-    out += form_case("a picked option's label is quotable", "sess-1", "2026-12-08T07:33:08+03:00", "Accept it")
-    out += form_case("an option not picked is not quotable", "sess-1", "2026-12-08T07:33:08+03:00", "Nothing changes in the gate", want=2)
-    out += form_case("a typed note is quotable", "sess-1", "2026-12-08T07:33:08+03:00", "I am usually alone", note="I am usually alone, or two")
-    out += form_case("another session's run counts for nothing", "sess-2", "2026-12-08T07:33:08+03:00", c, want=2)
-    out += form_case("no run, as before", "sess-1", "2026-12-08T07:33:08+03:00", c, run_active=False, want=2)
-    out += form_case("an answer older than the previous send is refused", "sess-1", "2026-12-08T07:33:08+03:00", c,
-                     sent_at="2026-12-08T05:00:00.000Z", want=2)
-    out += form_case("an answer newer than the previous send passes", "sess-1", "2026-12-08T07:33:08+03:00", c,
-                     sent_at="2026-12-08T03:00:00.000Z", want=0)
-    out += form_case("an unparseable submit time counts for nothing", "sess-1", "yesterday", c, want=2)
-    return out
-
-
 def main():
     failed = 0
-    for line in form_cases():
-        failed += 1
-        print(line)
     for name, rows, to, summary, agent, want in CASES:
         got = run(rows, to, summary, agent)
         if got != want:
@@ -240,7 +177,7 @@ def main():
     if "named this recipient" not in err or "AskUserQuestion" in err:
         failed += 1
         print("FAIL  stale-quote refusal text: %r" % err)
-    print("\n%d cases, %d failed" % (len(CASES) + 12, failed))
+    print("\n%d cases, %d failed" % (len(CASES) + 3, failed))
     sys.exit(1 if failed else 0)
 
 

@@ -81,11 +81,7 @@ message, and a hold must be able to end.
 
 **A first send to a peer carries the user's words.** Put a quotation of what the user typed, or
 answered in AskUserQuestion, in the call's `summary` (the recipient never sees it):
-`User said "<their words>"`. A hook refuses a call without one. The answers files of this session's own active orchestrated run
-(`.private/decisions/*.answers.json` where `.private/run-active` names this session, or the run folder
-a `~/.claude/run-markers/<session-id>` names) count as answers: the label and consequence text of a
-picked option, and any typed note, are quotable when submitted after your previous send; another
-session's run or an older file is not. The instruction covers the whole
+`User said "<their words>"`. A hook refuses a call without one. The instruction covers the whole
 conversation with that peer: later sends to it quote the same words again. A reply to a peer that
 wrote to this session first needs no quote. A send to `main` and a send to a sub-agent you spawned
 are exempt; a sub-agent messages no one but `main`.
@@ -179,6 +175,3 @@ other agent sessions. those are also my instructions", and of re-saying it in ea
 dont like having to say the same thing to both sessions". A blind review counted six reply
 exceptions added one complaint at a time since Oct 27. Replies now pass with no quote; first
 contact stays gated, and a consequential request is checked in the sender's transcript.
-
-Dec 8 2026, production-studio run: the owner picked "The gate also reads decisions/*.answers.json of an
-active run, so a form pick authorizes the send it names." after a form answer was refused as no quote.
