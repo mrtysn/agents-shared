@@ -21,6 +21,8 @@ total=0
 print -r -- $'#!/bin/zsh\nexit 0' > $work/no-shell && chmod +x $work/no-shell
 print -r -- $'#!/bin/zsh\nprint "4242  01:00  sleep 600"' > $work/live-shell && chmod +x $work/live-shell
 export SESSION_SHELLS_LISTER=$work/no-shell
+export RUN_MARKERS_DIR=$work/run-markers
+mkdir -p $RUN_MARKERS_DIR
 
 row() {  # type json-content
   jq -cn --arg t $1 --argjson c "$2" '{parentUuid: null, isSidechain: false, uuid: "u",
@@ -40,14 +42,20 @@ wakeup() { call toolu_w$1 ScheduleWakeup '{"delaySeconds":600,"prompt":"x","reas
 wf_launch() { print -r -- "$(call toolu_f$1 Workflow '{"name":"x"}')"$'\n'"$(result toolu_f$1 "Workflow started. Task ID: wf$1")"; }
 wf_notify() { row user "$(jq -cn --arg x "<task-notification>\n<task-id>wf$1</task-id>\n<status>completed</status>\n</task-notification>" '$x')"; }
 
-# A project folder: marker kind is none | bare | mine | other.
+# A project folder: marker kind is none | bare | mine | other, or sess | sessother: no .private/run-active, but a
+# per-session marker in the run-markers folder (sess-1's own, or sess-2's) naming a run folder in the project.
 project() {  # kind
   local d=$work/proj$total
   mkdir -p $d/.private/decisions $d/src/deeper
+  rm -f -- $RUN_MARKERS_DIR/sess-1 $RUN_MARKERS_DIR/sess-2
   case $1 in
     bare) : > $d/.private/run-active ;;
     mine) print "session=sess-1" > $d/.private/run-active ;;
     other) print "session=sess-2" > $d/.private/run-active ;;
+    sess|sessother)
+      mkdir -p $d/runs/r1/decisions
+      local mk=sess-1; [[ $1 == sessother ]] && mk=sess-2
+      print "project=demo\nrun=$d/runs/r1" > $RUN_MARKERS_DIR/$mk ;;
   esac
   print -r -- $d
 }
@@ -65,7 +73,7 @@ check() {
     if [[ $want == 2 ]] && ! print -r -- $err | grep -q 'decisions/pending.json' ; then
       fail=$(( fail + 1 )); print "FAIL  $name: refusal does not name the pending form"
     fi
-    if [[ $want == 2 ]] && ! print -r -- $err | grep -q 'delete .*run-active' ; then
+    if [[ $want == 2 ]] && ! print -r -- $err | grep -q 'delete .*\(run-active\|run-markers\)' ; then
       fail=$(( fail + 1 )); print "FAIL  $name: refusal does not say how to end a stale marker"
     fi
   else
@@ -97,6 +105,19 @@ check "stale marker (nothing running): passed"       0 bare src "$P"
 check "marker without a session, agent pending: refused" 2 bare src "$P" "$(spawn 1)"
 check "marker of another session, agent pending: passed" 0 other src "$P" "$(spawn 1)"
 check "marker found from a subfolder: refused"       2 mine src/deeper "$P" "$(spawn 1)"
+
+# A per-session marker (~/.claude/run-markers/<session-id>) is found from any folder and read by no other session.
+check "session marker, agent pending: refused"                       2 sess src "$P" "$(spawn 1)"
+check "session marker, agent pending, run from an unrelated folder: refused" 2 sess .. "$P" "$(spawn 1)"
+check "session marker, no pending work: passed"                      0 sess .. "$P"
+check "session marker, only the heartbeat armed: passed"             0 sess .. "$P" "$(cron 1)"
+check "another session's marker, agent pending: passed"              0 sessother .. "$P" "$(spawn 1)"
+rm -f $RUN_MARKERS_DIR/*
+# run-active behaves as before when run-markers holds files of other sessions.
+print "project=x\nrun=/nowhere" > $RUN_MARKERS_DIR/sess-9
+check "run-active and another session's marker: refused as before"  2 mine src "$P" "$(spawn 1)"
+check "no marker of any kind, agent pending: passed"                 0 none .. "$P" "$(spawn 1)"
+rm -f $RUN_MARKERS_DIR/*
 
 # Fails open.
 check "empty transcript, marker: passed"             0 mine src

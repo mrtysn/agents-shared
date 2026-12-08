@@ -78,6 +78,13 @@ Once per run. On `resume`, check each step and skip what exists.
    - `run-active`: the marker, first line `session=<this session's id>`, second the date; `resume`
      rewrites it. A crashed run leaves it behind, so the hook refuses only when work is also pending.
    - `session-log.md`, `decisions/pending.json`, `briefs/parts/`, `live-progress/`, `push-hold`.
+   **Per-project runs.** Where the project's section names them, the state folder is the run folder
+   (`projects/<slug>/runs/<run>/`: `ledger.md`, `session-log.md`, `decisions/`, `live-progress/`), and the marker
+   is `~/.claude/run-markers/<session-id>` (lines `project=<slug>`, `run=<the run folder's path>`) in place of
+   `run-active`. It is written at setup (step 7), rewritten with the new session's id on resume (the old one
+   removed) and deleted at close. The hook finds it from any working folder, so two runs in one repo never share a
+   marker. Brief parts and the push hold stay shared. `/orchestrate-a-run resume <slug>` resumes that project's run,
+   and the heartbeat prompt carries the run folder.
 3. **Session log,** `session-log.md`: one entry per task, headed `### <date> · <task> · <status>`,
    with its range of changes, the choices made, every `Stopped for the user:` line and the results.
    A resumed session, the heartbeat and a compacted context continue from this file, never from a summary.

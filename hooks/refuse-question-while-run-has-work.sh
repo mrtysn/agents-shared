@@ -6,9 +6,11 @@
 # sat for hours that way. The question goes on the run's pending form instead.
 #
 # Refused (exit 2) when both hold:
-#   - a run is marked active: a file `.private/run-active` in the working folder or one above it. Its first line may
-#     be `session=<id>`: the question of another session in the same project then passes. A marker alone is not
-#     enough, since a crashed run leaves it behind,
+#   - a run is marked active: the session's own marker `~/.claude/run-markers/<session-id>` (a run kept in a project
+#     record; `run=` names its state folder; found from any working folder, and read by no other session), or a file
+#     `.private/run-active` in the working folder or one above it. Its first line may be `session=<id>`: the
+#     question of another session in the same project then passes. A marker alone is not enough, since a crashed
+#     run leaves it behind,
 #   - the session has pending background work (scripts/session-pending-work.sh: an agent or workflow that has not
 #     reported, a live background shell or monitor). The heartbeat's cron is not counted.
 # Passed otherwise, and always when the payload, jq or the checker is missing (it fails open).
@@ -16,7 +18,7 @@
 # The refusal names the run's pending form, `.private/decisions/pending.json`, as where the question goes, and
 # how to end a marker whose run is over.
 #
-# SESSION_PENDING_WORK replaces the checker, for tests. Cases: hooks/tests/run-refuse-question-while-run-has-work.sh.
+# SESSION_PENDING_WORK replaces the checker and RUN_MARKERS_DIR the markers folder, for tests. Cases: hooks/tests/run-refuse-question-while-run-has-work.sh.
 # Bash, not zsh, to match the hooks beside it.
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
@@ -31,23 +33,33 @@ DIR=$(printf '%s' "$INPUT" | jq -r '.cwd // empty' 2>/dev/null)
 [ -n "$DIR" ] && [ -d "$DIR" ] || DIR=$PWD
 [ -x "$CHECK" ] || exit 0
 
-# The nearest marker above the working folder.
+# The session's own marker, ~/.claude/run-markers/<session-id> (project=, run=): a run kept in a project's record,
+# found from any working folder. The walk up below is for repos with one run.
+MARKERS=${RUN_MARKERS_DIR:-$HOME/.claude/run-markers}
 MARKER=""
-d=$(cd "$DIR" 2>/dev/null && pwd -P) || exit 0
-while [ -n "$d" ]; do
-    if [ -f "$d/.private/run-active" ]; then MARKER=$d/.private/run-active; break; fi
-    [ "$d" = / ] && break
-    d=$(dirname "$d")
-done
-[ -n "$MARKER" ] || exit 0
+if [ -n "$SESSION" ] && [ -f "$MARKERS/$SESSION" ]; then
+    MARKER=$MARKERS/$SESSION
+    STATE=$(sed -n 's/^run=//p' "$MARKER" 2>/dev/null | head -n 1)
+fi
 
-OWNER=$(sed -n '1s/^session=//p' "$MARKER" 2>/dev/null | tr -d '[:space:]')
-if [ -n "$OWNER" ] && [ -n "$SESSION" ] && [ "$OWNER" != "$SESSION" ]; then exit 0; fi
+# Else the nearest marker above the working folder.
+if [ -z "$MARKER" ]; then
+    d=$(cd "$DIR" 2>/dev/null && pwd -P) || exit 0
+    while [ -n "$d" ]; do
+        if [ -f "$d/.private/run-active" ]; then MARKER=$d/.private/run-active; break; fi
+        [ "$d" = / ] && break
+        d=$(dirname "$d")
+    done
+    [ -n "$MARKER" ] || exit 0
+
+    OWNER=$(sed -n '1s/^session=//p' "$MARKER" 2>/dev/null | tr -d '[:space:]')
+    if [ -n "$OWNER" ] && [ -n "$SESSION" ] && [ "$OWNER" != "$SESSION" ]; then exit 0; fi
+fi
 
 PENDING=$("$CHECK" --session "$SESSION" --transcript "$TRANSCRIPT" 2>/dev/null | head -n 3) || exit 0
 [ -n "$PENDING" ] || exit 0
 
-STATE=$(dirname "$MARKER")
+[ -n "${STATE:-}" ] || STATE=$(dirname "$MARKER")
 {
     echo "BLOCKED: a run is active here ($MARKER) and this session still has work pending:"
     printf '%s\n' "$PENDING" | sed 's/^/  - /'
