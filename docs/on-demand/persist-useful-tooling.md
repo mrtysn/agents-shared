@@ -17,7 +17,7 @@ Every tool gets a container. Pick by *who invokes it*:
 | Scope | Home | Notes |
 |---|---|---|
 | Useful only inside one project | that repo's `scripts/` or `tools/` | Default. Most tools are this. |
-| Operates on Claude sessions, memory, or the agent setup | `agents-shared/scripts/` | Alongside `blame-session.py`, `search-history.py`, `standup-collect.sh`. |
+| Operates on Claude sessions, memory, or the agent setup | `agents-shared/scripts/` | Alongside `blame-session.py`, `search-history.py`, `extract-session-text.py`. |
 | Hand-invoked tool for the dev machine | `tools/bin/` | `tools/install.sh` links it into `~/bin`; `/new-tool` checks the DESC line and runs it. |
 | Substantial enough to carry its own README, assets, or build | its own repo | Precedent: `make-icon`, `launchpad-map`, `ff-profile-diff`. |
 
