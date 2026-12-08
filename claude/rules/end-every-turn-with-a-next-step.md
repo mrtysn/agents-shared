@@ -38,7 +38,9 @@ delivered when it is in the toolbar, not when the app exists. While that state i
 the last line is never `Nothing left`: the unreached step is the item, and a step only the
 user can take (a drag, a login) is laid out under `Your steps:` once you have checked you cannot
 do it yourself.
-The Stop hook passes any `Nothing left` line without judging it, so this check is yours.
+An option the user picked is part of the request until it is done or called off, however many
+side requests and questions came after it. The Stop hook refuses a `Nothing left` line only when
+an option picked in the last three prompts has no file change after it; the rest of this check is yours.
 
 **A page, report, comparison, demo or preview is delivered when it is open on the user's screen and you have looked at it there**: the live link opened for them, not a file path or a scratch copy. That turn ends `Nothing left: <what, the link, opened>` and asks nothing about what it delivered: not which option to keep or buy, not what to change. The user reads it first; a decision it informs waits until the user raises it themselves, and no later turn, recap, `/outstanding` or open-decisions run asks it. The closing line does not name that choice either ("your call", "up to you"), since the Stop hook would turn it into a question.
 

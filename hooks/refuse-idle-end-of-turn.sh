@@ -76,6 +76,13 @@
 # closing lines that named them; the user: "well when i will see the drafts?". A line that says the drafts were sent,
 # recorded, filed, posted or logged is about messages already out of the user's hands, and passes; so does one that says
 # they were committed, pushed or opened: documents handed over as files or a page, not chat drafts (2026-12-06).
+# A "Nothing left" closing line is also judged against what the user picked, whether the turn would pass on that line,
+# on a plain-question answer, or with no tool call: it is refused when a question answered within the last three typed
+# prompts had an option picked (not "Stop here"; a typed answer is no pick) and no Edit, Write or NotebookEdit call
+# came after that answer. The answers are read a second time, uncut, since the main read cuts results at 400 characters.
+# Provenance, 2026-12-09, session a2ad047a-a03b-4c83-baf6-08f19d099ad7: the user picked a test run, then asked for a
+# reply first and asked two questions about it; the turn answering the second ended "Nothing left: … drafted", passed
+# on the plain-question branch, and the session sat idle four minutes until the user asked whether it was waiting.
 # Background work is an Agent spawn not set to run in the foreground or a SendMessage that resumed a sub-agent,
 # both in any turn (a reviewer spawned two prompts back is still pending work); a Bash call with
 # run_in_background or one whose timeout moved it to the background, a Monitor, ScheduleWakeup or CronCreate,
@@ -210,6 +217,8 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
                     | select(contains("<task-id>" + $w.id + "</task-id>")) ] | length == 0) ]
        | length) as $workflowsPending
     | ([ $text | split("\n")[] | select(test("\\S")) ] | last // "") as $lastLine
+    # An answer that ends on a "Nothing left" line still has that line judged against the options the user picked.
+    | (if ($lastLine | test("^[\\s*_>#-]*nothing (else |more )?(is )?left\\b"; "i")) then "nothingLeft" else "pass" end) as $closing
     | ([ $turn[] | select(.label == "USER(queued)" and ((.text // "") | test("^\\s*/[A-Za-z]"))) ] | length > 0) as $slashQueued
     | ([ range(0; $turn | length) as $i | $turn[$i]
          | select(((.label // "") | test("RESULT")) and ((.text // "") | test("^\\s*Permission for this action was denied by the Claude Code auto mode classifier")))
@@ -255,24 +264,44 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
       # after reads, ends with the answer, unless the reply names work of its own still undone ("I have not searched
       # Notion yet", "Still pending: ..."): that one is still refused, since the refusal is what gets it done or asked.
       elif $question != "" and $ownwork != "" and ($prompt | length) <= 400 and ($prompt | test($question))
-           and ($text | length) >= 40 and ($tail | test($ownwork) | not) then "pass"
+           and ($text | length) >= 40 and ($tail | test($ownwork) | not) then $closing
       # "walk me through": the explanation or the steps end the turn, even after the skill call and reads.
       elif $walk != "" and $ownwork != ""
            and ($prompt | gsub("<pasted_content[^>]*>[\\s\\S]*?(</pasted_content[^>]*>|\\z)"; " ") | test($walk))
            and ([ $turn[] | select(.group == "calls" and (.tool == "Edit" or .tool == "Write" or .tool == "NotebookEdit")) ] | length) == 0
            and ($text | length) >= 40 and ($tail | test($ownwork) | not) then "pass"
-      elif $turnCalls == 0 and ($text | length) > 0 and ($show == "" or ($prompt | test($show) | not)) then "pass"
+      elif $turnCalls == 0 and ($text | length) > 0 and ($show == "" or ($prompt | test($show) | not)) then $closing
       elif $pending > 0 or $workflowsPending > 0 then "pass"
       elif ($lastLine | test("^[\\s*_>#-]*nothing (else |more )?(is )?left\\b"; "i")) then
         # A "Nothing left" line that itself says something is undone, blocked or refused is not that: 2026-11-15,
         # "Nothing left ... Only the opening of the browser is undone" passed while the link the user asked for was never opened.
-        if ($lastLine | test("\\b(undone|not (yet )?(done|opened|deployed|built|delivered|shown)|blocked|refused|could not|couldn.t)\\b"; "i")) then "undone" else "pass" end
+        if ($lastLine | test("\\b(undone|not (yet )?(done|opened|deployed|built|delivered|shown)|blocked|refused|could not|couldn.t)\\b"; "i")) then "undone" else "nothingLeft" end
       else "idle" end
-    | if . != "pass" and $skill and ($text | fences | any(.[]; draftblock($skill))) then . + "\u0001drafts" else . end
+    | if . != "pass" and . != "nothingLeft" and $skill and ($text | fences | any(.[]; draftblock($skill))) then . + "\u0001drafts" else . end
     end' 2>/dev/null) || exit 0
 DRAFTS=0
 if [[ $VERDICT == *$'\001drafts' ]]; then DRAFTS=1; VERDICT=${VERDICT%$'\001drafts'}; fi
 [[ -n $VERDICT && $VERDICT != pass ]] || exit 0
+# A "Nothing left" line is judged against what the user picked: an option chosen in a question answered within the last
+# three typed prompts, with no Edit, Write or NotebookEdit call since, is approved work the line may be skipping. Read
+# here, uncut: the verdict pass above cuts results to 400 characters, past which an answer is lost.
+if [[ $VERDICT == nothingLeft ]]; then
+  VERDICT=$(python3 "$READER" "$TRANSCRIPT" --kinds user,agents,calls --json --max-chars 0 2>/dev/null | jq -rs '
+    [ .[] | select(type == "object" and (.sidechain | not)) ] as $rows
+    | ([ range(0; $rows | length) as $i | $rows[$i]
+         | select(.group == "user" and .label == "USER" and .origin == "human" and (.meta | not)
+                  and ((.text // "") | test("^\\s*(<(bash-|local-command)|\\[Request interrupted)") | not)) | $i ]) as $prompts
+    | ($prompts | if length >= 3 then .[-3] elif length > 0 then .[0] else 0 end) as $from
+    | [ range($from; $rows | length) as $i | $rows[$i] | select(.label == "RESULT AskUserQuestion") as $r
+        | select(($r.text // "") | test("doesn.t want to proceed") | not)
+        | select([ $rows[$i + 1:][] | select(.group == "calls" and (.tool == "Edit" or .tool == "Write" or .tool == "NotebookEdit")) ] | length == 0)
+        | ([ $rows[] | select(.label == "ASK" and .tool_use_id == $r.tool_use_id) | .input.questions[]?.options[]?.label ]) as $labels
+        | ([ $r.text | scan("\"=\"([^\"]*)\"") | .[0] ]) as $answers
+        | [ $labels[] | select(. as $l | ($l | test("^stop here"; "i") | not)
+                               and any($answers[]; (", " + . + ", ") | contains(", " + $l + ", "))) ]
+        | select(length > 0) | "picked\t\($r.time // "")\t\(join("\", \""))" ] | last // "pass"' 2>/dev/null)
+  [[ -n $VERDICT && $VERDICT != pass ]] || exit 0
+fi
 # A background shell launched in an earlier turn and still alive is pending work; only the process table knows.
 SHELLS=${SESSION_SHELLS_LISTER:-$HERE/../scripts/list-session-background-shells.sh}
 if [[ $VERDICT == idle && -n $SESSION && -x $SHELLS ]]; then
@@ -290,6 +319,9 @@ elif [[ $VERDICT == draftsNamed ]]; then
 elif [[ $VERDICT == closed* ]]; then
   PHRASE=${VERDICT#closed$'\t'}
   REASON="The user just answered a question, and your reply poses another choice in prose (\"$PHRASE\"). That decision is closed: do not ask it again, reworded or not. Reword the line as a plain statement and end the turn in text, or, if something different is genuinely open, ask only that with AskUserQuestion (claude/rules/end-every-turn-with-a-next-step.md)."
+elif [[ $VERDICT == picked* ]]; then
+  IFS=$'\t' read -r _ WHEN LABELS <<< "$VERDICT"
+  REASON="Your closing 'Nothing left' line says nothing is left, but at ${WHEN:-an earlier turn} the user picked \"$LABELS\" and no file has changed since (claude/rules/end-every-turn-with-a-next-step.md). If that work is still open, do it now, or start it in the background and say so. If the pick needed no edit, was done another way, or the user has since called it off, end the turn as you were."
 elif [[ $VERDICT == undone ]]; then
   REASON="Your closing 'Nothing left' line itself names something undone, blocked or refused, so it is not a closing line (claude/rules/end-every-turn-with-a-next-step.md). Do the undone part now if you can; if a hook or the user's own step blocks it, say that in one plain line without 'Nothing left', and ask with AskUserQuestion only if a decision is open."
 elif [[ $VERDICT == offerRejected* ]]; then
