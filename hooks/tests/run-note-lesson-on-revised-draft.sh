@@ -123,7 +123,8 @@ reason_has() {  # name phrase transcript-lines...
 reason_has "lesson reason says to repeat the draft last"  "repeating the revised draft in full" "$(prompt 'draft it')" "$(say $EMAIL)" "$(prompt 'shorter')" "$(say $EMAIL)"
 reason_has "lesson reason says not to re-send when no lesson" "so do not send it again" "$(prompt 'draft it')" "$(say $EMAIL)" "$(prompt 'shorter')" "$(say $EMAIL)"
 check "no lesson: one line after the lesson refusal"     pass  true  "$(prompt 'draft it')" "$(say $EMAIL)" "$(prompt 'add a wave')" "$(say $EMAIL)" "$(feedback $LESSON)" "$(say 'No lesson applies: that was a style choice for this message.')"
-reason_has "buried reason says to repeat every draft together" "Repeat every draft of this turn, in full, each in its own fenced block, together as the last text, with nothing after but a closing Nothing left line." "$(prompt 'draft it')" "$(say $ALEX)" "$(feedback $OFFER)" "$(say 'Filed.')"
+reason_has "buried reason says to repeat every draft together" "Repeat every draft of this turn, in full, each in its own fenced block, together as the last text." "$(prompt 'draft it')" "$(say $ALEX)" "$(feedback $OFFER)" "$(say 'Filed.')"
+reason_has "buried reason says open work resumes before the drafts" "first start it in the background or arm a ScheduleWakeup so it resumes, and end on the drafts' closing fence" "$(prompt 'draft it')" "$(say $ALEX)" "$(feedback $OFFER)" "$(say 'Filed.')"
 
 (( verbose || fail )) && print
 print "$(( total - fail ))/$total passed"
