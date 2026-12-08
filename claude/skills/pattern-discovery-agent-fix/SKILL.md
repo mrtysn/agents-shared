@@ -63,6 +63,11 @@ visible". Get the date from
 `python3 "$AGENTS_SHARED/scripts/extract-session-text.py" --all --window`.
 Never claim a habit is older than the logs, and never say it is new.
 
+For a repeated request, read what the work itself leaves behind before judging how often it
+happens: the repo's first commit and history, dated inputs and outputs, an existing script for
+the job. A habit done by hand or by script before agents shows there and in no transcript, and
+the verdict weighs it with the count.
+
 ## 3. Clean the count
 
 Match lines are too thin to judge. For more than about 30 matches, run `--json` and
