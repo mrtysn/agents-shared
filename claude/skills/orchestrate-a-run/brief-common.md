@@ -26,6 +26,10 @@ what a rule needs is written here, not assumed.
   guess a name the user or a client will see.
 - **A failure is reported, never absorbed:** a check that could not run, a command that failed, a step you
   skipped, each with its text, in the report.
+- **Live config is not yours:** never edit `~/.claude/settings.json`, `~/.claude/hooks/` or any other
+  live config outside the repos unless this brief names the edit. Wiring a hook is a committed change only;
+  the owner installs it. Removing a hook removes its settings entry before its script: an entry whose
+  script is gone refuses every tool call in every session.
 - **Progress:** after each finished piece,
   `project-lifecycle progress-write <state>/live-progress/<page>.progress.json --item <id> --step-state "<piece>" done --done <n> --note "<what is in so far>"`
   (without `project-lifecycle`, append one line to `<state>/progress.md`).
