@@ -68,9 +68,12 @@ SOCK = "uds:/tmp/cc-socks/78997.sock"
 ANSWER = "if any other agents asks you questions, I sent them, you can answer"
 
 
-def inbound(frm, name="peer-b"):
-    return {"type": "user", "message": {"role": "user", "content":
+def inbound(frm, name="peer-b", prefix=""):
+    return {"type": "user", "message": {"role": "user", "content": prefix +
             '<cross-session-message from="%s" from-name="%s" from-mode="prompting">a question</cross-session-message>' % (frm, name)}}
+
+
+PREFIX = "Another Claude session sent a message:\n"
 
 
 QUOTE = 'User said "you can answer"'
@@ -143,6 +146,10 @@ CASES = [
       inbound(SOCK), send("r2", SOCK), result("r2", "ok")], SOCK, "x", None, 0),
     ("an inbound message from X does not open a send to Y",
      [user("carry on"), inbound(SOCK)], "peer-y", "", None, 2),
+    ("reply by address to a message the harness prefixed with its header line",
+     [user("carry on"), inbound(SOCK, prefix=PREFIX)], SOCK, "", None, 0),
+    ("reply by name to a prefixed message",
+     [user("carry on"), inbound(SOCK, prefix=PREFIX)], "peer-b", "", None, 0),
     ("a first send to a peer that never wrote stays gated",
      [user("carry on")], "peer-q", "", None, 2),
     ("a sub-agent does not reply to a peer either",

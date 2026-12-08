@@ -65,7 +65,8 @@ def inbound_peers(rows):
     for it in rows:
         if it["group"] != "user":
             continue
-        m = re.match(r"\s*<cross-session-message\b([^>]*)>", it["text"] or "")
+        # The harness prefixes the tag with "Another Claude session sent a message:".
+        m = re.search(r"(?:\A|\n)\s*<cross-session-message\b([^>]*)>", it["text"] or "")
         if not m:
             continue
         for attr in ("from", "from-name"):
