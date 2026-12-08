@@ -81,7 +81,12 @@ message, and a hold must be able to end.
 
 **A first send to a peer carries the user's words.** Put a quotation of what the user typed, or
 answered in AskUserQuestion, in the call's `summary` (the recipient never sees it):
-`User said "<their words>"`. A hook refuses a call without one. The instruction covers the whole
+`User said "<their words>"`. A hook refuses a call without one. A form pick counts as an answer: when this session ran
+`decision-wait FORM` and the user submitted in the browser, quote the picked option's label or
+consequence text, or the user's note, from the form. The hook reads them from the receipt `decision-wait`
+wrote under `<config>/decision-receipts/`, which must match the answers file beside the form and be newer
+than the session's start (and than your previous send, to open a new send). An answers file written by hand,
+or a form answered in an earlier session, has no such receipt and counts for nothing. The instruction covers the whole
 conversation with that peer: later sends to it quote the same words again. A reply to a peer that
 wrote to this session first needs no quote. A send to `main` and a send to a sub-agent you spawned
 are exempt; a sub-agent messages no one but `main`.
