@@ -52,6 +52,9 @@ project() {  # kind
     bare) : > $d/.private/run-active ;;
     mine) print "session=sess-1" > $d/.private/run-active ;;
     other) print "session=sess-2" > $d/.private/run-active ;;
+    sessnorun) print "project=demo" > $RUN_MARKERS_DIR/sess-1 ;;
+    sessempty) : > $RUN_MARKERS_DIR/sess-1 ;;
+    sesscrlf) mkdir -p $d/runs/r1/decisions; print "project=demo\r\nrun=$d/runs/r1\r" > $RUN_MARKERS_DIR/sess-1 ;;
     sess|sessother)
       mkdir -p $d/runs/r1/decisions
       local mk=sess-1; [[ $1 == sessother ]] && mk=sess-2
@@ -70,6 +73,9 @@ check() {
   total=$(( total + 1 ))
   if [[ $got == $want ]]; then
     (( verbose )) && print "ok    $name"
+    if [[ $want == 2 && $kind == sess* ]] && ! print -r -- $err | grep -qF -- "($d/runs/r1/decisions/pending.json," ; then
+      fail=$(( fail + 1 )); print "FAIL  $name: refusal does not name the run folder's pending form"
+    fi
     if [[ $want == 2 ]] && ! print -r -- $err | grep -q 'decisions/pending.json' ; then
       fail=$(( fail + 1 )); print "FAIL  $name: refusal does not name the pending form"
     fi
@@ -109,6 +115,9 @@ check "marker found from a subfolder: refused"       2 mine src/deeper "$P" "$(s
 # A per-session marker (~/.claude/run-markers/<session-id>) is found from any folder and read by no other session.
 check "session marker, agent pending: refused"                       2 sess src "$P" "$(spawn 1)"
 check "session marker, agent pending, run from an unrelated folder: refused" 2 sess .. "$P" "$(spawn 1)"
+check "session marker with CRLF lines, agent pending: refused"      2 sesscrlf .. "$P" "$(spawn 1)"
+check "session marker with no run=, agent pending: passed (malformed)" 0 sessnorun .. "$P" "$(spawn 1)"
+check "empty session marker, agent pending: passed (malformed)"      0 sessempty .. "$P" "$(spawn 1)"
 check "session marker, no pending work: passed"                      0 sess .. "$P"
 check "session marker, only the heartbeat armed: passed"             0 sess .. "$P" "$(cron 1)"
 check "another session's marker, agent pending: passed"              0 sessother .. "$P" "$(spawn 1)"

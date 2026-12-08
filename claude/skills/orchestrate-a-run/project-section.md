@@ -60,7 +60,7 @@ origin is not the owner's own account (the commit rule's test), on only where th
 **Only the orchestrator edits:** `<ledger>`, `<decisions file>`, `<standards>`, `<files rendered from
 them>`, `.private/`.
 
-**State folder:** `.private/`, gitignored (the run-active hook looks for `.private/run-active`):
+**State folder:** `.private/`, gitignored (the run-active hook looks for `.private/run-active`; a project that keeps runs per project names that in its section, see the skill's step 2):
 `run-active` (marker: `session=<id>`), `session-log.md`, `decisions/pending.json`, `briefs/parts/`,
 `live-progress/`, `push-hold`.
 
@@ -78,5 +78,5 @@ them>`, `.private/`.
   asked of the user with a recommended value, never filled by guess (the skill, step 0).
 - Keep the core as written. It is short on purpose: it is what a session must know before it has
   loaded anything else.
-- The state folder is `.private/` and not configurable: the run-active hook looks only for `.private/run-active`.
+- The state folder is `.private/` and not configurable for a repo run: the hook looks for `.private/run-active`, or for the session's own marker `~/.claude/run-markers/<session-id>` when the section names per-project runs.
   `git check-ignore .private/` must succeed; if it does not, add it to `.gitignore`.

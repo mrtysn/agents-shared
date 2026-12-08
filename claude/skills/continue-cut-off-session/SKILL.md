@@ -9,7 +9,8 @@ allowed-tools: Bash, Read, Glob, Grep, Edit, Write, Agent, SendMessage, Skill, A
 **What happened:** $ARGUMENTS
 
 1. **Orchestrated run.** If a `.private/run-active` marker names this session
-   (`session=${CLAUDE_SESSION_ID}`), run `/orchestrate-a-run resume` instead.
+   (`session=${CLAUDE_SESSION_ID}`), run `/orchestrate-a-run resume` instead. A project run's marker is
+   `~/.claude/run-markers/${CLAUDE_SESSION_ID}` (`project=<slug>`): run `/orchestrate-a-run resume <slug>`.
 2. **Cause and time.** Take the cause from the line above. If empty, compare
    `sysctl -n kern.boottime` with the session's last entry before this prompt.
 3. **What was in flight.** For unreported agents run:

@@ -51,10 +51,10 @@ Once per run. On `resume`, check each step and skip what exists.
        g="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/subagent-guard"
        printenv CLAUDE_SUBAGENT_GUARD_BYPASS; ls "$g/bypass-all-sessions" "$g/sessions/<this session's id>.asked"
 
-   The id is the UUID in the scratchpad path. The variable `1`, or either file: the guard will not
+   The id is `$CLAUDE_CODE_SESSION_ID` (the scratchpad path no longer carries it). The variable `1`, or either file: the guard will not
    ask. None of them, and **the user typed `/orchestrate-a-run` themselves** (their message carries
    the command, `<command-name>/orchestrate-a-run</command-name>`): that command is the approval
-   the guard asks for. Create `$g/sessions/<id>.asked` (`mkdir -p` its folder), the one file the
+   the guard asks for. Create `$g/sessions/$CLAUDE_CODE_SESSION_ID.asked` (`mkdir -p` its folder), the one file the
    guard reads for a session and the one CC Sessions' per-session switch makes, say in one line
    that this session's spawn guard is approved, and go on. No question.
 
@@ -80,9 +80,10 @@ Once per run. On `resume`, check each step and skip what exists.
    - `session-log.md`, `decisions/pending.json`, `briefs/parts/`, `live-progress/`, `push-hold`.
    **Per-project runs.** Where the project's section names them, the state folder is the run folder
    (`projects/<slug>/runs/<run>/`: `ledger.md`, `session-log.md`, `decisions/`, `live-progress/`), and the marker
-   is `~/.claude/run-markers/<session-id>` (lines `project=<slug>`, `run=<the run folder's path>`) in place of
-   `run-active`. It is written at setup (step 7), rewritten with the new session's id on resume (the old one
-   removed) and deleted at close. The hook finds it from any working folder, so two runs in one repo never share a
+   is `~/.claude/run-markers/$CLAUDE_CODE_SESSION_ID` (the id the hook reads from its payload; lines `project=<slug>`, `run=<the run folder's path>`) in place of
+   `run-active`. It is written at setup (step 7), rewritten with the new session's id on resume (find the old marker by its `project=<slug>` line, reuse its
+   `run=` name, call `projects run <slug> --run <name>`, write the new marker, remove the old one) and deleted at
+   close. A marker with no `run=` line is malformed: the hook ignores it with one stderr line. The hook finds it from any working folder, so two runs in one repo never share a
    marker. Brief parts and the push hold stay shared. `/orchestrate-a-run resume <slug>` resumes that project's run,
    and the heartbeat prompt carries the run folder.
 3. **Session log,** `session-log.md`: one entry per task, headed `### <date> · <task> · <status>`,
@@ -106,7 +107,7 @@ Once per run. On `resume`, check each step and skip what exists.
 6. **Brief parts** in `briefs/parts/`: `common.md` from `brief-common.md` beside this skill with its
    slots filled, and per kind of work its part (`brief-build.md` for build work). A brief is assembled
    from the parts, never retyped.
-7. **Marker, last:** write `run-active` once 1 to 6 hold.
+7. **Marker, last:** write `run-active` (a project run: the session's marker in `~/.claude/run-markers/`) once 1 to 6 hold.
 
 The heartbeat's prompt:
 
@@ -176,7 +177,7 @@ crucial for them to weigh in.
 - **No AskUserQuestion, and no command that may raise a permission prompt, while the run has work or an
   agent runs.** Either holds the turn until the user answers, and nothing moves the run meanwhile: no
   agent's notice and no heartbeat. `hooks/refuse-question-while-run-has-work.sh` refuses the question
-  while `.private/run-active` exists and this session has an agent, workflow or background shell
+  while `.private/run-active` or this session's run marker exists and this session has an agent, workflow or background shell
   pending, and names the form. A call that might prompt (a push to a public repository, a command of a
   new kind) waits for the next step that does not need it, and is noted in the log.
 - Where a step needs the user, write `Stopped for the user: <question>; options <...>; recommended <...>`
@@ -208,7 +209,7 @@ heartbeat wakes it. An agent hands back only once every command it started has e
 
 - **Take the role:** `/orchestrate-a-run <plan>`. Read the section, run step 1, then step 2.
 - **Resume:** `/orchestrate-a-run resume`, in the same session, a resumed one, or one the heartbeat woke.
-  `CronList` first and recreate the heartbeat if it is gone; rewrite `run-active` with this session's id;
+  `CronList` first and recreate the heartbeat if it is gone; rewrite `run-active` (a project run: its marker, see step 2) with this session's id;
   read the last entries of `session-log.md`; list what is running (worktrees where there is git, this
   session's background shells, agents the log says were started and did not report); then go on from the
   first task not recorded as finished.
@@ -219,7 +220,7 @@ heartbeat wakes it. An agent hands back only once every command it started has e
 ## 4. Close
 
 When every task is done or waits on the user: the final checks the section names, every log entry closed,
-each worktree removed, the heartbeat removed with `CronDelete`, **`.private/run-active` deleted**, then the
+each worktree removed, the heartbeat removed with `CronDelete`, **`.private/run-active` (a project run: its `~/.claude/run-markers/<session-id>`) deleted**, then the
 pending form opened if it holds questions. The close states what still runs and when each ends.
 
 **The progress page is frozen at the close**: `project-lifecycle progress-freeze <state>/live-progress/<page>.html

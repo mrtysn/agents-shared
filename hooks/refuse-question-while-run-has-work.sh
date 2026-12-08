@@ -15,7 +15,9 @@
 #     reported, a live background shell or monitor). The heartbeat's cron is not counted.
 # Passed otherwise, and always when the payload, jq or the checker is missing (it fails open).
 #
-# The refusal names the run's pending form, `.private/decisions/pending.json`, as where the question goes, and
+# A session marker with no `run=` line is malformed: passed, with one stderr line.
+#
+# The refusal names the run's pending form, `decisions/pending.json` in the run's state folder (`run=`, or `.private/`), as where the question goes, and
 # how to end a marker whose run is over.
 #
 # SESSION_PENDING_WORK replaces the checker and RUN_MARKERS_DIR the markers folder, for tests. Cases: hooks/tests/run-refuse-question-while-run-has-work.sh.
@@ -37,9 +39,14 @@ DIR=$(printf '%s' "$INPUT" | jq -r '.cwd // empty' 2>/dev/null)
 # found from any working folder. The walk up below is for repos with one run.
 MARKERS=${RUN_MARKERS_DIR:-$HOME/.claude/run-markers}
 MARKER=""
+STATE=""
 if [ -n "$SESSION" ] && [ -f "$MARKERS/$SESSION" ]; then
     MARKER=$MARKERS/$SESSION
-    STATE=$(sed -n 's/^run=//p' "$MARKER" 2>/dev/null | head -n 1)
+    STATE=$(tr -d '\r' < "$MARKER" 2>/dev/null | sed -n 's/^run=//p' | head -n 1)
+    if [ -z "$STATE" ]; then
+        echo "run marker $MARKER has no run= line: ignored; rewrite it with project= and run= (orchestrate-a-run, step 2)" >&2
+        exit 0
+    fi
 fi
 
 # Else the nearest marker above the working folder.
