@@ -5,7 +5,7 @@ Vendor one or more skills from GitHub into this repo as external skills, the way
 in CLAUDE.md ("Adding a new external skill") describe, in one go:
 
   claude/skills/<name>/                     a flat skill, or
-  claude/skills/<group>/skills/<name>/      a skill inside an existing group
+  claude/skills/<group>/skills/<name>/      a skill inside an existing group, or a new one (--new-group)
     <every file under the skill's upstream directory>
     .upstream/<the same files>              pristine base for the 3-way merge in sync-external-skills.sh
     source.json                             repo, path, files, commit, updated
@@ -15,9 +15,15 @@ paced by --delay seconds; the first failed git command stops all further contact
 
 Usage:
     scripts/vendor-upstream-skill.py <owner/repo> <path/to/SKILL.md> (--group NAME | --flat) [--dry-run]
-    scripts/vendor-upstream-skill.py --plan plan.json [--dry-run]
+    scripts/vendor-upstream-skill.py <owner/repo> <path/to/SKILL.md> --new-group NAME --description TEXT
+    scripts/vendor-upstream-skill.py --plan plan.json [--new-group NAME --description TEXT] [--dry-run]
 
 plan.json is [{"repo": "...", "path": ".../SKILL.md", "dest": "<group>" | "flat", "ignore": [...]}, ...].
+--new-group creates the group the skills go into: claude/skills/NAME/.claude-plugin/plugin.json with
+TEXT as its description, and "NAME": false under defaults in claude/skill-groups.json, so it starts
+off everywhere and is switched on per repo (enable-skill-group.zsh). It refuses a name that already
+exists, and it is created only once a skill is about to be written into it. Without it, a --group
+name that does not exist fails ("no such group"), so a typo never makes a group.
 `ignore` (optional, also --ignore GLOB on the command line, repeatable) lists skill-dir-relative
 globs of upstream files deliberately not vendored, matched like sync-external-skills.sh matches
 source.json's "ignore" (a `*` crosses `/`); they are left out of the copy and recorded in source.json.
@@ -50,16 +56,52 @@ def run(cmd, cwd=None):
     return r.stdout
 
 
-def destination(root, dest, name):
+def destination(root, dest, name, new_group=None):
     skills = os.path.join(root, "claude", "skills")
     if dest == "flat":
         return os.path.join(skills, name)
-    if not os.path.isdir(os.path.join(skills, dest, "skills")):
-        raise ValueError("no such group: %s" % dest)
+    if dest != new_group and not os.path.isdir(os.path.join(skills, dest, "skills")):
+        raise ValueError("no such group: %s (to create it, pass --new-group %s --description TEXT)" % (dest, dest))
     return os.path.join(skills, dest, "skills", name)
 
 
-def vendor_repo(root, repo, entries, base):
+def check_new_group(root, name):
+    if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", name):
+        raise ValueError("group name must be lowercase kebab-case: %s" % name)
+    if os.path.exists(os.path.join(root, "claude", "skills", name)):
+        raise ValueError("already exists: claude/skills/%s (use --group %s)" % (name, name))
+    if not os.path.isfile(os.path.join(root, "claude", "skill-groups.json")):
+        raise ValueError("no claude/skill-groups.json under %s" % root)
+
+
+def create_group(root, name, description):
+    """The plugin folder, and the group's off-by-default entry in claude/skill-groups.json."""
+    gdir = os.path.join(root, "claude", "skills", name)
+    os.makedirs(os.path.join(gdir, ".claude-plugin"))
+    os.makedirs(os.path.join(gdir, "skills"))
+    manifest = {"name": name, "description": description, "version": "1.0.0"}
+    author = subprocess.run(["git", "config", "user.name"], cwd=root, capture_output=True, text=True).stdout.strip()
+    if author:
+        manifest["author"] = {"name": author}
+    with open(os.path.join(gdir, ".claude-plugin", "plugin.json"), "w", encoding="utf-8") as f:
+        json.dump(manifest, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+    # Rewrite only the defaults block, so the hand-kept layout of the rest of the file stays as it is.
+    path = os.path.join(root, "claude", "skill-groups.json")
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    defaults = json.loads(text)["defaults"]
+    defaults[name] = False
+    block = '"defaults": {\n' + ",\n".join(
+        "    %s: %s" % (json.dumps(k), json.dumps(defaults[k])) for k in sorted(defaults)) + "\n  }"
+    new_text, n = re.subn(r'"defaults":\s*\{[^{}]*\}', lambda _: block, text, count=1)
+    if n != 1:
+        raise OSError("could not find the defaults block in %s" % path)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(new_text)
+
+
+def vendor_repo(root, repo, entries, base, new_group=None):
     """entries: list of (path, dest, ignore). Returns one result dict per entry."""
     results = []
     work = tempfile.mkdtemp(prefix="vendor-")
@@ -82,7 +124,7 @@ def vendor_repo(root, repo, entries, base):
         res = {"repo": repo, "path": path, "dest": dest}
         try:
             name = os.path.basename(sdir)
-            target = destination(root, dest, name)
+            target = destination(root, dest, name, new_group)
             if os.path.exists(target):
                 raise ValueError("already exists: %s" % os.path.relpath(target, root))
             listing = [x for x in run(["git", "ls-tree", "-r", "HEAD", "--", sdir], cwd=d).split("\n") if x]
@@ -141,6 +183,8 @@ def main():
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--group")
     g.add_argument("--flat", action="store_true")
+    g.add_argument("--new-group", metavar="NAME", help="create this group and vendor into it (needs --description)")
+    ap.add_argument("--description", help="the new group's plugin.json description (with --new-group)")
     ap.add_argument("--ignore", action="append", default=[], metavar="GLOB",
                     help="skill-dir-relative glob of upstream files not to vendor (repeatable)")
     ap.add_argument("--plan", help="JSON file: [{repo, path, dest, ignore?}]")
@@ -149,13 +193,23 @@ def main():
     ap.add_argument("--root", default=DEFAULT_ROOT, help="agents-shared checkout (default: this one)")
     args = ap.parse_args()
 
+    if args.new_group:
+        if not (args.description or "").strip():
+            ap.error("--new-group needs --description TEXT (the group's plugin.json description)")
+        try:
+            check_new_group(args.root, args.new_group)
+        except ValueError as e:
+            ap.error(str(e))
+    elif args.description:
+        ap.error("--description is only for --new-group")
+
     if args.plan:
         plan = json.load(open(args.plan, encoding="utf-8"))
-    elif args.repo and args.path and (args.group or args.flat):
-        plan = [{"repo": args.repo, "path": args.path, "dest": "flat" if args.flat else args.group,
-                 "ignore": args.ignore}]
+    elif args.repo and args.path and (args.group or args.flat or args.new_group):
+        plan = [{"repo": args.repo, "path": args.path,
+                 "dest": "flat" if args.flat else (args.group or args.new_group), "ignore": args.ignore}]
     else:
-        ap.error("give <repo> <path> with --group/--flat, or --plan")
+        ap.error("give <repo> <path> with --group/--flat/--new-group, or --plan")
 
     base = os.environ.get("VENDOR_GIT_BASE", "https://github.com")
     by_repo, seen, out = {}, set(), []
@@ -171,6 +225,7 @@ def main():
         by_repo.setdefault(e["repo"], []).append((e["path"], e["dest"], list(e.get("ignore") or [])))
 
     failed_git = False
+    group_made = False
     for n, (repo, entries) in enumerate(by_repo.items()):
         if failed_git:
             out += [{"repo": repo, "path": p, "ok": False, "error": "skipped after an earlier git failure"} for p, _, _ in entries]
@@ -178,7 +233,7 @@ def main():
         if n:
             time.sleep(args.delay)
         try:
-            sha, d, results, work = vendor_repo(args.root, repo, entries, base)
+            sha, d, results, work = vendor_repo(args.root, repo, entries, base, args.new_group)
         except RuntimeError as e:
             failed_git = True
             out += [{"repo": repo, "path": p, "ok": False, "error": "git failed, no further requests: %s" % e} for p, _, _ in entries]
@@ -187,6 +242,9 @@ def main():
             planned = r.pop("_plan", None)
             if planned and not args.dry_run:
                 try:
+                    if r["dest"] == args.new_group and not group_made:
+                        create_group(args.root, args.new_group, args.description.strip())
+                        group_made = True
                     write_skill(d, repo, r["path"], sha, planned)
                 except OSError as e:
                     r.update({"ok": False, "error": str(e)})
