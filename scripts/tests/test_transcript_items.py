@@ -79,10 +79,10 @@ class ItemsTest(unittest.TestCase):
 
     def test_assistant_rows_carry_message_id_and_usage(self):
         entry = assistant("2026-10-01T10:00:00Z", [text("hi")])
-        entry["message"].update({"id": "msg_1", "usage": {"input_tokens": 3, "output_tokens": 5}})
+        entry["message"].update({"id": "msg_1", "model": "m-x", "usage": {"input_tokens": 3, "output_tokens": 5}})
         path = write_session(self.tmp.name, "-u", "s3", [user("2026-10-01T09:59:00Z", "yo"), entry])
         row = next(i for i in ti.items(str(path)) if i["group"] == "assistant")
-        self.assertEqual((row["message_id"], row["usage"]["output_tokens"]), ("msg_1", 5))
+        self.assertEqual((row["message_id"], row["model"], row["usage"]["output_tokens"]), ("msg_1", "m-x", 5))
 
     def test_queued_rows_say_whether_claude_code_delivered_them(self):
         def op(operation, content=None):
