@@ -13,7 +13,17 @@
 #   tools    ERE matched against the whole tool name: Bash, Write|Edit, SendMessage ...
 #   field    what the pattern is matched against: command, file_path, content, url, to
 #            (a SendMessage recipient), or none (every call of the tool matches; pattern
-#            is ignored)
+#            is ignored). `command-unquoted` is `command` with the contents of every
+#            single- and double-quoted string blanked to `_` (the quote characters stay,
+#            escaped quotes and a $'...' string are handled), so a separator-anchored
+#            pattern such as `(^|[;&|(`])[[:space:]]*open[[:space:]]` cannot fire on text
+#            that only sits inside a grep pattern or a commit message. Not blanked, since
+#            the shell runs it: a string after `sh -c`, `bash -c`, `zsh -c`... or `eval`,
+#            and `$(...)` or backticks inside a double-quoted string. A command whose
+#            quotes do not balance (a heredoc body with an apostrophe) is matched as it is.
+#            The exclude column always sees the raw command. Use it only on a row whose
+#            pattern is anchored to a command position: a pattern that looks for text
+#            meant to be quoted (a path, a script body) would never match.
 #   pattern  ERE (grep -E) on that field
 #   exclude  ERE on the same field that cancels a match, or `-` for none
 #   mode     deny-once  the call is refused (exit 2) with the text, and the same action
@@ -47,6 +57,54 @@ DOCS="$HERE/../docs/on-demand"
 STATE=${CLAUDE_CONFIG_DIR:-$HOME/.claude}/rule-injection
 [ -r "$TRIGGERS" ] || exit 0
 
+# command_unquoted: the command with the insides of quoted strings blanked (see `field`
+# above). awk walks the characters once; the program avoids a single quote so that it fits
+# in a shell single-quoted string.
+QUOTE_AWK='
+function shellc(pre) {
+    sub(/.*[;&|(`\n]/, "", pre)
+    return pre ~ /(^|[[:space:]\/])(eval|(ba|z|da|k|c|fi|a)?sh[[:space:]]+(-[A-Za-z-]+[[:space:]]+)*-[A-Za-z]*c)[[:space:]]*$/
+}
+{ s = s (NR > 1 ? "\n" : "") $0 }
+END {
+    q = sprintf("%c", 39); n = length(s); out = ""; i = 1
+    while (i <= n) {
+        c = substr(s, i, 1)
+        if (c == "\\") { out = out substr(s, i, 2); i += 2; continue }
+        if (c != q && c != "\"") { out = out c; i++; continue }
+        ansi = (c == q && i > 1 && substr(s, i - 1, 1) == "$")
+        keep = shellc(substr(s, 1, i - 1))
+        raw = ""; blk = ""; j = i + 1; closed = 0
+        while (j <= n) {
+            d = substr(s, j, 1)
+            if (d == c) { closed = 1; break }
+            if (d == "\\" && (c == "\"" || ansi)) { raw = raw substr(s, j, 2); blk = blk "__"; j += 2; continue }
+            if (c == "\"" && d == "$" && substr(s, j + 1, 1) == "(") {
+                depth = 0
+                while (j <= n) {
+                    e = substr(s, j, 1); raw = raw e; blk = blk e; j++
+                    if (e == "(") depth++
+                    else if (e == ")") { depth--; if (depth == 0) break }
+                }
+                continue
+            }
+            if (c == "\"" && d == "`") {
+                raw = raw d; blk = blk d; j++
+                while (j <= n) { e = substr(s, j, 1); raw = raw e; blk = blk e; j++; if (e == "`") break }
+                continue
+            }
+            raw = raw d; blk = blk "_"; j++
+        }
+        if (!closed) { printf "%s", s; exit }
+        out = out c (keep ? raw : blk) c; i = j + 1
+    }
+    printf "%s", out
+}'
+
+command_unquoted() {
+    field_value command | awk "$QUOTE_AWK"
+}
+
 field_value() {
     case "$1" in
         command)   printf '%s' "$INPUT" | jq -r '.tool_input.command // empty' ;;
@@ -69,10 +127,15 @@ while IFS=$'\t' read -r id tools field pattern exclude mode scope; do
     [ "${scope-}" = main ] && [ -n "$AGENT" ] && continue
 
     if [ "$field" != none ]; then
-        value=$(field_value "$field")
-        [ -n "$value" ] || continue
+        raw=$(field_value "${field%-unquoted}")
+        [ -n "$raw" ] || continue
+        value=$raw
+        if [ "$field" = command-unquoted ]; then
+            [ -n "${UNQUOTED+x}" ] || UNQUOTED=$(command_unquoted) || UNQUOTED=$raw
+            value=$UNQUOTED
+        fi
         printf '%s' "$value" | grep -Eq -e "$pattern" || continue
-        if [ "$exclude" != "-" ] && printf '%s' "$value" | grep -Eq -e "$exclude"; then
+        if [ "$exclude" != "-" ] && printf '%s' "$raw" | grep -Eq -e "$exclude"; then
             continue
         fi
     fi

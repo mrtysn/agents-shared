@@ -1,19 +1,21 @@
 # Rows for show-rule-at-action.sh. Columns, tab-separated: id, tools, field, pattern, exclude, mode, scope.
 # See the header of the script. The doc for an id is docs/on-demand/<id>.md. `-` means no exclude;
 # scope is optional (`main` = not inside a sub-agent).
+# field `command-unquoted` = `command` with quoted strings blanked first (see the script's header).
 #
 # deny-once is for an action that cannot be taken back (a window that takes focus, a request to a
 # third party, a message sent to another session); every other row is note-once.
-window-focus	Bash	command	(^|[;&|(`])[[:space:]]*(open|open-app-for-user|quiet-open|osascript|firefox|screencapture)[[:space:]]|\.app/Contents/MacOS/|(^|[;&|(`/])[[:space:]]*(\./)?godot[[:space:]]|playwright[^;&|]*--headed|(^|[;&|(`])[[:space:]]*swift[[:space:]]+run	--headless	deny-once
-no-unprompted-account-traffic	Bash	command	(^|[;&|(`])[[:space:]]*(curl|wget|ssh|scp|rsync|nc|gh[[:space:]]+api)[[:space:]]	localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0|^curl -fsSL https://(claude\.ai/install\.sh|raw\.githubusercontent\.com/Homebrew/install/HEAD/install\.sh)[[:space:]]*\|[[:space:]]*(ba)?sh$	deny-once
+window-focus	Bash	command-unquoted	(^|[;&|(`])[[:space:]]*(open|open-app-for-user|quiet-open|osascript|firefox|screencapture)[[:space:]]|(^|[;&|(`/])[[:space:]]*(\./)?godot[[:space:]]|(^|[;&|(`])[[:space:]]*swift[[:space:]]+run	--headless	deny-once
+window-focus	Bash	command	\.app/Contents/MacOS/|playwright[^;&|]*--headed	--headless	deny-once
+no-unprompted-account-traffic	Bash	command-unquoted	(^|[;&|(`])[[:space:]]*(curl|wget|ssh|scp|rsync|nc|gh[[:space:]]+api)[[:space:]]	localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0|^curl -fsSL https://(claude\.ai/install\.sh|raw\.githubusercontent\.com/Homebrew/install/HEAD/install\.sh)[[:space:]]*\|[[:space:]]*(ba)?sh$	deny-once
 no-unprompted-account-traffic	Bash	command	(^|[;&|(`])[[:space:]]*(python[0-9.]*|node|deno|bun|ruby|perl)[[:space:]].*(requests\.(get|post|put|delete|head|Session)|urllib|httpx|aiohttp|urlopen|fetch\(|http\.client|XMLHttpRequest)	localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0	deny-once
 no-unprompted-account-traffic	WebFetch|WebSearch|mcp__exa__.*	none	.	-	note-once
-no-unprompted-account-traffic-personal	Bash	command	(^|[;&|(`])[[:space:]]*(curl|wget|ssh|scp|rsync|nc|gh[[:space:]]+api)[[:space:]]	localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0|^curl -fsSL https://(claude\.ai/install\.sh|raw\.githubusercontent\.com/Homebrew/install/HEAD/install\.sh)[[:space:]]*\|[[:space:]]*(ba)?sh$	deny-once
+no-unprompted-account-traffic-personal	Bash	command-unquoted	(^|[;&|(`])[[:space:]]*(curl|wget|ssh|scp|rsync|nc|gh[[:space:]]+api)[[:space:]]	localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0|^curl -fsSL https://(claude\.ai/install\.sh|raw\.githubusercontent\.com/Homebrew/install/HEAD/install\.sh)[[:space:]]*\|[[:space:]]*(ba)?sh$	deny-once
 no-unprompted-account-traffic-personal	Bash	command	(^|[;&|(`])[[:space:]]*(python[0-9.]*|node|deno|bun|ruby|perl)[[:space:]].*(requests\.(get|post|put|delete|head|Session)|urllib|httpx|aiohttp|urlopen|fetch\(|http\.client|XMLHttpRequest)	localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0	deny-once
 no-unprompted-account-traffic-personal	WebFetch|WebSearch|mcp__exa__.*	none	.	-	note-once
 messages-between-sessions	SendMessage	to	.	^main$	deny-once	main
 asking-for-decisions	AskUserQuestion	none	.	-	note-once
-absolute-paths-for-deletion	Bash	command	(^|[;&|(`])[[:space:]]*(rm|rmdir|unlink|trash)[[:space:]]	git[[:space:]]+rm	note-once
+absolute-paths-for-deletion	Bash	command-unquoted	(^|[;&|(`])[[:space:]]*(rm|rmdir|unlink|trash)[[:space:]]	git[[:space:]]+rm	note-once
 decide-file-location-and-format-by-reader	Write	file_path	^(/private)?/tmp/|/scratchpad/|^/var/folders/|^/private/var/folders/	-	note-once
 decide-file-location-and-format-by-reader	Write	file_path	\.md$	/(\.claude|memory)/	note-once
 persist-useful-tooling	Write	file_path	(/tmp/|/scratchpad/|/var/folders/).*\.(sh|zsh|py|js|rb)$	-	note-once
@@ -31,10 +33,10 @@ shell-scripts	Bash	command	(^|[;&|(`])[[:space:]]*(bash|sh)[[:space:]]+[^-[:spac
 no-hardcoded-paths	Write|Edit	content	/(Users|home)/[a-z][a-zA-Z0-9_.-]*/	-	note-once
 never-truncate-before-reading	Bash	command	open\([^)]*,[[:space:]]*['"]w['"]	-	note-once
 never-truncate-before-reading	Write	content	open\([^)]*,[[:space:]]*['"]w['"]	-	note-once
-commit-only-your-paths	Bash	command	(^|[;&|(`])[[:space:]]*git[[:space:]]+(-C[[:space:]]+[^[:space:]]+[[:space:]]+)?commit([[:space:]]|$)	[[:space:]]--[[:space:]]+[^[:space:]-]	deny-once
+commit-only-your-paths	Bash	command-unquoted	(^|[;&|(`])[[:space:]]*git[[:space:]]+(-C[[:space:]]+[^[:space:]]+[[:space:]]+)?commit([[:space:]]|$)	[[:space:]]--[[:space:]]+[^[:space:]-]	deny-once
 run-tests-before-the-commit-command	Bash	command	\|[[:space:]]*(tail|head|grep)([[:space:]][^|;&]*)?&&.*git[[:space:]]+(-C[[:space:]]+[^[:space:]]+[[:space:]]+)?commit([[:space:]]|$)	-	deny-once
 read-the-test-exit-code	Bash	command	(^|[;&|(`])[[:space:]]*([A-Z_]+=[^[:space:]]*[[:space:]]+)*((uv|poetry|pipenv)[[:space:]]+run[[:space:]]+|npx[[:space:]]+|bunx[[:space:]]+|(zsh|bash|sh|python[0-9.]*)[[:space:]]+)?(pytest|py\.test|python[0-9.]*[[:space:]]+-m[[:space:]]+(pytest|unittest)|(npm|pnpm|yarn|bun)([[:space:]]+run)?[[:space:]]+test|vitest|jest|go[[:space:]]+test|cargo[[:space:]]+test|swift[[:space:]]+test|xcodebuild([^|;&]|>&|&>)*[[:space:]]test|make[[:space:]]+(test|check)|rspec|deno[[:space:]]+test|project-lifecycle[[:space:]]+test|[^[:space:]|;&]*tests?/[^[:space:]|;&]+\.(sh|zsh|py)|[^[:space:]|;&]*test[^[:space:]|;&/]*\.(sh|zsh))([^|;&]|>&|&>)*\|[[:space:]]*(tail|head|grep)([[:space:]]|$)	pipefail|PIPESTATUS|git[[:space:]]+(-C[[:space:]]+[^[:space:]]+[[:space:]]+)?commit([[:space:]]|$)	note-once
-devices-through-adb-reconnect	Bash	command	(^|[;&|(`/])[[:space:]]*adb[[:space:]]	-	deny-once
+devices-through-adb-reconnect	Bash	command-unquoted	(^|[;&|(`/])[[:space:]]*adb[[:space:]]	-	deny-once
 external-drive-mount-points	Bash	command	(^|[;&|(`])[[:space:]]*(ls|diskutil|df)[[:space:]].*(/Volumes|list|info|external)|grep[^;&|]*/Volumes	-	note-once
 drive-mac-ui-through-agent-ui-clicker	Bash	command	osascript.*System Events|(^|[;&|(`])[[:space:]]*(cliclick|screencapture)[[:space:]]	agent-ui-clicker	note-once
 sign-a-script-app-for-permission-grants	Bash	command	(^|[;&|(`])[[:space:]]*osacompile[[:space:]]|codesign[^;&|]*[[:space:]]-s[[:space:]]+-([[:space:]]|$)	-	note-once
@@ -47,8 +49,8 @@ tools-that-change-the-owners-data	Bash	command	project-lifecycle[[:space:]].*ini
 tools-that-change-the-owners-data	Write|Edit	content	os\.remove\(|\.unlink\(|shutil\.rmtree|\brmtree\(|removeItem\(|DirAccess\.remove|fs\.rm(Sync)?\(	-	note-once
 tools-that-change-the-owners-data	Bash	command	lsof[^;&]*\|[[:space:]]*(xargs[[:space:]]+([^|;&[:space:]]+[[:space:]]+)*)?kill|kill[^;&|]*(\$\(|`)[[:space:]]*lsof	sTCP:LISTEN	deny-once
 spotlight-runs-in-siri-ai	Bash	command	(pgrep|pkill|killall|launchctl|grep)[^;&]*[Ss]potlight	-	note-once
-zsh-log-builtin	Bash	command	(^|[;&|(`])[[:space:]]*log[[:space:]]+(show|stream|collect|stats|config)([[:space:]]|$)	-	note-once
+zsh-log-builtin	Bash	command-unquoted	(^|[;&|(`])[[:space:]]*log[[:space:]]+(show|stream|collect|stats|config)([[:space:]]|$)	-	note-once
 link-tool-into-bin	Bash	command	(^|[;&|(])[[:space:]]*ln[[:space:]]+-[a-zA-Z]*s[a-zA-Z]*[[:space:]]+[^;&|]+[[:space:]]+["']?(~|\$HOME|\$\{HOME\}|/(Users|home)/[^/[:space:]]+)/bin(/[^[:space:];&|"']*)?["']?[[:space:]]*($|[;&|)])	-	deny-once
-give-a-wait-for-a-line-an-exit	Bash	command	(^|[;&|(`{])[[:space:]]*until[[:space:]]+(grep|rg|ugrep)[[:space:]]+-[a-zA-Z]*q	kill -0	note-once
+give-a-wait-for-a-line-an-exit	Bash	command-unquoted	(^|[;&|(`{])[[:space:]]*until[[:space:]]+(grep|rg|ugrep)[[:space:]]+-[a-zA-Z]*q	kill -0	note-once
 fix-notes	Bash	command	(^|[;&|(`])[[:space:]]*defaults[[:space:]]+(-currentHost[[:space:]]+)?(read|write|delete|import|export)[[:space:]]|(^|[;&|(`])[[:space:]]*agent-ui-clicker[[:space:]]|x-apple\.systempreferences|PlistBuddy[[:space:]]	-	note-once
 restart-frozen-iterm	Bash	command	(killall|pkill)[^;&|]*[iI][tT]erm|kill[^;&|]*\$\(pgrep[^)]*[iI][tT]erm|tell application[^;&|]*(iTerm|com\.googlecode\.iterm2)[^;&|]*to quit|(^|[;&|(`/])[[:space:]]*it2[[:space:]]+(session|tab|window)[[:space:]]+close	CC_SESSIONS_RESTART_ITERM	deny-once

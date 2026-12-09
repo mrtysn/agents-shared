@@ -13,6 +13,27 @@ block	Bash	{"command":"swift run MyApp"}
 block	Bash	{"command":"osascript -e tell"}
 pass	Bash	{"command":"godot --headless --path game"}
 pass	Bash	{"command":"ls open-source"}
+# --- command-unquoted: a separator inside a quoted string is not a command position
+pass	Bash	{"command":"grep -nE \"foo|open the PR\" notes.md"}
+pass	Bash	{"command":"git commit -m \"(open the page) after the fix\" -- notes.md"}
+pass	Bash	{"command":"echo \"x | open y\""}
+pass	Bash	{"command":"grep -n 'a;open b' notes.md"}
+pass	Bash	{"command":"echo \"say \\\"hi\\\" | open y\""}
+pass	Bash	{"command":"git commit -m \"fix (rm foo) and curl | ssh\" -- notes.md"}
+pass	Bash	{"command":"echo 'adb | log show' | cat"}
+block	Bash	{"command":"grep -q x f && open page.html"}
+block	Bash	{"command":"cd /x && open page.html"}
+block	Bash	{"command":"echo \"a b\" | open page.html"}
+block	Bash	{"command":"echo 'x'; open -g Foo.app"}
+block	Bash	{"command":"echo \"$(open page.html)\""}
+block	Bash	{"command":"zsh -c \"(open page.html)\""}
+block	Bash	{"command":"zsh -c \"cd x && open page.html\""}
+block	Bash	{"command":"sudo bash -lc 'cd x && open page.html'"}
+block	Bash	{"command":"eval \"cd x; open page.html\""}
+block	Bash	{"command":"echo \"don't\" && open page.html"}
+block	Bash	{"command":"cat <<EOF\ndon't\nEOF\nopen page.html"}
+block	Bash	{"command":"\"/Applications/My App.app/Contents/MacOS/app\" --x"}
+block	Bash	{"command":"git -C \"/a b/c\" commit -m \"msg\""}
 pass	Bash	{"command":"ls /Applications/Safari.app"}
 pass	Bash	{"command":"cd /Users/someone/dev/godot-notes && ls"}
 pass	Bash	{"command":"grep -r firefox notes.md"}
