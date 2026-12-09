@@ -7,7 +7,8 @@
 #   - a staged text file holding both a `<<<<<<< ` and a `>>>>>>> ` line (an unresolved merge,
 #     such as a sync conflict) is refused;
 #   - a commit touching claude/, hooks/, scripts/check-skills.zsh or claude/skill-groups.json runs
-#     scripts/check-skills.zsh, and its problems refuse the commit.
+#     scripts/check-skills.zsh, and its problems refuse the commit. Before that check it runs
+#     scripts/prune-dangling-links.zsh, which drops links whose source was removed upstream.
 # Bypass for one commit only when the user says so: git commit --no-verify.
 set -uo pipefail
 
@@ -29,6 +30,8 @@ if (( ${#conflicted} )); then
 fi
 
 if (( ${staged[(I)claude/*]} || ${staged[(I)hooks/*]} || ${staged[(I)scripts/check-skills.zsh]} )); then
+  # A link left behind by a command, skill, rule or hook removed upstream would fail the check below.
+  zsh $root/scripts/prune-dangling-links.zsh $root ${CLAUDE_CONFIG_DIR:-$HOME/.claude}
   if ! out=$(zsh $root/scripts/check-skills.zsh 2>&1); then
     # Only the !! problem lines: warnings and the summary do not refuse a commit.
     print -r -- "$out" | grep -E '^!!' >&2

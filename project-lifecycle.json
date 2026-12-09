@@ -171,6 +171,12 @@
       ]
     },
     {
+      "name": "prune dangling links",
+      "run": [
+        "scripts/tests/test-prune-dangling-links.zsh"
+      ]
+    },
+    {
       "name": "skill-group splits",
       "run": [
         "scripts/tests/test-skill-group-splits.zsh"

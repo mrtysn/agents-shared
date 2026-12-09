@@ -146,7 +146,17 @@ for p in $ROOT/claude/skills/personal/*(N/) $ROOT/claude/rules/personal/*.md(N);
 done
 for k in skills rules commands hooks; do
   for l in $CFG/$k/*(N@); do
-    [[ $(readlink $l) == $ROOT/* && ! -e $l ]] && fail $l "dangling link into this checkout"
+    if [[ $(readlink $l) == $ROOT/* && ! -e $l ]]; then
+      rel=${$(readlink $l)#$ROOT/}
+      gone=$(git -C $ROOT log -1 --format='%h %ad %s' --date=short --diff-filter=D -- $rel 2>/dev/null || true)
+      if git -C $ROOT cat-file -e HEAD:$rel 2>/dev/null; then
+        fail $l "dangling link into this checkout: its source $rel is tracked but missing from the working tree; restore it (git checkout -- $rel)"
+      elif [[ -n $gone ]]; then
+        fail $l "dangling link into this checkout: its source $rel was removed in $gone; run scripts/init-global.sh to drop the link, or restore the source"
+      else
+        fail $l "dangling link into this checkout: its source $rel is not there and git has no commit removing it; run scripts/init-global.sh"
+      fi
+    fi
   done
 done
 

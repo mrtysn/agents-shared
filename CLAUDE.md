@@ -64,7 +64,7 @@ Command instructions here. Use $ARGUMENTS for user-provided arguments.
 2. Add frontmatter with description
 3. Write clear, imperative instructions
 4. Optionally add supporting files (references, templates)
-5. Commits are gated: `scripts/init-global.sh` installs `scripts/pre-commit-check.zsh` as this repo's pre-commit, which refuses conflict markers and runs `check-skills.zsh` when `claude/` changes. Run `project-lifecycle test` before committing a skill: `scripts/check-skills.zsh` checks every skill's layout and frontmatter, the rules' links, and the `~/.claude` symlinks.
+5. Commits are gated: `scripts/init-global.sh` installs `scripts/pre-commit-check.zsh` as this repo's pre-commit, which refuses conflict markers and, when `claude/` changes, first drops links in `~/.claude` whose source is gone (`scripts/prune-dangling-links.zsh`; it never relinks, so run `scripts/init-global.sh` when a source returns) and then runs `check-skills.zsh`. Run `project-lifecycle test` before committing a skill: `scripts/check-skills.zsh` checks every skill's layout and frontmatter, the rules' links, and the `~/.claude` symlinks.
 
 **Naming:** Use lowercase kebab-case (e.g., `my-skill/SKILL.md` → `/my-skill`).
 

@@ -18,7 +18,7 @@ r=$work/repo
 mkdir -p $r/scripts $r/claude/skills/demo
 git -C $r init -q -b main
 git -C $r config core.hooksPath /dev/null
-cp $as/scripts/pre-commit-check.zsh $as/scripts/sync-external-skills-reviewed.zsh $r/scripts/
+cp $as/scripts/pre-commit-check.zsh $as/scripts/sync-external-skills-reviewed.zsh $as/scripts/prune-dangling-links.zsh $r/scripts/
 print -r -- '#!/usr/bin/env bash
 # fake sync: appends a line, or writes conflict markers when asked
 if [ "${1:-}" = conflict ]; then printf "<<<<<<< local\na\n=======\nb\n>>>>>>> upstream@1\n" > claude/skills/demo/SKILL.md
