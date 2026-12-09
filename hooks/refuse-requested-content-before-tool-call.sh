@@ -279,9 +279,13 @@ elif [ "$KIND" = either ]; then
 cat >&2 <<MSG
 BLOCKED: the user asked which of two ways to go, and you answered: asking them to choose now hands their own question back to them. Do not offer the options, the recommended one included. End this turn with your answer as plain text and no tool call; they reply if they disagree. Anything else unfinished is one plain line in that text, with no offer.
 MSG
+elif [ "$KIND" = draft ] && [ "$TOOL" = AskUserQuestion ]; then
+cat >&2 <<MSG
+BLOCKED: you wrote a fenced block before a question. Text before a tool call can be collapsed on the user's screen to one line. If the block is what the question is about (a sketch, a layout, a wording), move it into the question, an option's preview or the question text, and re-issue the call now. If it is a message for the user to copy, end this turn on it with no tool call. Never promise the question for a later message: you write only after the user does.
+MSG
 elif [ "$KIND" = draft ]; then
 cat >&2 <<MSG
-BLOCKED: you wrote a copy-ready draft (a fenced code block) in the same turn as a tool call. Text before a tool call can be collapsed on the user's screen to one line, so the draft may never be seen. End this turn with the draft as the last text and no tool call; do the tool work in the next turn.
+BLOCKED: you wrote a copy-ready draft (a fenced code block) in the same turn as a tool call. Text before a tool call can be collapsed on the user's screen to one line, so the draft may never be seen. End this turn with the draft as the last text and no tool call; the work waits for the user's reply and is never announced for later.
 MSG
 else
 cat >&2 <<MSG

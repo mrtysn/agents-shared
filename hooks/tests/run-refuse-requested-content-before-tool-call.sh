@@ -59,6 +59,7 @@ check() {
         [ "$VERBOSE" = 1 ] && printf 'ok    %s\n' "$name"
         remedy='End this turn with the content as plain text and no tool call'
         [ "$kind" = draft ] && remedy='End this turn with the draft as the last text and no tool call'
+        [ "$kind" = draft ] && [ "$tool" = AskUserQuestion ] && remedy='move it into the question'
         [ "$kind" = work ] && remedy='Deliver the requested content as text first'
         [ "$kind" = question ] && remedy='Reply to it in text first'
         [ "$kind" = either ] && remedy='End this turn with your answer as plain text and no tool call'

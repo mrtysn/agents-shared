@@ -189,3 +189,13 @@ picked the fix from a proposal that showed the wording: a plain question now end
 unless the reply names work of the agent's own still undone (`hooks/plain-question-pattern.txt`,
 `hooks/own-pending-work-pattern.txt`). Replayed on the 147, the change passes 26: it removes 17 of the 46 that only
 produced noise and loses 9 the survey counts as helpful, of which 1 to 2 were real help.
+
+Dec 9 2026, keep-mac-awake: an agent wrote a layout sketch in a fenced block and then called
+AskUserQuestion. `hooks/refuse-requested-content-before-tool-call.sh` refused the call and told it
+to "do the tool work in the next turn", so it ended the reply announcing the question for later,
+which never comes, since the agent writes only after the user does. The Stop hook let the turn
+through because it counted the refused question as asked, and its pattern for a promised question
+did not match the wording. The refusal now says to move the block into the question and ask at
+once, the Stop hook no longer counts a hook-refused question, and it refuses a first-person promise
+to ask later while nothing of the session is still running. The rule line that said the proceed
+question "comes in the next turn" now says it is asked after the user's reply and never announced.

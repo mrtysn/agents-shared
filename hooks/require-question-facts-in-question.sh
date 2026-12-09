@@ -195,14 +195,14 @@ if [ -n "$RESOLVED" ]; then
                 HINT=""
                 [ -n "$JOIN" ] && HINT=" If it is the end of the absolute path \"$JOIN\", send that path in a visible reply before the question: a path with spaces counts as one path only when it exists on disk or was sent word for word."
                 cat >&2 <<MSG
-BLOCKED: this question names a relative path ($P). A question stands alone, and the user opens this kind of file outside the terminal, where a relative path leads nowhere. Use the absolute path in the question text, and send it in a visible reply before the question.$HINT If this hook refuses the same question a second time, put the facts and the decision in a plain reply.
+BLOCKED: this question names a relative path ($P). A question stands alone, and the user opens this kind of file outside the terminal, where a relative path leads nowhere. Use the absolute path in the question text, and send it in a visible reply before the question.$HINT If this hook refuses the same question a second time, write the absolute path as a plain-text line (no code block) before the question, then re-issue it.
 MSG
                 exit 2 ;;
         esac
         cat >&2 <<MSG
 BLOCKED: the file this question rests on was never sent as an absolute path in visible text: $WHY. Text in thinking never reaches the user, and a report written in the same message as this question can be stored as a thinking summary with no text block.
 
-What this hook checks: the absolute path appears in a visible assistant text block written since the user's last typed prompt or answered question (a question this hook refused does not count as an answer). Use the absolute path in the question as well (docs/on-demand/asking-for-decisions.md, absolute-paths-for-handoff). If refused twice, put the facts and the decision in a plain reply and let the user answer in text.
+What this hook checks: the absolute path appears in a visible assistant text block written since the user's last typed prompt or answered question (a question this hook refused does not count as an answer). Use the absolute path in the question as well (docs/on-demand/asking-for-decisions.md, absolute-paths-for-handoff). If refused twice, write the absolute path as a plain-text line (no code block) before the question, then re-issue it.
 MSG
         exit 2
     done <<PATHLIST
@@ -220,7 +220,7 @@ BLOCKED: this question points at "$WORD", but you have sent no visible text sinc
 
 Each question stands alone (docs/on-demand/asking-for-decisions.md). Do one of:
   - put the facts inside the question text itself (the list, the table's rows, what is at stake), then re-issue the call
-  - send them in a plain reply that ends without a question, and ask in the next turn
+  - write them as visible plain text (no code block) first, then re-issue the call
   - for a long or visual decision, use an HTML decision form (/new-html-page, decision-form mode)
 If the user's last answer asked for output ("list me them in a table"), send that output in a reply before asking anything.
 MSG
