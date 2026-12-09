@@ -32,7 +32,8 @@ for k in skills rules commands hooks; do
     rel=${target#$root/}
     # The index, not HEAD: in a pre-commit hook it is the tree being committed, so a source this very
     # commit removes counts as gone.
-    if git -C $root cat-file -e :$rel 2>/dev/null; then
+    # ls-files, not cat-file: a skill or mod source is a folder, which cat-file :<dir> rejects.
+    if git -C $root ls-files --error-unmatch -- $rel >/dev/null 2>&1; then
       print -u2 "kept: $l -> $rel is tracked but missing from the working tree; restore it, or run scripts/init-global.sh"
     else
       rm -- $l

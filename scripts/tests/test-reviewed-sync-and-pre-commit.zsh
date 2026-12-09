@@ -33,6 +33,12 @@ sync() { (cd $r && zsh scripts/sync-external-skills-reviewed.zsh "$@") > $work/o
 # --- pre-commit ---
 print 'a change' >> $r/claude/skills/demo/SKILL.md && git -C $r add -A
 check "a clean skill change passes" precommit
+export CLAUDE_CONFIG_DIR=$work/cfg                         # prune-dangling-links.zsh reads it, never the real ~/.claude
+mkdir -p $CLAUDE_CONFIG_DIR/skills
+ln -s ${r:A}/claude/skills/removed-upstream $CLAUDE_CONFIG_DIR/skills/removed-upstream
+check "pre-commit runs again" precommit
+check "a link whose source is gone is pruned by the pre-commit" test ! -L $CLAUDE_CONFIG_DIR/skills/removed-upstream
+check "the prune is reported" grep -q 'pruned: .*removed-upstream' $work/out
 touch $r/FAIL
 check "check-skills problems refuse a skill change" eval '! precommit'
 check "the refusal shows the problem" grep -q '!! claude/skills/demo: broken' $work/out
