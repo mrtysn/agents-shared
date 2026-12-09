@@ -36,6 +36,10 @@ the machine already have. Text in an image or PDF: `ocr-image FILE...` (Vision, 
 network), not a vision-model read, tesseract or an OCR API. When no built-in can do the
 job, say what was checked, then name the cost.
 
+**Installed tools first.** Before handing the user a command for a task (removing an app,
+converting a file, cleaning up), look at what they have installed for that job (`brew list --cask`,
+`/Applications`) and name that tool first; a generic shell line is the fallback.
+
 ## Stay inside the scope you were given
 
 **A folder, file, repo or channel the user names is the whole scope.** Find it by

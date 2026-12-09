@@ -28,3 +28,9 @@ not the read, was the failure. The paragraph on a secret read by accident and
 Dec 6 2026, notebook: told to look in one named folder of an external drive, the agent rooted a
 `find` at the parent that holds several unrelated folders. The owner: "dont search my disk other
 than the [named] folder man". The section "Stay inside the scope you were given" came of it.
+
+Dec 9 2026, notebook: asked why a package-manager update step hung on one app, the agent handed over a
+`sudo rm -rf` line while a cleaner app was already installed, and the owner asked why that tool was not
+used. The paragraph "Installed tools first" came of it. The same session's other miss, stating a cause from
+another machine's Brewfile without checking which layer applied here, is covered by "verify before
+recommending" in answer-shape.md.
