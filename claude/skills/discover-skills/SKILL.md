@@ -141,7 +141,7 @@ sources reads identically to a thorough thirteen unless the count says otherwise
 Do not install anything. If the user wants one installed, they'll say so. Read the full
 skill from the source first by any route. Three targets, by commitment:
 
-- **Into a group (default for a found skill):** `agents-shared/claude/skills/<group>/skills/<name>/` via the external-skill convention (`source.json` + `--establish-base`). The group can be switched off per project with `claude plugin disable <group>@skills-dir`, so an unproven skill sits at arm's reach rather than in every session.
+- **Into a group (default for a found skill):** vendored by `/update-external-skills` → *Add a new skill*, the only install route (never upstream's plugin or installer). A new group starts off everywhere and is switched on per repo, so an unproven skill sits at arm's reach rather than in every session.
 - **Single session only:** no install — fetch the SKILL.md into scratchpad, read it, follow it.
-- **Flat, always on:** `agents-shared/claude/skills/<name>/`, same convention, for a single skill wanted in every session.
+- **Flat, always on:** the same route with `--flat`, for a single skill wanted in every session.
 

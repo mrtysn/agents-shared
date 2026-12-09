@@ -91,8 +91,8 @@ an existing file needs no re-run, but a new or removed directory does.
 Skills sourced from external repos follow a convention. A pack of them lives in a
 group — `claude/skills/<group>/` with a `.claude-plugin/plugin.json` and the skills
 under `<group>/skills/<name>/` — which Claude Code loads as the plugin `<group>@skills-dir`
-and can enable per project (see README, *Skill Groups*). A single external skill stays
-flat. Either way each skill carries:
+and can enable per project (see README, *Skill Groups*). A single external skill goes in a
+group too, unless it is wanted in every session; then it stays flat. Either way each skill carries:
 
 ```
 claude/skills/[<group>/skills/]<skill-name>/
@@ -126,7 +126,11 @@ as conflict markers in the working file and reported — never silently lost.
 - `files` — optional, skill-dir-relative list of every vendored file. Defaults to `["SKILL.md"]`. List only upstream-tracked files; local-only artifacts (`.venv/`, gitignored) are never listed and never touched.
 - `ignore` — optional, skill-dir-relative globs for upstream files deliberately not vendored. They stay out of the drift report and out of `--adopt-listing`. A file already in `files` is never dropped by `ignore`.
 
-**Adding a new external skill** (`scripts/vendor-upstream-skill.py <owner/repo> <path/to/SKILL.md> --group <name>|--flat` does all of this in one go; by hand:)
+**Adding a new external skill.** This is the only way a third-party skill is installed: never
+upstream's plugin or installer, never a repo's `.claude/skills/`. The procedure, with its safety
+read, is `/update-external-skills` → *Add a new skill*.
+(`scripts/vendor-upstream-skill.py <owner/repo> <path/to/SKILL.md> --group <name>|--new-group <name> --description TEXT|--flat`
+does all of this in one go; by hand:)
 1. Copy the upstream skill's files into `claude/skills/<name>/`, or into `claude/skills/<group>/skills/<name>/` for a pack
 2. Create `source.json` with `repo`, `path`, the current `commit` SHA, and (if multi-file) `files`
 3. Establish the pristine base: `bash scripts/sync-external-skills.sh --establish-base <name>` — fetches the files at the pinned commit into `.upstream/` and captures any local edits as `override.patch`

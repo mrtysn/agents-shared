@@ -16,5 +16,7 @@ skill once the reload shows in the conversation.
   `--off --reason "…"` unless the work needs it.
 - `--list` shows this repo's recorded switches; `scripts/report-skill-group-use.py --repo .` lists
   every group and its state here.
+- A third-party skill is never installed with `claude plugin install` or `/plugin marketplace add`:
+  it is vendored into agents-shared (`update-external-skills` skill, *Add a new skill*).
 
 Provenance: [docs/provenance/enable-skill-groups.md](../provenance/enable-skill-groups.md).

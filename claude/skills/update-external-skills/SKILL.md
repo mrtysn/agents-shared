@@ -1,5 +1,5 @@
 ---
-description: Update the vendored third-party skills from upstream, preserving local overrides through a 3-way merge. Use when the user asks to update, sync, or refresh external skills, or asks which skills are behind upstream.
+description: Add a third-party skill by vendoring it, or update the vendored ones from upstream, preserving local overrides through a 3-way merge. Use when the user asks to install or add a third-party skill or skill pack, to update, sync, or refresh external skills, or asks which skills are behind upstream.
 argument-hint: [skill-or-group-name]
 allowed-tools: Bash, Read, Edit
 ---
@@ -12,6 +12,29 @@ the model (`.upstream/` base, `override.patch`, 3-way merge) is in CLAUDE.md und
 
 `$ARGUMENTS` is an optional skill name or group (`gamedev`, `interface:better-ui`).
 Empty means every external skill.
+
+## Add a new skill
+
+**A third-party skill is installed one way only: vendored here with
+`scripts/vendor-upstream-skill.py`.** Never with upstream's plugin, marketplace, installer or
+`npx` line, and never into a repo's own `.claude/skills/`. "Install X skill" is the order to do
+this now; no question about the route is asked.
+
+1. List upstream's tree once and find the `SKILL.md` paths of the pack.
+2. Read every file to be vendored and check it as `discover-skills` → *Evaluating candidates*
+   says (what it runs, what it sends out, its allowed-tools). Report what is flagged; vendor
+   nothing that executes remote code or hides actions from the user.
+3. Vendor into a group, even a single skill: an existing one with `--group <name>`, or a new one
+   with `--new-group <name> --description "<what the group holds>"`, which starts off
+   everywhere. Several skills of one repo go in one `--plan` run. `--flat` only for a single
+   skill the user wants in every session. Run it with `--dry-run` first.
+4. Upstream parts outside the skill folders (hooks, plugin manifest, status line, installers,
+   telemetry) are not vendored. Say in one line what that leaves out ("runs only when called;
+   its session-start hook and per-turn ledger are not installed").
+5. A new group or flat skill needs `bash scripts/init-global.sh`; a skill added to an existing
+   group is live at once. Then `project-lifecycle test`, commit and push.
+6. Switch a new group on where it is wanted with `enable-skill-group.zsh`
+   (`docs/on-demand/enable-skill-groups.md`).
 
 ## Traffic first
 
