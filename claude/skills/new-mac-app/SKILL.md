@@ -1,15 +1,27 @@
 ---
-description: Start a new macOS app on the project-lifecycle pipeline — a Swift/AppKit app on the shared MacAppBase package that already builds, self-tests and reports — then create its GitHub repo. Use when the user asks for a new Mac app, menu bar app, or a native window over a local tool.
+description: Build a macOS app on the project-lifecycle pipeline — a Swift/AppKit app on the shared MacAppBase package that already builds, self-tests and reports — with the feature the user asked for, installed and open, then create its GitHub repo. Use when the user asks for a new Mac app, menu bar app, a GUI, a window, a button or a dashboard over a local tool, script or its data ("how do I get a GUI for this", "a button to run it", "show the results somewhere"), before proposing a local server page or any other form for it.
 argument-hint: [app name] [window|menu-bar|webview] [--login-agent] [icon]
 allowed-tools: Bash, Read, Write, Edit, AskUserQuestion, Skill
 ---
 
 # New Mac App Skill
 
-Scaffold a macOS app with `project-lifecycle init mac-app`, prove it builds and passes its
-self-test, then hand the directory to `/new-repo`. The templates live in project-lifecycle
-(`project_lifecycle/init.py`); this skill only asks what a person must decide and runs the
-command. Any agent can run the command without this skill.
+Scaffold a macOS app with `project-lifecycle init mac-app`, build the feature the user asked
+for into it, install it and open it, then hand the directory to `/new-repo`. The templates live
+in project-lifecycle (`project_lifecycle/init.py`); this skill asks what a person must decide and
+runs the commands. Any agent can run the commands without this skill.
+
+**Done is the app installed, open and doing what was asked**, never an empty scaffold with a
+list of files to edit next. Size the work by that: the scaffold, build, self-test, signing,
+install and icon are already done by `init`, so a GUI over a local tool costs the feature
+alone.
+
+## 0. New app, or a window in one that exists
+
+Before asking anything else, run `project-lifecycle fleet` and read the installed apps. When an
+existing app already covers the area (a session app, a phone app, a repo's own tool), the
+request is a window or menu item added there, not a new app: say which app and why, and ask
+with AskUserQuestion (add to that app first, recommended when it fits; new app second).
 
 ## Required inputs (ask if missing)
 
@@ -45,16 +57,23 @@ Do not ask about the repo here; `/new-repo` asks its own questions.
        project-lifecycle init mac-app --name "<App Name>" --shape <window|menu-bar|webview> [--url <https://…>] [--login-agent] [--tool <slug>] --icon-symbol <sf-symbol> --icon-color "#RRGGBB"
 
    Relay the files it wrote.
-3. **Prove it**: `project-lifecycle test` must pass (it compiles the app against the shared
-   package and runs the self-test). If the first compile fails with "cannot find 'Reporter' in
-   scope", run it once more: SwiftPM replans on the second build. Any other failure is reported
-   as is.
-4. **Repo**: invoke `/new-repo` with the Skill tool, passing the slug and a one-line
-   description built from the app name and shape. It handles identity, visibility, license
-   and the push.
-5. **Report**: the directory (absolute path), the slug, the three files to edit next
-   (`mac/main.swift` for the app, `project-lifecycle.json` for the agent, `CLAUDE.md`),
-   and the two commands: `project-lifecycle install`, `project-lifecycle status`.
+3. **Prove the scaffold**: `project-lifecycle test` must pass (it compiles the app against the
+   shared package and runs the self-test). A failure is reported as is.
+4. **Build the feature** the user asked for, in `mac/main.swift` and the files it grows. Every
+   control gets a self-test check (the repo's `CLAUDE.md` says so); `project-lifecycle test`
+   passes again after it. An app over a script in another repo runs that script and shows its
+   output; the script stays the one source of truth for its own rules (limits, guards, state),
+   which the app reads and shows, never copies.
+5. **Look at it**: render the window offscreen and read the images with the Read tool, light
+   and dark, as the visual-check rule requires. Fix what reads badly and render again.
+6. **Install and open**: `project-lifecycle install`, then open it for the user with
+   `open-app-for-user ~/Applications/<App Name>.app` (an app the user is meant to use, never
+   `quiet-open` or a plain `open`). Check `project-lifecycle status` shows exactly one copy running, the new
+   build.
+7. **Repo**: invoke `/new-repo` with the Skill tool, passing the slug and a one-line
+   description of what the app does. It handles identity, visibility, license and the push.
+8. **Report**: what the app does, the directory (absolute path), that it is installed and
+   open, and what the self-test and the render checked.
 
 ## What the scaffold already does
 
@@ -74,8 +93,9 @@ Do not ask about the repo here; `/new-repo` asks its own questions.
   calls asks for the login password after every rebuild. Write and read it through
   `/usr/bin/security` (the token on `security -i`'s stdin, never in arguments); any program running
   as the user can then read it the same way, so say that to the user.
-- **Never launch the app yourself to check it**; the self-test is the check. A windowed app
-  takes focus, and `quiet-open` cannot run one that quits when its window is hidden.
+- **Never launch the app to check it**; the self-test and the offscreen render are the checks. A
+  windowed app takes focus, and `quiet-open` cannot run one that quits when its window is
+  hidden. Step 6 opens it once, finished, for the user to use.
 - **The name is the user's**: never pick an app name, and never rename one to make the slug
   nicer; use `--tool` for that.
 - **`init` on a non-empty directory**: it only refuses when one of its own files exists, so a

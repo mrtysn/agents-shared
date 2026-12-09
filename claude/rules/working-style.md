@@ -40,6 +40,12 @@ job, say what was checked, then name the cost.
 converting a file, cleaning up), look at what they have installed for that job (`brew list --cask`,
 `/Applications`) and name that tool first; a generic shell line is the fallback.
 
+**A GUI for a local tool is a Mac app.** When work calls for a window, a button or a view over a
+local tool, script or its data, open the `new-mac-app` skill before sizing or proposing anything:
+`project-lifecycle init mac-app` already builds, signs, self-tests and installs, so the cost is
+the feature alone, and a window added to an app the user already runs comes first. A local server
+page or a page opened from disk is not the default form.
+
 ## Stay inside the scope you were given
 
 **A folder, file, repo or channel the user names is the whole scope.** Find it by

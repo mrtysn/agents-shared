@@ -34,3 +34,10 @@ Dec 9 2026, notebook: asked why a package-manager update step hung on one app, t
 used. The paragraph "Installed tools first" came of it. The same session's other miss, stating a cause from
 another machine's Brewfile without checking which layer applied here, is covered by "verify before
 recommending" in answer-shape.md.
+
+Dec 9 2026, instagram-extension: asked how to drive a phone capture script from a GUI, the agent proposed
+a local page with a small server and priced a Mac app as two things to maintain, without opening the
+new-mac-app skill, whose template already builds, signs, self-tests and installs. A review of the skill
+found no rule or description phrase that sends an agent there when a GUI comes up. The paragraph "A GUI
+for a local tool is a Mac app" came of it, with GUI phrases in the skill's description and a step that
+checks for an existing app to extend first.
