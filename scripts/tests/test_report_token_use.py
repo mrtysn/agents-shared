@@ -151,6 +151,12 @@ class CostTest(unittest.TestCase):
         v = self.usage(cache_read=1_000_000)
         self.assertAlmostEqual(mod.message_cost("claude-fable-5-1", v), 0.25)
 
+    def test_fable_52_has_its_own_row_not_the_fable_5_one(self):
+        mod = load()
+        v = self.usage(input=1_000_000, cache_read=1_000_000, output=1_000_000)
+        # 8 input + 0.20 read + 40 output per million, output scale 1
+        self.assertAlmostEqual(mod.message_cost("claude-fable-5-2", v, output_scale=1), 48.20)
+
     def test_haiku_55_changes_row_above_100k_prompt_tokens(self):
         mod = load()
         small = mod.message_cost("claude-haiku-5-5", self.usage(input=50_000))

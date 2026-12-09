@@ -80,6 +80,7 @@ def parse_time(text):
 # (model id regex, input, 5-minute write, 1-hour write, cache read, output), dollars per million
 # tokens. First match wins. Haiku 5.5 has a second row above 100,000 prompt tokens.
 PRICES = [
+    (r"^claude-fable-5-2", 8, 10, 16, 0.20, 40),
     (r"^claude-fable-5-1", 10, 12.5, 20, 0.25, 50),
     (r"^claude-fable-5", 10, 12.5, 20, 1, 50),
     (r"^claude-opus-5-5", 4, 5, 8, 0.20, 20),
