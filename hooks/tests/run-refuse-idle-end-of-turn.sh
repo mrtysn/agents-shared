@@ -158,6 +158,11 @@ check "background agent still running"               pass  false "$(prompt 'fix 
 check "question promised for the next message"       block false "$(prompt 'fix it at its source')" "$(bash_call 1)" "$(say $'Three things are open now.\n\nI\'ll ask all three in my next message.')"
 check "next-message promise on a show request"       block false "$(prompt 'show me the open items')" "$(say $'Open: the heading style and the table side.\n\nThe question follows on your next message.')"
 check "next-message phrase only quoted"              pass  false "$(prompt 'why did it say that?')" "$(say 'The hook text told it to write "the question follows on your next message", so it did.')"
+REFUSED_ASK='PreToolUse:AskUserQuestion hook error: [refuse-requested-content-before-tool-call.sh]: BLOCKED: you wrote a copy-ready draft (a fenced code block) in the same turn as a tool call.'
+check "question refused by a hook, then promised for later" block false "$(prompt 'regroup the settings screen')" "$(bash_call 1)" "$(ask)" "$(result toolu_q $REFUSED_ASK)" "$(say $'The layout is above.\n\nNext I\u2019ll ask that, and whether to build the layout.')"
+check "question refused by a hook, then the turn ends idle" block false "$(prompt 'regroup the settings screen')" "$(bash_call 1)" "$(ask)" "$(result toolu_q $REFUSED_ASK)" "$(say 'The layout is above.')"
+check "first-person ask that defers nothing"          pass  false "$(prompt 'add the export')" "$(bash_call 1)" "$(say $'Export added (ab12cd3). I\'ll ask before deleting anything.\n\nNothing left: the export is added.')"
+check "promise to ask once a running agent reports"  pass  false "$(prompt 'review it')" "$(spawn 7)" "$(say $'The review is running. I\'ll ask whether to build it once it reports.')"
 check "Agent call refused by a hook, nothing asked"   block false "$(prompt 'fix the setup')" "$(refused_spawn 1)" "$(bash_call 1)" "$(say 'Fixed in three commits.')"
 check "Agent call refused in an earlier turn"        block false "$(prompt 'vet the plan')" "$(refused_spawn 1)" "$(say 'Nothing left: vetted by hand.')" "$(prompt 'now fix it')" "$(bash_call 1)" "$(say 'Fixed.')"
 check "refused Agent call, then one that launched"   pass  false "$(prompt 'vet the plan')" "$(refused_spawn 1)" "$(spawn 2)" "$(say 'The reviewer is out.')"

@@ -42,7 +42,8 @@
 #     from the prompt first, and a turn that used Edit, Write or NotebookEdit does not pass this way,
 #   - the user's last prompt asked to see content (hooks/show-request-pattern.txt: "list me", "show me", "where is",
 #     "table", or a prompt opening with "explain", "why" or "how come") and the turn ends in 40+ characters of text with no prose offer: content is delivered as the last text
-#     of a turn with no tool call, and the proceed question comes in the next turn (hooks/refuse-requested-content-
+#     of a turn with no tool call, which asks nothing: the proceed question is asked after the user's reply, never
+#     announced in it (hooks/refuse-requested-content-
 #     before-tool-call.sh refuses the same content written before a tool call). Unless the prompt also says to
 #     continue ("list me X and continue", hooks/continue-request-pattern.txt): then the text-only end passes only
 #     when the turn armed something that resumes the work (a ScheduleWakeup, a Monitor, a background Agent or Bash call
@@ -177,7 +178,14 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
        // ([ $scan | splits("(?<=[.!?])\\s+|\\n") | select(test("\\b(I|I.(ll|d|m)|me|my)\\b"))
              | match("if you.?d like|if you want|if you prefer"; "gi") | .string ] | last)
        // "") as $phrase
-    | ([ range(0; $turn | length) as $i | select($turn[$i].label == "RESULT AskUserQuestion") | $i ] | max // -1) as $a
+    # A question promised for later ("Next I will ask that", "I will ask whether"): the agent writes only after the user
+    # does, so it never comes. First person only; judged only while nothing of the session is still running, since a
+    # notification does wake it (2026-12-09: a question a hook refused was followed by such a promise).
+    | ([ $scan | match("\\bi.?(ll| will) ask (you |again )?(it|them|those|that|this|both|whether|which|if|about)\\b"; "gi") | .string ]
+       | last // "") as $promise
+    # A question a PreToolUse hook refused never reached the user, so it does not count as asked.
+    | ([ range(0; $turn | length) as $i | select($turn[$i].label == "RESULT AskUserQuestion"
+           and (($turn[$i].text // "") | test("^\\s*PreToolUse:[A-Za-z_]+ hook error") | not)) | $i ] | max // -1) as $a
     | ([ $turn[$a + 1:][] | select(.group == "calls" or .label == "AGENT-SPAWN" or .label == "SENDMSG") ] | length) as $workAfterAsk
     | ([ $turn[] | select(.group == "calls" or .label == "AGENT-SPAWN" or .label == "SENDMSG" or .label == "ASK") ] | length) as $turnCalls
     # Reports and launches are indexed over the whole transcript: a sub-agent spawned, or resumed, in an earlier
@@ -225,6 +233,7 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
          | { i: $i, tool: .tool } ]) as $denials
     | if $slashQueued then "pass"
       elif ($text | .[(length - 600 | if . < 0 then 0 else . end):] | test("\\b(type|run|enter)s?\\s+`?/[a-z][\\w:-]*(?![\\w:-]|[/.][\\w~])"; "i")) then "pass"
+      elif $phrase == "" and $promise != "" and $pending == 0 and $workflowsPending == 0 then "offer\t\($promise)"
       elif $phrase != "" then
         # An answered question with no work after it: a line that only says the turn waits on the user ("waits for
         # your go") restates the answer and passes; any other prose choice reopens a decision the user just made.
