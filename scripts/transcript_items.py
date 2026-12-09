@@ -17,7 +17,8 @@ content block, in transcript order:
 plus entry-level fields every item carries: session, project, time, cwd, line,
 sidechain, meta, origin, api_error, and for user/assistant entries entry_type
 ("user" or "assistant") and content_kind ("str" when the message content is a
-plain string, "list" when it is a block list). Callers apply their own predicates
+plain string, "list" when it is a block list); assistant entries also carry message_id
+and usage (the API response's token counts, repeated on every row of one message_id). Callers apply their own predicates
 over those fields (what counts as a typed human prompt differs between scripts).
 
 A user or assistant entry with no text, tool call or tool result block
@@ -228,6 +229,11 @@ def items(path, project="", session=None, want=None):
                 continue
             c = (d.get("message") or {}).get("content")
             base["entry_type"] = t
+            if t == "assistant":
+                # One API response is split over several entries, each repeating the same usage;
+                # a caller that sums tokens counts each message_id once.
+                base["message_id"] = (d.get("message") or {}).get("id")
+                base["usage"] = (d.get("message") or {}).get("usage")
             base["content_kind"] = "str" if isinstance(c, str) else "list"
             seen = False
             for group, label, text, extra in blocks(d, t, c, tool_names, keep, want is not None and "thinking" in want):
