@@ -82,6 +82,10 @@ collapsed to one line on the user's screen, and a question box shows its options
 procedure, so steps placed in or before a question are not readable as steps.
 `hooks/refuse-idle-end-of-turn.sh` passes a turn that ends this way.
 
+A list never points at an earlier message ("as before", "replace my step 4"): each later reply
+that gives steps gives the whole list still ahead, numbered from 1, starting where the user is or
+at the start of the list when that is not known.
+
 "A fact only the user holds is asked" covers what the user did or saw before now. It does not
 cover their progress through steps just handed to them.
 

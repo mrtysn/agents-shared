@@ -15,8 +15,9 @@ argument-hint: "[what]"
    what they should see. Write a fallback as an instruction ("if an error shows, send its text"). A step on
    a screen you have not seen says so, and asks for a screenshot if the screen differs.
 6. Explain this session's names, files and state, not what a programmer already knows.
-7. End on the steps. On the next screenshot, say what it shows and give every step still ahead,
-   renumbered from 1. A step that changed is rewritten into the list, never "as before" or
+7. End on the steps. In every later reply that gives steps (a new screenshot, new information),
+   say what changed or what it shows, then give every step still ahead, numbered from 1, each with
+   what they should see. A changed step is rewritten into the list, never "as before" or
    "replace step N".
 
 A plan, scenarios or what you changed, rather than actions of theirs: explain it in order, say which
