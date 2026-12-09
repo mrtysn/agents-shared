@@ -1,6 +1,6 @@
 ---
 description: Build a macOS app on the project-lifecycle pipeline — a Swift/AppKit app on the shared MacAppBase package that already builds, self-tests and reports — with the feature the user asked for, installed and open, then create its GitHub repo. Use when the user asks for a new Mac app, menu bar app, a GUI, a window, a button or a dashboard over a local tool, script or its data ("how do I get a GUI for this", "a button to run it", "show the results somewhere"), before proposing a local server page or any other form for it.
-argument-hint: [app name] [window|menu-bar|webview] [--login-agent] [icon]
+argument-hint: [app name] [window|menu-bar|webview|local-page] [--menu-bar] [--login-agent] [icon]
 allowed-tools: Bash, Read, Write, Edit, AskUserQuestion, Skill
 ---
 
@@ -35,7 +35,11 @@ Ask with AskUserQuestion, in one call, only for what the user will see or type:
    (a menu bar item over a background job; heartbeat every five minutes), or `webview` (a
    window over a web page, local or remote, with `--url`: title-bar Back, Forward, Home and
    Reload, their menu keys, mouse side buttons and swipe come from MacAppStyle's `WebWindow`,
-   never hand-written). Recommend from what the user described.
+   never hand-written), or `local-page` (a window over a page bundled with the app, `web/index.html`,
+   whose buttons run commands the app declares in `declaredCommands()` and stream their output
+   back: the form for a GUI over a script; `--server` when the page needs a local server the app
+   starts and waits for). `--menu-bar` adds a menu bar item with "Open <name>" and the
+   heartbeat to a window, webview or local-page app. Recommend from what the user described.
 3. **Keep it running from login?** — adds a login agent `install` manages. Recommend yes for a
    menu-bar app that watches something, no for a windowed tool.
 
@@ -54,7 +58,7 @@ Do not ask about the repo here; `/new-repo` asks its own questions.
    way: stop and report, never delete.
 2. **Scaffold**:
 
-       project-lifecycle init mac-app --name "<App Name>" --shape <window|menu-bar|webview> [--url <https://…>] [--login-agent] [--tool <slug>] --icon-symbol <sf-symbol> --icon-color "#RRGGBB"
+       project-lifecycle init mac-app --name "<App Name>" --shape <window|menu-bar|webview|local-page> [--menu-bar] [--server] [--url <https://…>] [--login-agent] [--tool <slug>] --icon-symbol <sf-symbol> --icon-color "#RRGGBB"
 
    Relay the files it wrote.
 3. **Prove the scaffold**: `project-lifecycle test` must pass (it compiles the app against the
@@ -64,8 +68,10 @@ Do not ask about the repo here; `/new-repo` asks its own questions.
    passes again after it. An app over a script in another repo runs that script and shows its
    output; the script stays the one source of truth for its own rules (limits, guards, state),
    which the app reads and shows, never copies.
-5. **Look at it**: render the window offscreen and read the images with the Read tool, light
-   and dark, as the visual-check rule requires. Fix what reads badly and render again.
+5. **Look at it**: `project-lifecycle snapshot --json` renders the window offscreen (never on
+   screen) at two sizes, light and dark, into `.build/snapshots/` and lists the PNGs; read each
+   with the Read tool, as the visual-check rule requires. Fix what reads badly and render again.
+   A menu-bar-only app has no window and no snapshot.
 6. **Install and open**: `project-lifecycle install`, then open it for the user with
    `open-app-for-user ~/Applications/<App Name>.app` (an app the user is meant to use, never
    `quiet-open` or a plain `open`). Check `project-lifecycle status` shows exactly one copy running, the new
@@ -79,6 +85,11 @@ Do not ask about the repo here; `/new-repo` asks its own questions.
 
 - One instance (`SingleInstance.replaceOlder`), the AppKit delegate pattern the other apps use
   (`@MainActor` delegate, Swift 5 mode, macOS 13).
+- A `README.md`, and an offscreen snapshot behind `<SLUG>_SNAPSHOT` that the `snapshot` verb drives.
+- A `local-page` app's bridge runs only the commands its Swift code declares (`BridgeCommand`,
+  with typed parameters), never shell from the page; the page calls
+  `bridge.run(name, params, {onStdout, onStderr})`, and the last JSON line a command prints comes
+  back as `json`. Its `selfTestFailures()` checks every declared command.
 - A self-test behind `<SLUG>_SELFTEST=1` that `project-lifecycle test` runs; every control the
   app grows must get a check there (the repo's `CLAUDE.md` says so).
 - `Reporter.start(tool:)` to the receiver; a menu-bar app also heartbeats. Events for failures
