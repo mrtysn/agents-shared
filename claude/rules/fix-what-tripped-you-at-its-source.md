@@ -31,6 +31,9 @@ it finds why existing coverage did not hold, and writes the fix once the user ag
 - **Fix it in the repo that owns the tool**, under that repo's `CLAUDE.md` and
   tests, and commit it on its own per
   [commit atomically](commit-atomically-as-you-build.md).
+- **A tool's wait or hold that outlasts the work it guards is a trip**, not a step for
+  the user: read why the tool holds, check its stated cause, and fix the hold where it
+  lives. An outside program the tool blames is checked before it is named to the user.
 - **Another session holds the file right now:** message that session instead of
   editing, per [messages between sessions](messages-between-sessions.md).
 - **The fix is large, or changes behaviour others rely on:** propose it rather
