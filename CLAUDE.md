@@ -91,8 +91,8 @@ an existing file needs no re-run, but a new or removed directory does.
 Skills sourced from external repos follow a convention. A pack of them lives in a
 group — `claude/skills/<group>/` with a `.claude-plugin/plugin.json` and the skills
 under `<group>/skills/<name>/` — which Claude Code loads as the plugin `<group>@skills-dir`
-and can enable per project (see README, *Skill Groups*). A single external skill goes in a
-group too, unless it is wanted in every session; then it stays flat. Either way each skill carries:
+and can enable per project (see README, *Skill Groups*). A single skill, or a few used on
+demand, stays flat and is set to `name-only` in `skillOverrides`. Either way each skill carries:
 
 ```
 claude/skills/[<group>/skills/]<skill-name>/

@@ -24,16 +24,20 @@ this now; no question about the route is asked.
 2. Read every file to be vendored and check it as `discover-skills` → *Evaluating candidates*
    says (what it runs, what it sends out, its allowed-tools). Report what is flagged; vendor
    nothing that executes remote code or hides actions from the user.
-3. Vendor into a group, even a single skill: an existing one with `--group <name>`, or a new one
-   with `--new-group <name> --description "<what the group holds>"`, which starts off
-   everywhere. Several skills of one repo go in one `--plan` run. `--flat` only for a single
-   skill the user wants in every session. Run it with `--dry-run` first.
+3. Vendor flat with `--flat`, and set each skill to `"name-only"` under `skillOverrides` in
+   dev-env's `agents/claude/settings.json` and the live `settings.json`: the user types it on
+   demand in any repo and its description stays out of context. A group (`--group <name>`, or
+   `--new-group <name> --description "…"`, which starts off everywhere) is only for a pack of
+   one toolchain that a repo switches on as a whole; a skill in an off group cannot be typed.
+   Several skills of one repo go in one `--plan` run. Run it with `--dry-run` first.
 4. Upstream parts outside the skill folders (hooks, plugin manifest, status line, installers,
    telemetry) are not vendored. Say in one line what that leaves out ("runs only when called;
    its session-start hook and per-turn ledger are not installed").
 5. A new group or flat skill needs `bash scripts/init-global.sh`; a skill added to an existing
-   group is live at once. Then `project-lifecycle test`, commit and push.
-6. Switch a new group on where it is wanted with `enable-skill-group.zsh`
+   group is live at once. Check the settings with dev-env's
+   `agents/claude/settings-profile.sh check ~/.claude`, then `project-lifecycle test`, commit
+   and push both repos.
+6. A new group is switched on where it is wanted with `enable-skill-group.zsh`
    (`docs/on-demand/enable-skill-groups.md`).
 
 ## Traffic first

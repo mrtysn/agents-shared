@@ -141,7 +141,7 @@ sources reads identically to a thorough thirteen unless the count says otherwise
 Do not install anything. If the user wants one installed, they'll say so. Read the full
 skill from the source first by any route. Three targets, by commitment:
 
-- **Into a group (default for a found skill):** vendored by `/update-external-skills` → *Add a new skill*, the only install route (never upstream's plugin or installer). A new group starts off everywhere and is switched on per repo, so an unproven skill sits at arm's reach rather than in every session.
+- **Flat and name-only (default for a found skill):** vendored by `/update-external-skills` → *Add a new skill*, the only install route (never upstream's plugin or installer). The user types it on demand in any repo, and its description stays out of context.
 - **Single session only:** no install — fetch the SKILL.md into scratchpad, read it, follow it.
-- **Flat, always on:** the same route with `--flat`, for a single skill wanted in every session.
+- **Into a group:** the same route, for a pack of one toolchain that a repo switches on as a whole. A new group starts off everywhere, and its skills cannot be typed until it is on.
 
