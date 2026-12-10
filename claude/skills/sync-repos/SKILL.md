@@ -96,6 +96,16 @@ and what came in, recommended first; last, "Install nothing". Then install the p
 `project-lifecycle -C <repo> install` (`--no-hooks` only where the repo's docs say so), and run
 `project-lifecycle fleet` again to confirm they read `current`.
 
+When `web-shared` was pulled, its pages' style reached no repo yet: every repo's `ws/` is a copy.
+Refresh them all, with no question asked (it commits only `ws/` files, pushes in the owner's repos):
+
+```bash
+project-lifecycle page-vendor --all "${ARGUMENTS:-${DEV_ROOT:-$root}}"
+```
+
+A repo it reports `failed` has a hand-edited copy: report it, never `--force`. A repo whose
+`.gitignore` holds `/ws/` is written and not committed, which is right.
+
 Relaunch follows `rebuild-and-restart-local-tools-after-changes.md`: an install restarts a
 background agent or menu bar app itself; a windowed app the user is not working on is left
 running and named once ("rebuilt; quit and reopen X"); a repo whose `CLAUDE.md` reserves
