@@ -13,6 +13,10 @@ decides nothing.** Whether a pattern earns a skill or rule is
 skill or agent session calls it the same way: run the steps it needs, take back the
 files and counts.
 
+**A question about counts is usually answered already.** Check the table in step 1 before writing
+anything: the scripts it names print most usage numbers, and their output holds the user's own
+words, so it stays out of every repo.
+
 **Never write a transcript parser.** Every read goes through
 `$AGENTS_SHARED/scripts/extract-session-text.py` (text or JSON rows, one session or
 all) and `jq` over its rows. `--help` lists every flag. A parser written for one
@@ -27,6 +31,10 @@ says why.
 | Every time something happened, across sessions | steps 2 to 6 below |
 | How one session fared | `extract-session-text.py <id> --kinds user,assistant,calls --chunk-chars 60000 --out <scratch>/s`, then read the chunks |
 | Their own typed prompts matching a phrase, counted | `find-repeated-user-prompts.py` (see `pattern-discovery-agent-fix`) |
+| The short prompts they type again and again | `find-repeated-user-prompts.py --repeated` |
+| How they work, in numbers: prompt lengths and kinds, prompts with a screenshot, tools, skills and slash commands, sessions per week and project | `usage-survey.py` (`--since`, `--project`, `--config-dir`, `--json`; needs Python 3.12 or later) |
+| How they answer question dialogs: one option and which, a multi-select, a typed answer, dismissed | `usage-survey.py --ask-answers` |
+| What their usage costs: tokens and list-price cost per session, project, model and day | `report-token-use.py` (`--days`, `--project`, `--daily-from`) |
 
 Four surveys already exist; when the question is one of them, run it first:
 `find-interrupted-responses.py` (dropped connections and what was typed next),
