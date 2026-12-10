@@ -91,6 +91,14 @@ total=$((total + 2))
 [ "$workv" = nudge ] || { fail=$((fail + 1)); echo "FAIL  personal-only reader on the work profile: got $workv"; }
 [ "$persv" = pass ] || { fail=$((fail + 1)); echo "FAIL  personal-only reader on the personal profile: got $persv"; }
 
+# an installed skill's transcript-note.txt is added to the note, and a skill without one adds nothing
+mkdir -p "$CLAUDE_CONFIG_DIR/skills/with-note" "$CLAUDE_CONFIG_DIR/skills/without-note"
+printf 'EXTRA-LINE-FROM-A-SKILL\n' > "$CLAUDE_CONFIG_DIR/skills/with-note/transcript-note.txt"
+noted=$(payload skill-note Bash "$RE" | "$HOOK" | jq -r '.hookSpecificOutput.additionalContext')
+total=$((total + 2))
+case "$noted" in *EXTRA-LINE-FROM-A-SKILL*) ;; *) fail=$((fail + 1)); echo "FAIL  a skill's transcript-note.txt is missing from the note" ;; esac
+case "$noted" in *"once per session. EXTRA-LINE-FROM-A-SKILL"*) ;; *) fail=$((fail + 1)); echo "FAIL  the skill's line is not appended after the note" ;; esac
+
 if [ "$fail" -ne 0 ]; then
     echo "$fail of $total cases failed"
     exit 1

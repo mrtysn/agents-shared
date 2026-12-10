@@ -12,7 +12,8 @@
 # the only form a PreToolUse hook's text reaches the model in), and the command or write goes ahead. The note
 # fires at most once per session: a state file named for the session id sits in
 # $CLAUDE_CONFIG_DIR/nudge-transcript-parsers/, files older than 14 days are pruned. A session that builds
-# a transcript tool gets one line, not one per call; there is no exemption by repo.
+# a transcript tool gets one line, not one per call; there is no exemption by repo. An installed skill adds
+# a sentence of its own to the note by carrying a transcript-note.txt in its folder.
 #
 # Fires on:
 #   Bash  a command that names a Claude projects folder (…/.claude/projects, ~/.claude*/projects,
@@ -72,4 +73,8 @@ fi
 } 2>/dev/null || true
 
 NOTE='Reading Claude Code transcripts: a shared reader exists, and a hand-written jsonl parser is what this note is here to prevent. One session: $AGENTS_SHARED/scripts/extract-session-text.py <session-id> --kinds user,assistant,calls,tools [--grep REGEX] [--around YYYY-MM-DDTHH:MM]. Many sessions: extract-session-text.py --all --days N [--project TEXT] [--session-mentions REGEX] [--kinds ...] --json [--next-user], then jq over the rows. Find a session by keyword: search-history.py. The mine-chat-logs skill has the whole procedure (candidates, small read-only sub-agents to classify, report). Your command was not blocked; this note appears once per session.'
+# An installed skill may add a line of its own: its folder's transcript-note.txt, when it has one.
+for EXTRA in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/skills/*/transcript-note.txt; do
+    [ -r "$EXTRA" ] && NOTE="$NOTE $(tr '\n' ' ' < "$EXTRA")"
+done
 jq -n --arg n "$NOTE" '{hookSpecificOutput: {hookEventName: "PreToolUse", additionalContext: $n}}'
