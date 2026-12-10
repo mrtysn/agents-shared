@@ -144,6 +144,10 @@ config. It is never remembered as your last model, so a plain clo still opens on
 Claude model. Its effort menu stops at xhigh. agy sessions are not in clo's resume lists or
 --menu-json, and print "closed NAME · agy" with no session id; `agy -c` in that folder reopens
 the last one. CLO_AGY_MODEL sets the model id (default gemini-4-neon; `agy models` lists them).
+How agy signs in is per machine: ${XDG_CONFIG_HOME:-~/.config}/agents-shared/clo-agy.env
+(untracked; shape: scripts/clo-agy.env.example) holds KEY=VALUE lines clo exports for agy, such
+as AGY_ADC_AUTH=true and GOOGLE_CLOUD_QUOTA_PROJECT=<project> to bill a Google Cloud project
+through Vertex AI. Without the file agy uses its own Google account sign-in.
 EOF
 }
 
@@ -265,8 +269,10 @@ agy_rows() {
     print -r -- "agy:$agy_model"$'\t'"Gemini 4 Neon (agy)"
 }
 
-# The program run_claude starts: claude, or agy for an agy: model.
+# The program run_claude starts: claude, or agy for an agy: model; and KEY=VALUE pairs the
+# tmux session gets on top (agy's sign-in, from clo-agy.env).
 clo_program=claude
+clo_extra_env=()
 
 # value <TAB> label, most capable first; the agy row last
 menu() { claude_menu; agy_rows; }
@@ -426,6 +432,7 @@ run_claude() {
         # An orchestrator's session is launched with CLAUDE_SUBAGENT_GUARD_BYPASS=1 so the spawn
         # guard (hooks/subagent-guard.sh) never asks; the tmux server would drop it like the rest.
         [[ "${CLAUDE_SUBAGENT_GUARD_BYPASS:-}" == 1 ]] && env+=(-e "CLAUDE_SUBAGENT_GUARD_BYPASS=1")
+        for a in "${clo_extra_env[@]}"; do env+=(-e "$a"); done
         # CLO_LAUNCHED_BY (clo launch --launched-by) marks a session another agent started:
         # the tmux option @launched_by holds that agent's peer name, set in the same command
         # as the session so no reader sees it unmarked. CC Sessions and clo-remote list such
@@ -525,6 +532,16 @@ launch_agy() {
     (( $# == 0 )) || { print -u2 "clo: extra arguments ($*) are for claude; agy takes none"; exit 2; }
     command -v agy >/dev/null || { print -u2 "clo: agy is not on PATH (install: https://antigravity.google/docs/install/)"; exit 1; }
     "${self:h}/sync-agy-config.zsh" --quiet || { print -u2 "clo: syncing the agents-shared setup into agy failed (above)"; exit 1; }
+    # This machine's agy sign-in: KEY=VALUE lines (AGY_ADC_AUTH=true and GOOGLE_CLOUD_QUOTA_PROJECT
+    # for a Google Cloud project; no file means agy's own Google sign-in), exported and handed
+    # to the tmux session.
+    local envf="${XDG_CONFIG_HOME:-$HOME/.config}/agents-shared/clo-agy.env" line
+    if [[ -r "$envf" ]]; then
+        while IFS= read -r line; do
+            [[ -z "$line" || "$line" == \#* || "$line" != [A-Z_]*=* ]] && continue
+            export "$line"; clo_extra_env+=("$line")
+        done < "$envf"
+    fi
     local -a args=(--model "$model")
     [[ -z "$effort" || "$effort" == unset ]] || args+=(--effort "$effort")
     [[ -n "$prompt" ]] && args+=(-i "$prompt")

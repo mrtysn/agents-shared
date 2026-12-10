@@ -20,7 +20,9 @@ reads. clo runs it before every agy launch; running it by hand is the same.
             Each command in claude/commands/ becomes a generated skill folder of its name.
   hooks     the "agents-shared" entry of ~/.gemini/config/hooks.json: each hook listed in
             scripts/agy-hooks.tsv, run through scripts/agy-hook-adapter.py. Other entries
-            in that file are kept.
+            in that file are kept. This machine's own hooks are added from
+            ${XDG_CONFIG_HOME:-~/.config}/agents-shared/agy-hooks.local.tsv (untracked;
+            shape: scripts/agy-hooks.local.tsv.example): event, matcher, shell command.
 
 Only what it made is touched: files named agents-shared--*, links into this repo, skill
 folders holding .agents-shared-generated, and the "agents-shared" key of hooks.json. Its
@@ -171,25 +173,37 @@ for dst in "$agy_dir"/skills/*(N); do
 done
 
 # ── Hooks ──────────────────────────────────────────────────────────────────────
-hooks_out="$(python3 -I - "$script_dir/agy-hooks.tsv" "$repo" "$agy_dir/hooks.json" <<'PY'
+local_hooks="${XDG_CONFIG_HOME:-$HOME/.config}/agents-shared/agy-hooks.local.tsv"
+hooks_out="$(python3 -I - "$script_dir/agy-hooks.tsv" "$repo" "$agy_dir/hooks.json" "$local_hooks" <<'PY'
 import json, os, shlex, sys
-tsv, repo, out = sys.argv[1:4]
+tsv, repo, out, local = sys.argv[1:5]
 agy = {"Bash": "run_command", "Read": "read_file|view_file",
-       "Write": "write_file|write_to_file", "Edit": "edit_file|replace_file_content"}
+       "Write": "write_file|write_to_file", "Edit": "edit_file|replace_file_content",
+       "Grep": "grep_search|search_files|find_by_name"}
+adapter = os.path.join(repo, "scripts", "agy-hook-adapter.py")
 events = {}
-for line in open(tsv):
-    line = line.rstrip("\n")
-    if not line or line.startswith("#"):
-        continue
-    event, matcher, hook = line.split("\t")
+
+def add(event, matcher, argv):
+    regex = "|".join(agy.get(m, m) for m in matcher.split("|")) if matcher else ""
+    cmd = " ".join(shlex.quote(p) for p in [adapter, event, *argv])
+    events.setdefault(event, []).append(
+        {"matcher": regex, "hooks": [{"type": "command", "command": cmd, "timeout": 60}]})
+
+def rows(path):
+    for line in open(path):
+        line = line.rstrip("\n")
+        if line and not line.startswith("#"):
+            yield line.split("\t", 2)
+
+for event, matcher, hook in rows(tsv):
     path = os.path.join(repo, "hooks", hook)
     if not os.path.isfile(path):
         sys.exit(f"sync-agy-config: {hook} (in agy-hooks.tsv) is not in hooks/")
-    regex = "|".join(agy.get(m, m) for m in matcher.split("|")) if matcher else ""
-    cmd = " ".join(shlex.quote(p) for p in
-                   (os.path.join(repo, "scripts", "agy-hook-adapter.py"), event, path))
-    events.setdefault(event, []).append(
-        {"matcher": regex, "hooks": [{"type": "command", "command": cmd, "timeout": 60}]})
+    add(event, matcher, [path])
+# This machine's own hooks (a guard another repo installs): event, matcher, a shell command.
+if os.path.isfile(local):
+    for event, matcher, command in rows(local):
+        add(event, matcher, ["/bin/zsh", "-c", command])
 try:
     current = json.load(open(out))
     if not isinstance(current, dict):
@@ -214,5 +228,7 @@ say "  rules: ${#wanted} files, about $tokens of $budget tokens; $rules_changed 
 say "  skills: ${#skill_links} linked, ${#skill_gen} from commands; $skills_changed changed"
 (( ${#skipped_groups} )) && say "  skill groups not ported: ${(j:, :)skipped_groups}"
 (( ${#taken} )) && say "  names taken by something else, left alone: ${(j:, :)taken}"
-say "  hooks: $(grep -cvE '^(#|$)' "$script_dir/agy-hooks.tsv") from agy-hooks.tsv; ${hooks_out} rewritten"
+local_count=0
+[[ -f "$local_hooks" ]] && local_count="$(grep -cvE '^(#|$)' "$local_hooks" || true)"
+say "  hooks: $(grep -cvE '^(#|$)' "$script_dir/agy-hooks.tsv") from agy-hooks.tsv, $local_count from this machine's agy-hooks.local.tsv; ${hooks_out} rewritten"
 exit 0

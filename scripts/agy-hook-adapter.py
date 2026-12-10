@@ -36,6 +36,9 @@ TOOL_NAMES = {
     "write_to_file": "Write",
     "edit_file": "Edit",
     "replace_file_content": "Edit",
+    "grep_search": "Grep",
+    "search_files": "Grep",
+    "find_by_name": "Grep",
 }
 
 # Claude Code field <- agy argument names, first present wins
@@ -45,6 +48,8 @@ ARG_KEYS = {
     "content": ("content", "CodeContent", "codeContent"),
     "old_string": ("old_string", "oldString", "TargetContent", "targetContent"),
     "new_string": ("new_string", "newString", "ReplacementContent", "replacementContent"),
+    "path": ("path", "SearchPath", "searchPath", "SearchDirectory", "directory"),
+    "pattern": ("pattern", "Query", "query", "Pattern"),
 }
 
 

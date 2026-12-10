@@ -1,0 +1,6 @@
+# ~/.config/agents-shared/agy-hooks.local.tsv: this machine's own hooks for agy, added by
+# sync-agy-config.zsh to the ones in agy-hooks.tsv. Each runs through agy-hook-adapter.py, which
+# hands it Claude Code's hook input and translates its answer.
+# event<TAB>Claude Code tool matcher (empty = all)<TAB>shell command
+#PreToolUse	Bash	python3 "$HOME/.claude/some-guard/guard.py"
+#PreToolUse	Read|Grep	python3 "$HOME/.claude/some-guard/guard.py"

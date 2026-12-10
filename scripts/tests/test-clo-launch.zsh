@@ -321,6 +321,16 @@ check "clo launch with an agy model runs agy in tmux" 0 \
 [[ "$(<"$stub/.local/state/clo/last")" == opus ]] || { (( fails++ )); print "FAIL agy pick became the last model"; }
 [[ -f "$stub/.gemini/config/rules/agents-shared--00-harness.md" ]] || { (( fails++ )); print "FAIL agy config not synced before launch"; }
 [[ "$(<"$stub/out")" == *"closed "*" · agy · "* ]] || { (( fails++ )); print "FAIL no agy close line: $(<"$stub/out")"; }
+[[ "$(<"$calls")" != *AGY_ADC_AUTH* ]] || { (( fails++ )); print "FAIL Cloud sign-in passed without clo-agy.env"; }
+mkdir -p "$stub/.config/agents-shared"
+printf '%s\n' '# comment' 'AGY_ADC_AUTH=true' 'GOOGLE_CLOUD_QUOTA_PROJECT=demo-project' 'not a pair' > "$stub/.config/agents-shared/clo-agy.env"
+check "clo-agy.env reaches agy's tmux session" 0 \
+    "tmux new-session *-e AGY_ADC_AUTH=true -e GOOGLE_CLOUD_QUOTA_PROJECT=demo-project agy --model gemini-4-neon" -- \
+    TERM_PROGRAM=Apple_Terminal -- launch --dir "$stub" --model agy:gemini-4-neon
+check "clo-agy.env never reaches a Claude session" 0 "tmux new-session * claude --model opus" -- \
+    TERM_PROGRAM=Apple_Terminal -- launch --dir "$stub" --model opus
+[[ "$(<"$calls")" != *AGY_ADC_AUTH* ]] || { (( fails++ )); print "FAIL clo-agy.env passed to claude"; }
+rm -f -- "$stub/.config/agents-shared/clo-agy.env"
 check "extra claude arguments are refused for agy" 2 -- \
     TERM_PROGRAM=Apple_Terminal -- launch --dir "$stub" --model agy:gemini-4-neon -- --chrome
 [[ "$(<"$calls")" != *new-session* ]] || { (( fails++ )); print "FAIL agy started with claude args"; }

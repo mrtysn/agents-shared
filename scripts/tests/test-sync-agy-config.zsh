@@ -44,6 +44,15 @@ ok "hooks go through the adapter" 'grep -q "agy-hook-adapter.py PreToolUse $repo
 run; rc=$?
 ok "a second run changes nothing" '[[ $rc == 0 && "$(<"$tmp/out")" == *"0 changed"*"0 changed"*"0 rewritten"* ]]'
 
+mkdir -p "$tmp/xdg/agents-shared"
+printf 'PreToolUse\tRead|Grep\tpython3 "$HOME/guard.py"\n' > "$tmp/xdg/agents-shared/agy-hooks.local.tsv"
+XDG_CONFIG_HOME="$tmp/xdg" run
+ok "this machine's own hooks are added through zsh" 'grep -q "PreToolUse /bin/zsh -c" "$agy/hooks.json"'
+ok "a local hook's Read|Grep matches agy's read and search tools" 'grep -q "read_file|view_file|grep_search" "$agy/hooks.json"'
+ok "the local hook is counted" '[[ "$(<"$tmp/out")" == *"1 from this machine"* ]]'
+run
+ok "dropping the local file drops its hook" '! grep -q "/bin/zsh -c" "$agy/hooks.json"'
+
 print -r -- 'AGENT_PROFILE=personal' > "$claude/paths.local.sh"
 run
 ok "the personal profile adds personal rules" '[[ -n "$(print -l "$agy"/rules/agents-shared--*(N) | grep -F -f <(ls "$repo/claude/rules/personal"))" ]]'

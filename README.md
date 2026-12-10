@@ -290,6 +290,15 @@ the default. Before each agy launch `scripts/sync-agy-config.zsh` writes this re
 | skills | a link per skill folder; each command becomes a generated skill | skill groups |
 | hooks | the `agents-shared` entry of `hooks.json`: each hook in `scripts/agy-hooks.tsv`, run through `scripts/agy-hook-adapter.py`, which translates agy's hook input and answers to Claude Code's | hooks that read Claude Code's transcript, guard Claude-only tools, or use events agy lacks (UserPromptSubmit, PreCompact, Notification, the permission events, SessionEnd, SubagentStop) |
 
+Two files per machine, both untracked, set what differs between machines:
+
+- `~/.config/agents-shared/clo-agy.env` (shape: `scripts/clo-agy.env.example`): how agy signs in.
+  With `AGY_ADC_AUTH=true` and `GOOGLE_CLOUD_QUOTA_PROJECT=<project>`, Neon is billed to that
+  Google Cloud project through Vertex AI (after `gcloud auth application-default login`); without
+  the file, agy uses its own Google account sign-in.
+- `~/.config/agents-shared/agy-hooks.local.tsv` (shape: `scripts/agy-hooks.local.tsv.example`):
+  hooks this machine adds, such as a guard another repo installs.
+
 The adapter fails closed: a shell guard whose command it cannot find in agy's arguments denies
 the call. `AGY_HOOK_ADAPTER_LOG=<file>` records agy's raw hook input. Tests:
 `scripts/tests/test-sync-agy-config.zsh`, `scripts/tests/test_agy_hook_adapter.py`, and the agy
