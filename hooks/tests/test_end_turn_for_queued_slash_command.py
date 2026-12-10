@@ -93,6 +93,15 @@ check("a question that asks to run a script by absolute path is let through",
 r = run([], "PreToolUse", "AskUserQuestion",
         {"questions": [{"question": "Pick one", "options": [{"label": "A", "description": "then type /compact."}]}]})
 check("a slash command followed by a full stop is still refused", r and r["permissionDecision"] == "deny")
+check("an option describing how a command would be used once built is let through",
+      run([], "PreToolUse", "AskUserQuestion",
+          {"questions": [{"question": "Build the skill?", "options": [
+              {"label": "Make it a command", "description": "You'd type /draft-message-for-user in any session."},
+              {"label": "Later", "description": "Once built, you will run /draft-message-for-user."}]}]}) is None)
+r = run([], "PreToolUse", "AskUserQuestion",
+        {"questions": [{"question": "You'd type /a later, but first type /reload-plugins.\n\nGo on?", "options": []}]})
+check("a modal on one mention does not hide a real ask beside it",
+      r and r["permissionDecision"] == "deny" and "/reload-plugins" in r["permissionDecisionReason"])
 check("an unreadable transcript fails open",
       subprocess.run([sys.executable, "-I", HOOK], input="{", text=True, capture_output=True).returncode == 0)
 

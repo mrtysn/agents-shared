@@ -29,6 +29,10 @@ from transcript_items import pending_queued_commands  # noqa: E402
 
 
 ASKS_TO_TYPE_SLASH = re.compile(r"\b(?:type|run|enter)s?\s+`?(/[a-z][\w:-]*)(?![\w:-]|[/.][\w~])", re.I)
+# "You'd type /x", "you will run /x": a modal before the verb describes how a command would be
+# used once it exists (an option proposing to build it), not a step asked of the user now
+# (2026-12-09: an option "You'd type /draft-message-for-user in any session" was refused).
+MODAL_BEFORE = re.compile(r"(?:'d|'ll|\b(?:would|will|can|could))\s+$", re.I)
 
 
 def slash_asked_for(tool_input):
@@ -38,8 +42,11 @@ def slash_asked_for(tool_input):
         texts.append(str(q.get("question", "")))
         for o in q.get("options") or []:
             texts += [str(o.get("label", "")), str(o.get("description", ""))]
-    m = ASKS_TO_TYPE_SLASH.search("\n".join(texts))
-    return m.group(1) if m else None
+    text = "\n".join(texts)
+    for m in ASKS_TO_TYPE_SLASH.finditer(text):
+        if not MODAL_BEFORE.search(text[max(0, m.start() - 12):m.start()]):
+            return m.group(1)
+    return None
 
 
 def command_name(content):
