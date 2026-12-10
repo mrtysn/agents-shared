@@ -208,6 +208,17 @@ def text_of(content):
     return ""
 
 
+def is_prose_content(content):
+    """True for the content of a user entry the user wrote: a plain string, or blocks that are
+    all text or pasted images with at least one text block (a prompt with a screenshot)."""
+    if isinstance(content, str):
+        return True
+    if not isinstance(content, list):
+        return False
+    kinds = [b.get("type") if isinstance(b, dict) else None for b in content]
+    return "text" in kinds and all(k in ("text", "image") for k in kinds)
+
+
 # ---------------------------------------------------------------- per-file scan
 
 def scan_transcript(path, slug, sidechain=False):
@@ -218,7 +229,7 @@ def scan_transcript(path, slug, sidechain=False):
         "session_id": os.path.basename(path)[:-6],
         "sidechain": sidechain,
         "first_ts": None, "last_ts": None,
-        "typed_prompts": 0, "assistant_msgs": 0,
+        "typed_prompts": 0, "typed_with_image": 0, "assistant_msgs": 0,
         "tools": collections.Counter(),
         "skills": collections.Counter(), "skills_last": {},
         "slash": collections.Counter(), "slash_last": {},
@@ -307,10 +318,7 @@ def scan_transcript(path, slug, sidechain=False):
             content = msg.get("content")
 
             if t == "user":
-                if isinstance(content, str) or (
-                    isinstance(content, list) and content and all(
-                        isinstance(b, dict) and b.get("type") == "text" for b in content)
-                ):
+                if is_prose_content(content):
                     text = text_of(content).strip()
                     if not text or text.startswith("<task-notification>") or text.startswith("<system-reminder>"):
                         continue
@@ -318,6 +326,8 @@ def scan_transcript(path, slug, sidechain=False):
                         continue
                     # typed prompt
                     s["typed_prompts"] += 1
+                    if isinstance(content, list) and any(b.get("type") == "image" for b in content):
+                        s["typed_with_image"] += 1
                     cls = classify_prompt(text)
                     s["prompt_class"][cls] += 1
                     ws = words(text.splitlines()[0]) if text else []
@@ -585,7 +595,7 @@ def aggregate(sessions, history):
         "judgment_samples": [], "hook_blocks": collections.Counter(),
         "hook_asks": collections.Counter(), "hook_block_samples": [],
         "user_interrupts": 0, "stalls": 0, "stalls_after_question": 0,
-        "question_then_edit": 0, "short_sessions": 0, "typed_prompts": 0,
+        "question_then_edit": 0, "short_sessions": 0, "typed_prompts": 0, "typed_with_image": 0,
         "assistant_msgs": 0, "assistant_questions": 0, "ask_user_question": 0,
         "queued_user_msgs": 0, "compactions": 0,
         "agent_spawns": 0, "agent_by_model": collections.Counter(),
@@ -615,7 +625,7 @@ def aggregate(sessions, history):
             for name, when in s[key].items():
                 note_last(agg[key], name, when)
         for key in ("user_interrupts", "stalls", "stalls_after_question", "question_then_edit",
-                    "typed_prompts", "assistant_msgs", "assistant_questions",
+                    "typed_prompts", "typed_with_image", "assistant_msgs", "assistant_questions",
                     "ask_user_question", "queued_user_msgs", "compactions", "bash_heredocs"):
             agg[key] += s[key]
         agg["cost_usd"] += s["cost_usd"] or 0
@@ -661,7 +671,7 @@ def print_text(agg, samples):
     if h["count"]:
         print(f"history.jsonl: {h['count']} typed prompts, {h['sessions']} sessions, "
               f"{h['first'].date()} .. {h['last'].date()}")
-    print(f"typed prompts in transcripts: {agg['typed_prompts']}, assistant messages: {agg['assistant_msgs']}, "
+    print(f"typed prompts in transcripts: {agg['typed_prompts']} ({agg['typed_with_image']} with a pasted image), assistant messages: {agg['assistant_msgs']}, "
           f"cost USD {agg['cost_usd']:.0f}")
     print(f"short sessions (<5 prompts): {agg['short_sessions']}, titled: {agg['titled_sessions']}, "
           f"compactions: {agg['compactions']}")
@@ -812,7 +822,10 @@ def _flat(text):
     return text.replace("\t", " ").replace("\n", "\\n").replace(os.path.expanduser("~"), "~")
 
 
-def _dump_asks_from(path, slug):
+ASK_REJECTED_RE = re.compile(r"doesn't want to proceed with this tool use|tool use was rejected")
+
+
+def _dump_asks_from(path, slug, include_rejected=False):
     """Yields one row dict per question of every answered AskUserQuestion call
     in one transcript (an ask the user rejected with Escape has no answer and
     is skipped). Heuristic labels only, same convention as _dump_one for
@@ -843,10 +856,7 @@ def _dump_asks_from(path, slug):
         msg = e.get("message") or {}
         content = msg.get("content")
         if t == "user":
-            if isinstance(content, str) or (
-                isinstance(content, list) and content and all(
-                    isinstance(b, dict) and b.get("type") == "text" for b in content)
-            ):
+            if is_prose_content(content):
                 text = text_of(content).strip()
                 # Typed prompts only: skip harness markers, skill expansions
                 # and interrupt notices, which the user did not write.
@@ -889,6 +899,11 @@ def _dump_asks_from(path, slug):
                     break
             if not answer_text:
                 continue
+            if ASK_REJECTED_RE.search(answer_text[:300]):
+                if include_rejected:
+                    for _q in questions:
+                        yield {"rejected": True, "project": slug_name(slug)}
+                continue
             pairs = ASK_QA_RE.findall(answer_text)
             if len(pairs) != len(questions):
                 continue
@@ -915,11 +930,13 @@ def _dump_asks_from(path, slug):
                     "project": slug_name(slug),
                     "question_json": _flat(qjson), "answer": _flat(a),
                     "recent": recent_excerpt,
+                    "labels": [o.get("label") or "" for o in (q.get("options") or [])],
+                    "multi": bool(q.get("multiSelect")), "raw_answer": a,
                 }
 
 
-def dump_asks(project_filter=None):
-    for cfg in config_dirs():
+def dump_asks(project_filter=None, cfgs=None, include_rejected=False):
+    for cfg in cfgs or config_dirs():
         projects = os.path.join(cfg, "projects")
         if not os.path.isdir(projects):
             continue
@@ -931,7 +948,34 @@ def dump_asks(project_filter=None):
                 continue
             for entry in sorted(os.listdir(pdir)):
                 if entry.endswith(".jsonl"):
-                    yield from _dump_asks_from(os.path.join(pdir, entry), slug)
+                    yield from _dump_asks_from(os.path.join(pdir, entry), slug, include_rejected)
+
+
+def summarize_asks(rows):
+    """How each asked question was answered, from dump_asks(include_rejected=True) rows.
+    Returns (kinds, positions): kinds counts questions by the shape of the answer, positions
+    counts which option (1 = first) a single pick with no typed text took."""
+    kinds, positions = collections.Counter(), collections.Counter()
+    for r in rows:
+        if r.get("rejected"):
+            kinds["rejected (dialog dismissed)"] += 1
+            continue
+        answer = r["raw_answer"]
+        picked = [label for label in r["labels"] if label and label in answer]
+        typed = answer
+        for label in picked:
+            typed = typed.replace(label, "")
+        typed = typed.strip(" ,")
+        if not picked:
+            kinds["typed their own answer"] += 1
+        elif len(typed) >= 4:
+            kinds["picked and typed a note"] += 1
+        elif r["multi"]:
+            kinds["picked in a multi-select"] += 1
+        else:
+            kinds["picked one option"] += 1
+            positions[f"option {r['labels'].index(picked[0]) + 1}"] += 1
+    return kinds, positions
 
 
 def sample_asks(rows, n, seed):
@@ -983,10 +1027,7 @@ def _dump_one(path, mode):
             msg = e.get("message") or {}
             content = msg.get("content")
             if t == "user":
-                if isinstance(content, str) or (
-                    isinstance(content, list) and content and all(
-                        isinstance(b, dict) and b.get("type") == "text" for b in content)
-                ):
+                if is_prose_content(content):
                     text = text_of(content).strip()
                     if not text or text.startswith("<"):
                         continue
@@ -1086,6 +1127,10 @@ def main():
     ap.add_argument("--dump-asks", action="store_true",
                      help="stream one row per AskUserQuestion question (columns: " + ", ".join(ASK_ROW_KEYS) +
                           ") for the system-one ask cases file, heuristically labelled, and exit")
+    ap.add_argument("--ask-answers", action="store_true",
+                     help="count how AskUserQuestion questions were answered (one option and which, a multi-select, "
+                          "a pick with a typed note, a typed answer, dismissed) and exit; honours --project and "
+                          "--config-dir, not --since")
     ap.add_argument("--sample", type=int, default=0, metavar="N",
                      help="--dump-asks: keep about N question rows, whole calls, stratified across projects")
     ap.add_argument("--seed", type=int, default=1, help="--sample: shuffle seed (default 1)")
@@ -1099,6 +1144,11 @@ def main():
     if args.dump_prompts:
         for kind, wants_action, prompt, prev in dump_dataset("prompts", args.project):
             print(f"{kind}\t{wants_action}\t{prompt}\t{prev}")
+        return
+    if args.ask_answers:
+        kinds, positions = summarize_asks(dump_asks(args.project, args.config_dir, include_rejected=True))
+        table("question answers (questions asked)", kinds, 10, sum(kinds.values()))
+        table("which option a single pick took", positions, 10, sum(positions.values()))
         return
     if args.dump_asks:
         rows = list(dump_asks(args.project))

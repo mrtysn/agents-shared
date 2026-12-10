@@ -15,6 +15,10 @@ Output:
   --json     the matches as JSON, full prompt text included
   --full     the whole prompt under each match
 
+  --repeated  no patterns: the short prompts typed again and again, most frequent first
+             (lower case, punctuation and pasted-image markers dropped; --max-words and
+             --min-count set what counts as short and as repeated)
+
 Example (asks for a fresh sub-agent to check work):
   find-repeated-user-prompts.py --days 30 --skip-prefix 'Reply with exactly' \\
     --pattern 'sub-?agent|(fable|opus) agent' --pattern 'review|vet|opinion|unbiased|sanity'
@@ -54,6 +58,23 @@ def human_prompt(e):
     if not text or text.startswith(("<task-notification", "<local-command", "[Request interrupted", "<command-")):
         return None
     return text
+
+
+def normalise(text):
+    """A prompt as a counting key: pasted-image markers dropped, lower case, punctuation to spaces."""
+    text = re.sub(r"\[Image #\d+\]", " ", text).lower()
+    return " ".join(re.sub(r"[^a-z0-9/' -]+", " ", text).split())
+
+
+def repeated_short(texts, max_words=6, min_count=3, skip_prefixes=()):
+    """(prompt, count) for every prompt of up to max_words words typed min_count times or more,
+    counted after normalise(), most frequent first."""
+    counts = collections.Counter()
+    for text in texts:
+        key = normalise(text)
+        if key and len(key.split()) <= max_words and not text.startswith(tuple(skip_prefixes)):
+            counts[key] += 1
+    return [(k, n) for k, n in counts.most_common() if n >= min_count]
 
 
 def project_of(path):
@@ -97,9 +118,25 @@ def main():
     ap.add_argument("--max-chars", type=int, default=3000, help="ignore longer prompts (default 3000)")
     ap.add_argument("--json", action="store_true", help="matches as JSON with full text")
     ap.add_argument("--full", action="store_true", help="print the whole prompt under each match")
+    ap.add_argument("--repeated", action="store_true",
+                    help="list short prompts typed --min-count times or more instead of matching patterns")
+    ap.add_argument("--max-words", type=int, default=6, help="--repeated: longest prompt counted (default 6 words)")
+    ap.add_argument("--min-count", type=int, default=3, help="--repeated: fewest repeats listed (default 3)")
     args = ap.parse_args()
+    if args.repeated:
+        texts = [p["text"] for p in scan(args.days)]
+        total = len(texts)
+        repeated = repeated_short(texts, args.max_words, args.min_count, args.skip_prefix)
+        if args.json:
+            json.dump([{"prompt": k, "count": n} for k, n in repeated], sys.stdout, indent=1)
+            return
+        print(f"window: last {args.days} days · {total} human prompts · {len(repeated)} short prompts "
+              f"(up to {args.max_words} words) typed {args.min_count} times or more")
+        for k, n in repeated:
+            print(f"{n:5d}  {k}")
+        return
     if not args.pattern:
-        ap.error("give at least one --pattern regex")
+        ap.error("give at least one --pattern regex, or --repeated")
 
     patterns = [re.compile(r, re.I) for r in args.pattern]
     total, sessions, matches = 0, set(), []
