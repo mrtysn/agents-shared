@@ -145,6 +145,18 @@ check "Nothing left, picked work edited since"        pass  false "$(prompt 'wha
 check "Nothing left after the user picked Stop here"  pass  false "$(prompt 'what next?')" "$(ask)" "$(answered 'Stop here')" "$(prompt 'and the reply')" "$(bash_call 1)" "$(say 'Nothing left: the reply is drafted.')"
 check "Nothing left, pick four prompts back"          pass  false "$(prompt 'what next?')" "$(ask)" "$(answered 'Build it')" "$(prompt 'a')" "$(say 'A.')" "$(prompt 'b')" "$(say 'B.')" "$(prompt 'c')" "$(bash_call 1)" "$(say 'Nothing left: c is answered.')"
 check "Nothing left, typed answer, not a pick"        pass  false "$(prompt 'what next?')" "$(ask)" "$(answered 'what does this ask')" "$(prompt 'and the reply')" "$(bash_call 1)" "$(say 'Nothing left: the reply is drafted.')"
+# What counts as starting a pick, in the answer's own turn (2026-12-10: 15 wrong refusals, the work went through Bash or agents).
+hookfb() { row user "$(jq -cn --arg x "Stop hook feedback:"$'\n'"$1" '[{type: "text", text: $x}]')" | jq -c 'del(.origin) + {isMeta: true}'; }
+PICKED=( "$(prompt 'what next?')" "$(ask)" "$(answered 'Build it')" )
+DONE_LINE='Nothing left: the reply is drafted.'
+check "pick, then a background agent spawned and reported" pass false $PICKED "$(spawn 1)" "$(agent_notify 1)" "$(say $DONE_LINE)"
+check "pick, then a file written through a Bash heredoc"   pass false $PICKED "$(call toolu_h Bash '{"command":"python3 - <<EOF\nopen(\"f\",\"w\").write(\"x\")\nEOF"}')" "$(result toolu_h ok)" "$(say $DONE_LINE)"
+check "pick, then a file written with cat >"               pass false $PICKED "$(call toolu_h Bash '{"command":"cat > notes.md <<EOF\nhi\nEOF"}')" "$(result toolu_h ok)" "$(say $DONE_LINE)"
+check "pick, then an agent resumed with SendMessage"       pass false $PICKED "$(resume 1)" "$(agent_notify 1)" "$(say $DONE_LINE)"
+check "pick, then only a git log"                          block false $PICKED "$(call toolu_l Bash '{"command":"git log --oneline -3"}')" "$(result toolu_l ok)" "$(say $DONE_LINE)"
+check "pick, a side request next turn runs an unknown command" block false $PICKED "$(say 'Starting.')" "$(prompt 'and the reply')" "$(call toolu_u Bash '{"command":"frobnicate --all"}')" "$(result toolu_u ok)" "$(say $DONE_LINE)"
+check "pick, then an agent call a hook refused"            block false $PICKED "$(refused_spawn 1)" "$(say $DONE_LINE)"
+check "pick, then a refused Bash command"                  block false $PICKED "$(call toolu_r Bash '{"command":"frobnicate --all"}')" "$(result toolu_r 'PreToolUse:Bash hook error: [x.sh]: BLOCKED')" "$(say $DONE_LINE)"
 check "slash command queued mid-turn"                pass  false "$(prompt 'build T14')" "$(queued '/be-literal why are you holding it back?')" "$(bash_call 1)" "$(say $REPORT)"
 check "slash command queued, prose offer"              pass  false "$(prompt 'build T14')" "$(queued '/outstanding')" "$(say 'Built. Want me to commit it?')"
 check "a waiter will tell me when: not an offer"       pass  false "$(prompt 'run the test')" "$(bash_call 1 bg)" "$(say 'The read runs on the laptop. A waiter will tell me when it finishes.')"
@@ -304,6 +316,16 @@ check "nothing left naming other work, skill loaded"              pass  false "$
 check "nothing left naming drafts already sent"                  pass  false "$(prompt 'record what I sent')" "$(skill_call)" "$(bash_call 1)" "$(say 'Nothing left: the three drafts are sent and recorded.')"
 check "nothing left naming document drafts committed and opened" pass  false "$(prompt 'draft the pages')" "$(skill_call)" "$(bash_call 1)" "$(say 'Nothing left: the four page drafts are committed, and the review page is open in Firefox.')"
 check "nothing left naming drafts, skill not loaded"              pass  false "$(prompt 'write the replies')" "$(bash_call 1)" "$(say 'Nothing left: all three drafts are written.')"
+# A pick refused once is not refused again. The picks carry distinct times: the refusal row names its pick's time.
+at() { jq -c --arg t "$1" '.timestamp = $t'; }
+ask2() { call toolu_q2 AskUserQuestion '{"questions":[{"question":"More?","header":"More","options":[{"label":"Ship it"},{"label":"Stop here"}],"multiSelect":true}]}'; }
+answered2() { result toolu_q2 'Your questions have been answered: "More?"="Ship it"'; }
+PICK1=( "$(prompt 'what next?' | at 2026-12-10T10:00:00.000Z)" "$(ask | at 2026-12-10T10:00:01.000Z)" "$(answered 'Build it' | at 2026-12-10T10:00:02.000Z)" "$(say 'Starting.' | at 2026-12-10T10:00:03.000Z)" "$(prompt 'and the reply' | at 2026-12-10T10:00:04.000Z)" "$(bash_call 1 | at 2026-12-10T10:00:05.000Z)" "$(say $DONE_LINE | at 2026-12-10T10:00:06.000Z)" )
+REFUSAL=$(reason_of $PICK1)
+FEEDBACK="$(hookfb "$REFUSAL" | at 2026-12-10T10:00:07.000Z)"
+check "the pick is refused before any refusal row"          block false $PICK1
+check "pick refused once, the stop after it passes"         pass  false $PICK1 $FEEDBACK "$(say $DONE_LINE | at 2026-12-10T10:00:08.000Z)"
+check "a second, different pick after the refusal is refused" block false $PICK1 $FEEDBACK "$(say 'Understood.' | at 2026-12-10T10:00:08.000Z)" "$(prompt 'and more' | at 2026-12-10T10:01:00.000Z)" "$(ask2 | at 2026-12-10T10:01:01.000Z)" "$(answered2 | at 2026-12-10T10:01:02.000Z)" "$(say 'Starting.' | at 2026-12-10T10:01:03.000Z)" "$(prompt 'and the reply' | at 2026-12-10T10:02:00.000Z)" "$(bash_call 2 | at 2026-12-10T10:02:01.000Z)" "$(say $DONE_LINE | at 2026-12-10T10:02:02.000Z)"
 reason_has "drafts closing line: reason says to show them"  "Your closing line names drafts, but this message does not show them" "$(prompt 'draft the replies')" "$(skill_call)" "$(bash_call 1)" "$(say 'Nothing left: all three drafts are written.')"
 reason_has "idle reply holding drafts: reason leads with them" "Your reply holds message drafts for the user. Whatever else you do, end the turn by repeating every draft, each in its own fenced block, together as the last text; a question or status line after them hides them." "$(prompt 'draft the replies')" "$(skill_call)" "$(bash_call 1)" "$(say "$D_ALL"$'\n\nBoth drafts are written.')"
 reason_has "offer reply holding drafts: reason leads with them" "Your reply holds message drafts for the user." "$(prompt 'draft the replies')" "$(skill_call)" "$(bash_call 1)" "$(say $'Want me to also file them?\n\n'"$D_ALL")"

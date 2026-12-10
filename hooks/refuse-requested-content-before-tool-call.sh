@@ -86,47 +86,9 @@ TOOL=$(printf '%s' "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null) || exit 0
 # A sub-agent's input carries agent_id and the parent's transcript path: its calls are not the parent's turn, and no
 # one reads a sub-agent's text before them.
 [ -z "$(printf '%s' "$INPUT" | jq -r '.agent_id // empty' 2>/dev/null)" ] || exit 0
-# True when a Bash command is obviously read-only. Quoted strings are dropped, the rest is split into simple commands,
-# and each one's first word (after env assignments and cd) must be a known reader. Anything unknown counts as changing.
-bash_is_readonly() {
-    local cmd=$1 stripped seg w sub
-    [ -n "$cmd" ] || return 0
-    stripped=$(printf '%s' "$cmd" | sed -E "s/'[^']*'//g; s/\"[^\"]*\"//g")
-    # output redirection to a file (not /dev/null or an fd copy) changes state
-    stripped=$(printf '%s' "$stripped" | sed -E 's#[0-9]*>&[0-9-]+##g; s#&>>?[[:space:]]*/dev/null##g; s#[0-9]*>>?[[:space:]]*/dev/null##g')
-    case "$stripped" in *\>*) return 1 ;; esac
-    while IFS= read -r seg; do
-        seg=$(printf '%s' "$seg" | sed -E 's/^[[:space:]]+//; s/^(\(|\{)[[:space:]]*//; s/^([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)+//')
-        [ -n "$seg" ] || continue
-        set -f; set -- $seg; set +f
-        w=${1##*/}; sub=${2:-}
-        case "$w" in
-            cd|ls|cat|head|tail|grep|egrep|rg|wc|jq|pwd|stat|which|file|tree|du|df|ps|date|echo|printf|sort|uniq|cut|tr|awk|basename|dirname|realpath|readlink|test|\[|true|false|nl|column|lsof|pgrep|uptime|whoami|hostname|uname|env|type|command|fi|then|else|done|do|for|if|while|\)|\}) ;;
-            curl) case " $* " in *" -X"*|*" -d"*|*" --data"*|*" -F"*|*" --form"*|*" -T"*|*" --upload"*|*" -o"*|*" -O"*|*" --output"*|*" --remote-name"*) return 1 ;; esac ;;
-            sed) case " $* " in *" -i"*|*" --in-place"*) return 1 ;; esac ;;
-            find) case " $* " in *" -delete"*|*" -exec"*|*" -ok"*) return 1 ;; esac ;;
-            # `git -C <dir>` and --no-pager only pick the folder and the pager. `-c key=value` can name a program
-            # to run, so it is not skipped and the call counts as changing.
-            git) shift
-                 while [ "${1:-}" = -C ] || [ "${1:-}" = --no-pager ] || [ "${1:-}" = --no-optional-locks ]; do
-                     [ "$1" = -C ] && shift
-                     shift
-                 done
-                 case "${1:-}" in status|log|diff|show|rev-parse|ls-files|blame|describe|remote|shortlog|ls-remote|cat-file|grep|rev-list|reflog|name-rev|merge-base) ;;
-                     submodule) [ "${2:-}" = status ] || return 1 ;;
-                     *) return 1 ;; esac ;;
-            # The transcript readers in this repo's scripts/ only read, unless told to write a file with --out.
-            python|python3)
-                case "${sub##*/}" in extract-session-text.py|find-repeated-user-prompts.py) ;; *) return 1 ;; esac
-                case " $* " in *" --out"*) return 1 ;; esac ;;
-            gh) case "${3:-}" in view|list|status|checks|diff) ;; *) return 1 ;; esac ;;
-            *) return 1 ;;
-        esac
-    done <<EOT
-$(printf '%s' "$stripped" | tr '&|;' '\n\n\n')
-EOT
-    return 0
-}
+HERE=$(cd "$(dirname "$(readlink "${BASH_SOURCE[0]}" 2>/dev/null || printf '%s' "${BASH_SOURCE[0]}")")" && pwd)   # through a symlink in the config folder too
+# True when a Bash command is obviously read-only: the shared checker, hooks/lib/bash-is-readonly.sh.
+bash_is_readonly() { "$HERE/lib/bash-is-readonly.sh" "$1"; }
 
 SHOW=false
 WORK=false
@@ -144,7 +106,6 @@ TRANSCRIPT=$(printf '%s' "$INPUT" | jq -r '.transcript_path // empty' 2>/dev/nul
 # A read-only Bash call only matters when a fenced block is in the transcript at all: skip the reader otherwise.
 if [ "$SHOW" = false ] && [ "$WORK" = false ]; then grep -q '```' "$TRANSCRIPT" 2>/dev/null || exit 0; fi
 
-HERE=$(cd "$(dirname "$(readlink "${BASH_SOURCE[0]}" 2>/dev/null || printf '%s' "${BASH_SOURCE[0]}")")" && pwd)   # through a symlink in the config folder too
 READER=${TRANSCRIPT_READER:-$HERE/../scripts/extract-session-text.py}
 PATTERN_FILE="$HERE/show-request-pattern.txt"
 EITHER_FILE="$HERE/either-or-question-pattern.txt"
