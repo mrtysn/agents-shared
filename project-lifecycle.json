@@ -131,6 +131,19 @@
       ]
     },
     {
+      "name": "sync-agy-config tests",
+      "run": [
+        "scripts/tests/test-sync-agy-config.zsh"
+      ]
+    },
+    {
+      "name": "agy-hook-adapter tests",
+      "run": [
+        "python3",
+        "scripts/tests/test_agy_hook_adapter.py"
+      ]
+    },
+    {
       "name": "record-clo-session hook tests",
       "run": [
         "hooks/tests/run-record-clo-session.sh"

@@ -1,0 +1,6 @@
+# Rules in claude/rules/ that sync-agy-config.zsh does not port to Antigravity CLI (agy).
+# agy loads at most 20,000 tokens of rules, so a rule whose core is a Claude Code mechanism stays out.
+# One file name per line.
+end-every-turn-with-a-next-step.md
+messages-between-sessions.md
+auto-mode-denials.md

@@ -1,0 +1,12 @@
+# Claude Code hooks that sync-agy-config.zsh ports to Antigravity CLI (agy), through agy-hook-adapter.py.
+# event<TAB>Claude Code tool matcher (empty = all)<TAB>hook file under hooks/
+# A hook goes here only when it needs neither Claude Code's transcript format nor a Claude-only tool,
+# and its event exists in agy (SessionStart, PreToolUse, PostToolUse, Stop).
+PreToolUse	Bash	block-adb-server-kill.sh
+PreToolUse	Bash	block-tree-discard.sh
+PreToolUse	Bash	require-absolute-rm.sh
+PreToolUse	Bash	require-fetch-before-commit.sh
+PreToolUse	Bash	limit-signed-releases.py
+PreToolUse	Bash	block-pgrep-wait-loop.py
+PreToolUse	Bash|Write|Edit	show-rule-at-action.sh
+SessionStart		focus-policy.sh
