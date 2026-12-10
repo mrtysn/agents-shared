@@ -98,4 +98,10 @@ End with:
 Nothing found: `What this change does:`, then `Looks good. Ship.` and one line
 on what you checked.
 
+<!-- LOCAL: agents-shared's end-every-turn rule and its Stop hook read the reply's last line -->
+The `End with:` lines, or the nothing-found lines, go directly above the turn's own ending (a `Nothing left: …` line, or the
+question asked with AskUserQuestion), never after it. Something skipped that nobody
+asked for is named there, never offered as a question option.
+<!-- LOCAL END -->
+
 Lists findings, changes no code.
