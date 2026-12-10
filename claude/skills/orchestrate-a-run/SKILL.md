@@ -184,14 +184,20 @@ crucial for them to weigh in.
   into the task's log entry, add the question to `decisions/pending.json` (a decision-form spec, per
   /new-html-page), and go on: with the recommended answer where the work can be amended afterwards (a
   design, a doc, a rule), and with other work where it cannot.
-- The form is opened when the user asks for it or says they are back, or when no work is left that does not
-  wait on an answer. Then `page-new --mode decision-form` and `decision-wait` in the background; it carries
-  every question piled up by then. Opening the form is not the question hook's business: it is a page.
+- A form is served in the background (`page-new --mode decision-form`, then `decision-wait`), so it holds no
+  turn. It is opened as soon as its questions are ready, while the user is around and other work goes on, so
+  answers arrive while the run still has work. Questions that arise together share one form; a later question
+  goes on the next form, never held back for a pile. Opening the form is not the question hook's business: it
+  is a page.
 - Record each answer in the user's words: the log line answered, the decisions file, a design marked
   approved. An answered form's file is kept and the list starts again.
 - Every question says what is needed, why only the user can give it, and what each answer leads to.
   What the documents, vendor docs or this machine can settle is settled, not asked. A task that adds
-  machinery, or that costs money or cannot be undone, is approved on its own form, never in a batch.
+  machinery, or that costs money or cannot be undone, is approved by a question of its own, never in a batch;
+  several such questions may share one form.
+  A question is written in the words of the product: what a user of the thing being built sees or does, with a
+  concrete example where one helps. The run's process words (park, trigger, seam, piece, the approval test's
+  rows) are never used on a form.
   What reaches the user at all is decided by the owner test in `project-section.md` (Approvals): a
   choice that meets none of its rows is the orchestrator's, recorded and listed as a notice, never asked.
 - A failure is never silent: a check that cannot run, an agent that handed back unfinished, a push that
@@ -237,6 +243,11 @@ operation", and wanted "a persistent way to maintain such a workflow in my futur
 many other projects not necessarily game dev". On questions: "dont get blocked by asking me questions. pile
 them up in a form until its crucial for me to weigh in". On enforcement: "as long as none of these fail
 silently".
+
+Dec 10 2026, a game-backend run: a run sat idle for most of a day because eleven designs' questions waited for
+one pile at the end; one reconcile pass over the whole set made even the first design wait for the last; the
+owner asked "what are these VERBS" and "i dont know your jargon" about questions written in the run's process
+words; and one form page per unit opened nine browser tabs at once.
 
 Dec 5 2026, a repo with no section: the skill stopped at the spawn guard with a plain `claude` relaunch
 line, which the owner's launcher (`clo`, inside tmux) did not carry. The owner: "the orchestrate a run

@@ -6,8 +6,10 @@ without them uses the section's own steps and ignores this file.
 ## Parallel work
 
 - **Design waves.** Once every blocker of a set of tasks is done, a design agent writes each one's design
-  in parallel and each goes to the user on one form. The orchestrator assigns each design its shared names
-  (identifiers, storage, routes) and runs one reconcile pass over the set before the designs go out.
+  in parallel and each goes to the user on a form. The orchestrator assigns each design its shared names
+  (identifiers, storage, routes) and runs the reconcile pass in batches as designs land (the first two to
+  four, then each later batch). A later design reads the earlier ones and states its seams, and each design
+  goes to the user right after the pass that covers it.
 - **Builds at once:** at most the section's number (default two), each in a git worktree of its own made
   from `origin/main` on a branch of its own, with the machine-local config files copied in. Before each gate
   the build runs `git fetch` and moves onto `origin/main`, so the tree it gates is the tree it commits;
