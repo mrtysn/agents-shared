@@ -86,6 +86,32 @@ class IntervalsTest(unittest.TestCase):
         self.assertAlmostEqual(buckets[1], 2 * one)
 
 
+class SliceHoursTest(unittest.TestCase):
+    def test_daily_from_cuts_slices_of_the_hours_asked_for(self):
+        import contextlib, io, sys
+        mod = load()
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = Path(tmp) / "projects" / "-p"
+            proj.mkdir(parents=True)
+            (proj / "s.jsonl").write_text("".join(json.dumps(e) + "\n" for e in [
+                entry("a", "2026-10-14T10:10:00Z", 0, read=0),
+                entry("b", "2026-10-14T11:50:00Z", 0, read=0, model="claude-opus-5-5")]))
+            mod.transcripts = lambda **kw: mod_transcripts(tmp, **kw)
+            out = io.StringIO()
+            argv = sys.argv
+            sys.argv = ["x", "--daily-from", "2026-10-14T10:00:00Z", "--until", "2026-10-14T13:00:00Z", "--slice-hours", "1"]
+            try:
+                with contextlib.redirect_stdout(out):
+                    mod.main()
+            finally:
+                sys.argv = argv
+        days = json.loads(out.getvalue())["days"]
+        self.assertEqual(len(days), 3)
+        self.assertEqual(list(days[0]["models"]), ["claude-sonnet-5-5"])
+        self.assertEqual(list(days[1]["models"]), ["claude-opus-5-5"])
+        self.assertEqual(days[2]["models"], {})
+
+
 class TitleTest(unittest.TestCase):
     def test_the_last_ai_title_of_the_session_file_is_reported(self):
         mod = load()

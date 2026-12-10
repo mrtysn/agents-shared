@@ -46,7 +46,7 @@ long job pays its full context again on its next request.
 --cuts t1,t2,... adds "intervals": the cost between each consecutive pair of times, across
 all sessions, for calibrating a quota percentage against the spend between two readings.
 
---daily-from T adds "days": the cost of each 24-hour slice from T to --until (or now), as
+--daily-from T adds "days": the cost of each 24-hour slice (--slice-hours N makes it N hours) from T to --until (or now), as
 {"from", "to", "cost", "models": {model: cost}}, across all sessions. T is the slices' anchor, so a
 caller aligns them to the quota reset instead of midnight; messages before T are not in any slice.
 
@@ -281,6 +281,8 @@ def main():
     ap.add_argument("--top", type=int, help="keep the N biggest sessions and projects")
     ap.add_argument("--cuts", help="comma list of ISO times: also print the cost between each consecutive pair, as \"intervals\"")
     ap.add_argument("--daily-from", help="ISO time: also print the cost of each 24-hour slice from here to --until or now, as \"days\"")
+    ap.add_argument("--slice-hours", type=float, default=24.0,
+                    help="length of each --daily-from slice in hours (default 24)")
     ap.add_argument("--output-scale", type=float, default=None,
                     help=f"one multiplier for every message's recorded output tokens (default: {OUTPUT_SCALE} for "
                          f"messages written before Claude Code {'.'.join(map(str, FINAL_OUTPUT_FROM))}, 1 from it on)")
@@ -294,7 +296,7 @@ def main():
         edge, stop = parse_time(a.daily_from), until or datetime.now(timezone.utc)
         day_edges = [edge]
         while day_edges[-1] < stop:
-            day_edges.append(day_edges[-1] + timedelta(days=1))
+            day_edges.append(day_edges[-1] + timedelta(hours=a.slice_hours))
     sessions, projects = summarise(since, until, a.project, a.days, cuts, buckets if cuts else None, unpriced,
                                    a.output_scale, day_edges, day_models if day_edges else None)
     if a.top:
