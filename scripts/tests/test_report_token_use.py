@@ -168,5 +168,37 @@ class CostTest(unittest.TestCase):
         self.assertIsNone(load().message_cost("claude-unknown-9", self.usage(input=1)))
 
 
+class OutputScaleTest(unittest.TestCase):
+    def test_snapshot_versions_double_output_and_final_versions_do_not(self):
+        mod = load()
+        self.assertEqual(mod.output_scale_for("2.1.304"), 2.0)
+        self.assertEqual(mod.output_scale_for("2.1.305"), 1.0)
+        self.assertEqual(mod.output_scale_for("2.2.0"), 1.0)
+        self.assertEqual(mod.output_scale_for("2.1.339 (extra)"), 1.0)
+
+    def test_a_line_with_no_version_is_priced_as_a_snapshot(self):
+        self.assertEqual(load().output_scale_for(None), 2.0)
+
+    def test_a_forced_scale_wins_over_the_version(self):
+        self.assertEqual(load().output_scale_for("2.1.339", 3.0), 3.0)
+        self.assertEqual(load().output_scale_for("2.1.294", 1.0), 1.0)
+
+    def test_summarise_prices_each_message_by_the_version_that_wrote_it(self):
+        mod = load()
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = Path(tmp) / "projects" / "-p"
+            proj.mkdir(parents=True)
+            old = {**entry("a", "2026-10-14T10:00:00Z", 1_000_000, read=0), "version": "2.1.294"}
+            new = {**entry("b", "2026-12-04T10:00:00Z", 1_000_000, read=0), "version": "2.1.337"}
+            (proj / "s.jsonl").write_text("".join(json.dumps(e) + "\n" for e in [old, new]))
+            mod.transcripts = lambda **kw: mod_transcripts(tmp, **kw)
+            rows, _ = mod.summarise(None, None)
+            forced, _ = mod.summarise(None, None, output_scale=1.0)
+        # per message: 5 input at $2 plus 20 write tokens at $4 per million, output at $10 per million
+        base = (5 * 2 + 20 * 4) / 1e6
+        self.assertAlmostEqual(rows[0]["total"]["cost"], 2 * base + 10 * (2 + 1))
+        self.assertAlmostEqual(forced[0]["total"]["cost"], 2 * base + 10 * 2)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -8,21 +8,25 @@ cost in dollars at Anthropic's list prices.
 Per assistant message the transcript records input_tokens, cache_creation_input_tokens,
 cache_read_input_tokens and output_tokens. The same message id is written once per
 streaming snapshot, so each id is counted once, at its largest value per field. Input and
-cache figures are the API's own and exact. Output tokens are the snapshot taken while the
-reply streamed, so they undercount the real output, by about 2x (1.5 to 2.5x) by a check
-against Claude Code's own session cost on 2026-10-16. With the scale of 2 below, the summed
-cost of 62 sessions over $20 came to 88% of the cost Claude Code itself reported for them
-(median per session 97%); calls that leave no transcript row, such as the status line's
-title and topic calls, are the likeliest part of the rest.
+cache figures are the API's own and exact. Output tokens depend on the Claude Code version
+that wrote the line. Up to 2.1.304 a line holds the snapshot taken while the reply streamed,
+which undercounts the real output by about 2x (1.5 to 2.5x, a check against Claude Code's own
+session cost on 2026-10-16), so those messages are priced at OUTPUT_SCALE. From 2.1.305 every
+line of a message holds the final count (measured 2026-12-10: no message id written by 2.1.305
+or later has two different output values, while about 3 to 6% of ids written by 2.1.294 to
+2.1.304 do), and those messages are priced at scale 1. Across 23 sessions started since
+Nov 1, scale 1 matched 97% of Claude Code's own cost (median per session) and scale 2 matched
+115%; calls that leave no transcript row, such as the status line's title and topic calls,
+are the likeliest part of the rest. --output-scale N forces one scale for every message.
 
 A message belongs to the window when its timestamp is inside --since/--until. Totals are
 kept per model, because the models are not priced alike.
 
 "cost" is the list price in dollars, from the model's own row in PRICES (the pricing page,
 read 2026-10-17): cache writes at the 1-hour price for the part the usage block marks
-ephemeral_1h (and for a whole write when it carries no split, since 1-hour writes are what
-this machine's transcripts hold), cache reads at the model's read price, output at its price
-times OUTPUT_SCALE for the undercount. A model with no row costs nothing and is listed under
+ephemeral_1h and at the 5-minute price for the rest (a whole write counts as 1-hour when the
+block carries no split), cache reads at the model's read price, output at its price times the
+scale described above. A model with no row costs nothing and is listed under
 "unpriced". The plan quota's own formula is unpublished: cost is a ranking and calibration
 aid, not what the plan charges.
 
@@ -94,7 +98,22 @@ PRICES = [
     (r"^claude-haiku-4-5", 1, 1.25, 2, 0.1, 5),
 ]
 HAIKU_55_LONG = (0.50, 0.625, 1, 0.05, 2.50)  # prompts over 100,000 tokens
-OUTPUT_SCALE = 2.0
+OUTPUT_SCALE = 2.0                 # messages written before FINAL_OUTPUT_FROM: output was a streaming snapshot
+FINAL_OUTPUT_FROM = (2, 1, 305)    # first Claude Code version whose every line holds the final output count
+
+
+def version_tuple(text):
+    m = re.match(r"(\d+)\.(\d+)\.(\d+)", text or "")
+    return tuple(int(g) for g in m.groups()) if m else None
+
+
+def output_scale_for(version, forced=None):
+    """The multiplier for a message's recorded output tokens: forced when given, else 1 for a
+    message written by Claude Code FINAL_OUTPUT_FROM or later and OUTPUT_SCALE for any other."""
+    if forced is not None:
+        return forced
+    v = version_tuple(version)
+    return 1.0 if v and v >= FINAL_OUTPUT_FROM else OUTPUT_SCALE
 
 
 def price_of(model, prompt_tokens):
@@ -139,7 +158,7 @@ def add(into, other):
 
 
 def read_messages(path, titles=None):
-    """message id -> (timestamp, model, usage), one entry per id at the largest value per field.
+    """message id -> (timestamp, model, usage, version), one entry per id at the largest value per field.
 
     titles: a list that gets each ai-title the file records (Claude Code's own name for the session)."""
     seen = {}
@@ -172,7 +191,7 @@ def read_messages(path, titles=None):
             vals["write_1h"] = (int(split.get("ephemeral_1h_input_tokens") or 0) if isinstance(split, dict)
                                 else vals["cache_write"])
             if cur is None:
-                seen[m["id"]] = (d.get("timestamp", ""), m.get("model"), vals)
+                seen[m["id"]] = (d.get("timestamp", ""), m.get("model"), vals, d.get("version"))
             else:
                 for k, v in vals.items():
                     cur[2][k] = max(cur[2][k], v)
@@ -180,10 +199,11 @@ def read_messages(path, titles=None):
 
 
 def summarise(since, until, project=None, days=None, cuts=None, buckets=None, unpriced=None,
-              output_scale=OUTPUT_SCALE, day_edges=None, day_models=None):
+              output_scale=None, day_edges=None, day_models=None):
     """cuts: sorted datetimes; buckets: a list filled with the cost between each pair;
     unpriced: a dict filled with the requests of each model that has no price row;
-    day_edges: sorted datetimes; day_models: a list filled with {model: cost} between each pair."""
+    day_edges: sorted datetimes; day_models: a list filled with {model: cost} between each pair.
+    output_scale: one multiplier for every message's output tokens, or None for the one its Claude Code version needs."""
     sessions = {}
     if buckets is not None:
         buckets[:] = [0.0] * max(len(cuts or []) - 1, 0)
@@ -196,7 +216,7 @@ def summarise(since, until, project=None, days=None, cuts=None, buckets=None, un
         is_sub = "/subagents/" in path
         titles = None if is_sub else []
         prev_prompt = prev_when = None
-        for ts, model, vals in sorted(read_messages(path, titles).values(), key=lambda m: m[0] or ""):
+        for ts, model, vals, version in sorted(read_messages(path, titles).values(), key=lambda m: m[0] or ""):
             when = parse_time(ts)
             prompt = vals["input"] + vals["cache_read"] + vals["cache_write"]
             rewrite = is_rewrite(vals, prompt, prev_prompt)
@@ -204,7 +224,8 @@ def summarise(since, until, project=None, days=None, cuts=None, buckets=None, un
             prev_prompt, prev_when = prompt, when
             if when is None or (since and when < since) or (until and when >= until):
                 continue
-            cost = message_cost(model, vals, output_scale)
+            scale = output_scale_for(version, output_scale)
+            cost = message_cost(model, vals, scale)
             if cost is None:
                 cost = 0.0
                 if unpriced is not None:
@@ -214,7 +235,7 @@ def summarise(since, until, project=None, days=None, cuts=None, buckets=None, un
             if rewrite:
                 written = {"input": 0, "cache_read": 0, "output": 0, "cache_write": vals["cache_write"],
                            "write_1h": vals["write_1h"]}
-                rewrite_cost = message_cost(model, written, output_scale) or 0.0
+                rewrite_cost = message_cost(model, written, scale) or 0.0
             row.update(requests=1, cost=cost, rewrites=int(rewrite), rewrites_after_idle=int(idle),
                        rewrite_tokens=vals["cache_write"] if rewrite else 0, rewrite_cost=rewrite_cost)
             if buckets is not None:
@@ -260,8 +281,9 @@ def main():
     ap.add_argument("--top", type=int, help="keep the N biggest sessions and projects")
     ap.add_argument("--cuts", help="comma list of ISO times: also print the cost between each consecutive pair, as \"intervals\"")
     ap.add_argument("--daily-from", help="ISO time: also print the cost of each 24-hour slice from here to --until or now, as \"days\"")
-    ap.add_argument("--output-scale", type=float, default=OUTPUT_SCALE,
-                    help=f"multiplier for the recorded output tokens (default {OUTPUT_SCALE}; 1 = as recorded)")
+    ap.add_argument("--output-scale", type=float, default=None,
+                    help=f"one multiplier for every message's recorded output tokens (default: {OUTPUT_SCALE} for "
+                         f"messages written before Claude Code {'.'.join(map(str, FINAL_OUTPUT_FROM))}, 1 from it on)")
     ap.add_argument("--text", action="store_true", help="print a table instead of JSON")
     a = ap.parse_args()
     since, until = parse_time(a.since), parse_time(a.until)
@@ -288,7 +310,7 @@ def main():
         if unpriced:
             print(f"unpriced (counted as $0): {unpriced}")
         return
-    out = {"window": {"since": a.since, "until": a.until}, "output_scale": a.output_scale,
+    out = {"window": {"since": a.since, "until": a.until}, "output_scale": a.output_scale if a.output_scale is not None else "by version",
            "unpriced": unpriced, "sessions": sessions, "projects": projects}
     if cuts:
         out["intervals"] = [{"from": cuts[i].isoformat(), "to": cuts[i + 1].isoformat(), "cost": buckets[i]}
