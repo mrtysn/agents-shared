@@ -297,5 +297,37 @@ check "bare --resume opens claude's picker here" 0 \
 check "a search term goes to claude's picker" 0 \
     "claude --resume statusline" -- TERM_PROGRAM=Apple_Terminal -- -r statusline
 
+# ── Antigravity CLI (agy) ─────────────────────────────────────────────────────────
+# PATH without any real agy, so the stub decides whether agy is there.
+no_agy_path=""
+for p in ${(s.:.)PATH}; do [[ -x "$p/agy" ]] || no_agy_path+="${no_agy_path:+:}$p"; done
+list_out="$(env HOME="$stub" PATH="$stub:$no_agy_path" "$clo" --list 2>&1)"
+(( n++ )); [[ "$list_out" != *agy* ]] || { (( fails++ )); print "FAIL agy row listed without agy on PATH"; }
+mkdir -p "$stub/agybin"
+cat > "$stub/agybin/agy" <<EOF
+#!/bin/zsh
+print -r -- "agy \$*" >> "$calls"
+EOF
+chmod +x "$stub/agybin/agy"
+list_out="$(env HOME="$stub" PATH="$stub/agybin:$stub:$no_agy_path" "$clo" --list 2>&1)"
+(( n++ )); [[ "${${(f)list_out}[-1]}" == "Gemini 4 Neon (agy)" ]] || { (( fails++ )); print "FAIL agy row not last: $list_out"; }
+json_out="$(env HOME="$stub" PATH="$stub/agybin:$stub:$no_agy_path" "$clo" --menu-json 2>&1)"
+(( n++ )); [[ "$json_out" != *agy* ]] || { (( fails++ )); print "FAIL agy row in --menu-json"; }
+mkdir -p "$stub/.local/state/clo"; print -r -- opus > "$stub/.local/state/clo/last"
+saved_path="$PATH"; PATH="$stub/agybin:$no_agy_path"
+check "clo launch with an agy model runs agy in tmux" 0 \
+    "tmux new-session -s * agy --model gemini-4-neon --effort high -i hi" -- \
+    TERM_PROGRAM=Apple_Terminal -- launch --dir "$stub" --model agy:gemini-4-neon --effort high --prompt hi
+[[ "$(<"$stub/.local/state/clo/last")" == opus ]] || { (( fails++ )); print "FAIL agy pick became the last model"; }
+[[ -f "$stub/.gemini/config/rules/agents-shared--00-harness.md" ]] || { (( fails++ )); print "FAIL agy config not synced before launch"; }
+[[ "$(<"$stub/out")" == *"closed "*" · agy · "* ]] || { (( fails++ )); print "FAIL no agy close line: $(<"$stub/out")"; }
+check "extra claude arguments are refused for agy" 2 -- \
+    TERM_PROGRAM=Apple_Terminal -- launch --dir "$stub" --model agy:gemini-4-neon -- --chrome
+[[ "$(<"$calls")" != *new-session* ]] || { (( fails++ )); print "FAIL agy started with claude args"; }
+check "a Claude launch still runs claude" 0 \
+    "tmux new-session -s * claude --model sonnet" -- \
+    TERM_PROGRAM=Apple_Terminal -- launch --dir "$stub" --model sonnet
+PATH="$saved_path"
+
 print "clo launch tests: $n cases, $fails failed"
 (( fails == 0 ))

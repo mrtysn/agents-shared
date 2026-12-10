@@ -277,6 +277,24 @@ git -C <repo> config core.hooksPath "$AGENTS_SHARED/githooks"
 
 `scripts/tests/test-pre-push-denylist.zsh` tests it against throwaway repos, with `gh` stubbed on PATH.
 
+## Antigravity CLI (agy)
+
+With Google's Antigravity CLI (`agy`) on PATH, `clo`'s model menu ends with "Gemini 4 Neon
+(agy)", after the Claude models; picking it never becomes the remembered model, so Claude stays
+the default. Before each agy launch `scripts/sync-agy-config.zsh` writes this repo's setup into
+`~/.gemini/config/`:
+
+| What | How | Kept out |
+|---|---|---|
+| rules | one stub per rule that includes the source (`@[name](path)`), so edits need no re-run; `agents-shared--00-harness.md` maps Claude Code's tools to agy's | `scripts/agy-rules-exclude.txt`: agy loads at most 20,000 tokens of rules, and the sync fails above that |
+| skills | a link per skill folder; each command becomes a generated skill | skill groups |
+| hooks | the `agents-shared` entry of `hooks.json`: each hook in `scripts/agy-hooks.tsv`, run through `scripts/agy-hook-adapter.py`, which translates agy's hook input and answers to Claude Code's | hooks that read Claude Code's transcript, guard Claude-only tools, or use events agy lacks (UserPromptSubmit, PreCompact, Notification, the permission events, SessionEnd, SubagentStop) |
+
+The adapter fails closed: a shell guard whose command it cannot find in agy's arguments denies
+the call. `AGY_HOOK_ADAPTER_LOG=<file>` records agy's raw hook input. Tests:
+`scripts/tests/test-sync-agy-config.zsh`, `scripts/tests/test_agy_hook_adapter.py`, and the agy
+cases in `scripts/tests/test-clo-launch.zsh`.
+
 ## Updating
 
 `git pull` in the clone. Edits to existing files take effect immediately — the

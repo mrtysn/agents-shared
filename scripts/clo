@@ -136,6 +136,14 @@ reads that folder by default. `clo --account-names` prints the names (tab comple
 The model menu is the stable aliases (always the latest of each family) plus any
 extra models your account is offered, read from Claude Code's own cache in
 .claude.json. Claude Code has no command that prints the picker's list.
+
+With Antigravity CLI (agy) on PATH, the model menu ends with "Gemini 4 Neon (agy)". Picking it
+(or clo launch --model agy:<id>) runs agy instead of claude, in the same tmux setup, after
+sync-agy-config.zsh has written the agents-shared rules, skills and ported hooks into agy's
+config. It is never remembered as your last model, so a plain clo still opens on the last
+Claude model. Its effort menu stops at xhigh. agy sessions are not in clo's resume lists or
+--menu-json, and print "closed NAME · agy" with no session id; `agy -c` in that folder reopens
+the last one. CLO_AGY_MODEL sets the model id (default gemini-4-neon; `agy models` lists them).
 EOF
 }
 
@@ -247,8 +255,24 @@ claude_json="${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json"
 # not listed here goes last.
 families=(fable opus sonnet haiku)
 
-# value <TAB> label, most capable first
-menu() {
+# Antigravity CLI (agy): when it is on PATH, the model menu ends with its Gemini model. A value
+# starting "agy:" launches agy instead of claude, with the agents-shared setup synced into agy's
+# config first (sync-agy-config.zsh), and is never remembered as the last model, so a plain clo
+# keeps opening on the last Claude model. CLO_AGY_MODEL overrides the id (`agy models` lists them).
+agy_model="${CLO_AGY_MODEL:-gemini-4-neon}"
+agy_rows() {
+    command -v agy >/dev/null || return 0
+    print -r -- "agy:$agy_model"$'\t'"Gemini 4 Neon (agy)"
+}
+
+# The program run_claude starts: claude, or agy for an agy: model.
+clo_program=claude
+
+# value <TAB> label, most capable first; the agy row last
+menu() { claude_menu; agy_rows; }
+
+# value <TAB> label: the Claude models alone, most capable first
+claude_menu() {
     local -a rows=($'opus\tOpus' $'sonnet\tSonnet' $'haiku\tHaiku')
     if [[ -r "$claude_json" ]] && command -v jq >/dev/null; then
         rows+=("${(@f)$(jq -r '.additionalModelOptionsCache[]? | [.value, .label] | @tsv' \
@@ -269,20 +293,24 @@ effort_state() { print -r -- "$state_dir/effort/${1//[^A-Za-z0-9._-]/_}"; }
 
 # Remember a pick: the last model, and the effort last used with a model. Both
 # the menus and `clo launch` record through these.
-remember_model() { mkdir -p "$state_dir"; print -r -- "$1" > "$state_dir/last"; }
+remember_model() {
+    [[ "$1" == agy:* ]] && return 0  # Claude stays the default after an agy pick
+    mkdir -p "$state_dir"; print -r -- "$1" > "$state_dir/last"
+}
 # Effort is remembered per model: medium on Opus and xhigh on Fable each stick.
 remember_effort() { mkdir -p "$state_dir/effort"; print -r -- "$2" > "$(effort_state "$1")"; }
 
-# menu_json — the model menu, the last model and each model's remembered effort
+# menu_json — the model menu, the last model and each model's remembered effort. Claude models
+# only: its readers (CC Sessions, clo-web) launch and resume Claude sessions.
 menu_json() {
     command -v jq >/dev/null || { print -u2 "clo: jq is not on PATH"; return 1; }
     local last="" m
     [[ -r "$state_dir/last" ]] && last="$(<"$state_dir/last")"
     {
-        menu | while IFS=$'\t' read -r m _; do
+        claude_menu | while IFS=$'\t' read -r m _; do
             [[ -r "$(effort_state "$m")" ]] && print -r -- "effort"$'\t'"$m"$'\t'"$(<"$(effort_state "$m")")"
         done || true
-        menu | sed 's/^/model\t/'
+        claude_menu | sed 's/^/model\t/'
     } | jq -R -s --arg last "$last" '
         [split("\n")[] | select(length > 0) | split("\t")] as $rows
         | {models: [$rows[] | select(.[0] == "model") | {value: .[1], label: .[2]}],
@@ -387,7 +415,7 @@ run_claude() {
             "${t[@]}" has-session -t "=$name" 2>/dev/null && continue
             peer_name_taken "$name" || break
         }
-        local cmd="claude" a
+        local cmd="$clo_program" a
         for a in "$@"; do cmd+=" ${(q)a}"; done
         # A running tmux server starts the session with its own environment, so a
         # session from another Claude config (a resume) has to be handed its config dir.
@@ -422,7 +450,7 @@ run_claude() {
         local one; one="$(tmux display -p '#{session_windows}#{window_panes} #S' 2>/dev/null || true)"
         [[ "$one" == "11 "* ]] && export CLAUDE_CODE_SESSION_NAME="${one#11 }"
     fi
-    exec claude "$@"
+    exec "$clo_program" "$@"
 }
 
 # clo_record_dir — where hooks/record-clo-session.zsh (SessionStart, SessionEnd) keeps, per tmux
@@ -444,6 +472,8 @@ print_closed_session() {
     fi
     if [[ -n "$id" ]]; then
         print -r -- "closed $name · $id · ${dir/#$HOME/~}"
+    elif [[ "$clo_program" == agy ]]; then
+        print -r -- "closed $name · agy · ${PWD/#$HOME/~} (agy -c in that folder reopens it)"
     else
         print -r -- "closed $name (no Claude session id was recorded: is hooks/record-clo-session.zsh in settings.json?)"
     fi
@@ -476,6 +506,7 @@ peer_name_taken() {
 # cd to <dir> and replace this process with claude. Effort "unset" or empty passes
 # no --effort. The first message goes last, after any extra args.
 launch_claude() {
+    [[ "$2" == agy:* ]] && { launch_agy "$@"; return; }
     local dir="$1" model="$2" effort="$3" prompt="$4"; shift 4
     local -a args=(--model "$model")
     [[ -z "$effort" || "$effort" == unset ]] || args+=(--effort "$effort")
@@ -484,6 +515,29 @@ launch_claude() {
     # Tell the shell function (clo --init zsh) where to leave the terminal.
     if [[ -n "${CLO_CD_FILE:-}" ]]; then print -r -- "$PWD" > "$CLO_CD_FILE"; fi
     run_claude "${args[@]}" "$@" ${prompt:+"$prompt"}
+}
+
+# launch_agy <dir> <agy:model> <effort> <first message or ""> — cd to <dir>, sync the
+# agents-shared setup into agy's config, and run agy in the same tmux setup claude gets.
+# Extra claude arguments mean nothing to agy and are refused.
+launch_agy() {
+    local dir="$1" model="${2#agy:}" effort="$3" prompt="$4"; shift 4
+    (( $# == 0 )) || { print -u2 "clo: extra arguments ($*) are for claude; agy takes none"; exit 2; }
+    command -v agy >/dev/null || { print -u2 "clo: agy is not on PATH (install: https://antigravity.google/docs/install/)"; exit 1; }
+    "${self:h}/sync-agy-config.zsh" --quiet || { print -u2 "clo: syncing the agents-shared setup into agy failed (above)"; exit 1; }
+    local -a args=(--model "$model")
+    [[ -z "$effort" || "$effort" == unset ]] || args+=(--effort "$effort")
+    [[ -n "$prompt" ]] && args+=(-i "$prompt")
+    cd -- "$dir"
+    if [[ -n "${CLO_CD_FILE:-}" ]]; then print -r -- "$PWD" > "$CLO_CD_FILE"; fi
+    clo_program=agy
+    run_claude "${args[@]}"
+}
+
+# effort_rows_for <model> — the effort menu for <model>: agy's Gemini levels stop at xhigh
+effort_rows_for() {
+    if [[ "$1" == agy:* ]]; then print -rl -- "${effort_rows[1,5][@]}"
+    else print -rl -- "${effort_rows[@]}"; fi
 }
 
 # launch_cmd [args after "launch"] — `clo launch`: no menus, state recorded
@@ -918,7 +972,8 @@ launch_line() {
     case "$session" in
         resume)   cmd+=" --resume" ;;
         resume:*) cmd+=" --resume ${session#resume:}" ;;
-        *)        cmd+=" --model $model"; [[ "$effort" == unset ]] || cmd+=" --effort $effort" ;;
+        *)        [[ "$model" == agy:* ]] && { cmd=agy; model="${model#agy:}"; }
+                  cmd+=" --model $model"; [[ "$effort" == unset ]] || cmd+=" --effort $effort" ;;
     esac
     print -r -- $'\e[2m'"launches"$'\e[0m'
     print -r -- "$cmd"
@@ -1103,7 +1158,7 @@ current_rows() {
                 mark_rows "" "$(run_get start)" "${(@f)$(<"$CLO_RUN/folder.rows")}" ;;
         model)  dir="$(run_get dir)"
                 mark_rows "$state_dir/last" "" "${(@f)$(start_rows "$dir")}" ;;
-        effort) mark_rows "$(effort_state "$(run_get choice)")" unset "${effort_rows[@]}" ;;
+        effort) mark_rows "$(effort_state "$(run_get choice)")" unset "${(@f)$(effort_rows_for "$(run_get choice)")}" ;;
         search) run_set pos 1; search_rows ;;
         recent) recent_run ;;
     esac
@@ -1230,7 +1285,7 @@ handle_preview() {
                 model="$v" ;;
         effort) launch_line "$dir" new "$model" "$v"; return ;;
     esac
-    section "effort level · $(label "$model" "${(@f)$(menu)}")" "$(effort_state "$model")" unset "${effort_rows[@]}"
+    section "effort level · $(label "$model" "${(@f)$(menu)}")" "$(effort_state "$model")" unset "${(@f)$(effort_rows_for "$model")}"
 }
 
 # The handlers fzf runs; they find the run through $CLO_RUN.
@@ -1314,6 +1369,8 @@ case "$choice" in
     resume:*) [[ -n "${CLO_CD_FILE:-}" ]] && print -r -- "$PWD" > "$CLO_CD_FILE"
               rm -rf -- "$CLO_RUN"
               exec "${self:h}/recent-sessions.py" --resume-id "${choice#resume:}" -- "${rest[@]}" ;;
+    agy:*)    rm -rf -- "$CLO_RUN"
+              launch_agy "$PWD" "$choice" "$effort" "$prompt" "${rest[@]}" ;;
     *)        launch=(--model "$choice")
               [[ "$effort" != unset ]] && launch+=(--effort "$effort") ;;
 esac
