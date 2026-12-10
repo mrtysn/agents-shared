@@ -1,8 +1,0 @@
-{
-  "name": "ponytail",
-  "description": "Ponytail: write the smallest complete change (YAGNI, stdlib first), plus review, audit, shortcut-ledger, gain and help skills.",
-  "version": "1.0.0",
-  "author": {
-    "name": "Mert Yaşin"
-  }
-}

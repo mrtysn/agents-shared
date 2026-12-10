@@ -11,7 +11,6 @@
     "interface-styles": false,
     "interface-tools": false,
     "motion": false,
-    "ponytail": false,
     "react": false,
     "threejs": false,
     "tooling": false,
