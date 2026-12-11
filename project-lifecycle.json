@@ -137,6 +137,19 @@
       ]
     },
     {
+      "name": "hook tests: refuse-idle-end-of-turn",
+      "run": [
+        "hooks/tests/run-refuse-idle-end-of-turn.sh"
+      ]
+    },
+    {
+      "name": "every hook test is in the suite",
+      "run": [
+        "python3",
+        "scripts/tests/test_hook_tests_listed.py"
+      ]
+    },
+    {
       "name": "rule at action hook tests",
       "run": [
         "bash",
