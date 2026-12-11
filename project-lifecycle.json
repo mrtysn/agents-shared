@@ -191,6 +191,12 @@
       ]
     },
     {
+      "name": "clo init tests",
+      "run": [
+        "scripts/tests/test-clo-init.zsh"
+      ]
+    },
+    {
       "name": "sync-agy-config tests",
       "run": [
         "scripts/tests/test-sync-agy-config.zsh"

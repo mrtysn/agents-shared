@@ -583,37 +583,10 @@ launch_cmd() {
     launch_claude "$dir" "$model" "$effort" "$prompt" "$@"
 }
 
-# A program cannot change its parent shell's folder, so the shell function
-# printed here runs clo, then cds to the folder the session was launched in.
+# The shell function lives in clo-init.zsh beside this script, which .zshrc can source without
+# starting clo; this prints it for a shell that evals `clo --init zsh` instead.
 init_zsh() {
-    cat <<'EOF'
-fclo() { clo f "$@"; }
-clo() {
-    local f rc d
-    f="$(mktemp "${TMPDIR:-/tmp}/clo.XXXXXX")" || return
-    CLO_CD_FILE="$f" command clo "$@"
-    rc=$?
-    d="$(cat -- "$f" 2>/dev/null)"
-    command rm -f -- "$f"
-    [[ -n "$d" && -d "$d" && "$d" != "$PWD" ]] && cd -- "$d"
-    return $rc
-}
-_clo() {
-    local -a names
-    local first=2
-    [[ ${words[2]:-} == (-a|--account) ]] && first=4
-    if [[ ${words[2]:-} == (-a|--account) ]] && (( CURRENT == 3 )); then
-        compadd -- ${(f)"$(command clo --account-names 2>/dev/null)"}
-    elif (( CURRENT == first )); then
-        names=(f here launch ${(f)"$(command clo --repo-names 2>/dev/null)"})
-        compadd -- $names 1 2 3 4
-        (( first == 2 )) && compadd -- -a --account
-    else
-        compadd -- 1 2 3 4 --prompt
-    fi
-}
-(( $+functions[compdef] )) && compdef _clo clo fclo
-EOF
+    cat -- "${self:h}/clo-init.zsh"
 }
 
 # fast_override MODEL_PINNED: set fast_model and fast_effort from the fast-defaults file, for the
