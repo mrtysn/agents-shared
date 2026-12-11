@@ -58,7 +58,7 @@ It goes out under their name, so every word in it is a claim they make.
 
 A Stop hook (`hooks/refuse-unasked-draft-reply.sh`) refuses, once, a drafted reply to
 a pasted message when nothing was asked since the paste. `hooks/note-lesson-on-revised-draft.sh` (Stop)
-asks, once, that a correction to a revised draft be recorded as a lesson in the drafting
-skill's Lessons table.
+asks, once, that a correction to a revised draft be recorded as a lesson in the private
+`message-style-*` skill that covers the reader, never in this repo.
 
 Provenance: [docs/provenance/drafting-messages-for-the-user.md](../../docs/provenance/drafting-messages-for-the-user.md).
