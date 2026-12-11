@@ -27,3 +27,5 @@ task notification does not end the wakeup's standing	open	0	false	none	wakeup-th
 a Monitor call does not arm	open	0	false	none	monitor-only	block	1
 lister failure fails open	open	0	false	fail	no-calls	allow	0
 unreadable transcript fails open	open	0	false	none	unreadable	allow	0
+running background agent arms	open	0	false	none	agent-running	allow	0
+reported background agent does not arm	open	0	false	none	agent-reported	block	1

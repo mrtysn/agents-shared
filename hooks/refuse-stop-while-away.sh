@@ -5,7 +5,10 @@
 # scripts/away-obligation). The failure this prevents (2026-10-19): the agent filed a job for 09:00 and ended
 # its turn; nothing woke it, so it sat idle for seven hours and the job's failure went unseen.
 #
-# Something is *armed* when either
+# Something is *armed* when any of
+#   - a background Agent or Workflow of this session has not reported yet (scripts/session-pending-work.sh;
+#     PENDING_WORK replaces it): its completion notice wakes the session, so it needs no second waiter
+#     (claude/rules/working-style.md), or
 #   - a live background shell of this session exists (scripts/list-session-background-shells.sh;
 #     SESSION_SHELLS_LISTER replaces it): a plain shell only, never a `monitor` or `orphan` block, because a
 #     Monitor's events do not wake an idle session, or
@@ -26,6 +29,7 @@
 HERE=${0:A:h}
 OBLIGATION=${AWAY_OBLIGATION:-$HERE/../scripts/away-obligation}
 SHELLS_LISTER=${SESSION_SHELLS_LISTER:-$HERE/../scripts/list-session-background-shells.sh}
+PENDING_WORK=${PENDING_WORK_CMD:-$HERE/../scripts/session-pending-work.sh}
 READER=${TRANSCRIPT_READER:-$HERE/../scripts/extract-session-text.py}
 NOTIFY=${NOTIFY_CMD:-$HOME/bin/notify}
 MAX_REFUSALS=2
@@ -52,6 +56,12 @@ SHELLS=$("$SHELLS_LISTER" --session "$SESSION" 2>/dev/null) || exit 0
 [[ -n $(print -r -- "$SHELLS" | grep -E '^[0-9]') ]] && exit 0
 
 [[ -r $TRANSCRIPT && -r $READER ]] || exit 0
+# An agent or workflow still to report wakes the session by its notice. Only those lines count: the script's
+# "shell" line would also count a Monitor, whose events do not wake an idle session.
+if [[ -x $PENDING_WORK ]]; then
+  PENDING=$("$PENDING_WORK" --session "$SESSION" --transcript "$TRANSCRIPT" 2>/dev/null)
+  [[ -n $(print -r -- "$PENDING" | grep -E '^(agent|workflow) ') ]] && exit 0
+fi
 ROWS=$(python3 "$READER" "$TRANSCRIPT" --kinds calls,user --since-last-user --json 2>/dev/null) || exit 0
 ARMED=$(print -r -- "$ROWS" | jq -rs '
   . as $rows
