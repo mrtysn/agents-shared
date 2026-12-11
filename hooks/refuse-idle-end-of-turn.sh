@@ -250,7 +250,9 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
         else "offer\t\($phrase)" end
       elif ($prompt | length) < 60 and ($prompt | test("^\\s*(stop|stop here|that.?s (all|it)|enough|nothing else|pause|hold on|wait|no more|done for (now|today))\\b"; "i")) then "pass"
       elif $rejected then "pass"
-      elif $a >= 0 and $workAfterAsk == 0 then "pass"
+      # An answered question with no work after it passes, unless the reply closes with "Nothing left":
+      # that line still has to account for what was just picked.
+      elif $a >= 0 and $workAfterAsk == 0 then $closing
       # One auto-mode denial in this turn and no later call of the same tool: the step was handed to the user, or
       # dropped, without the one retry claude/rules/auto-mode-denials.md asks for. A second denial ends it.
       elif ($denials | length) == 1
