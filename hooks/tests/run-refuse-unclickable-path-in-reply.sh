@@ -73,6 +73,16 @@ check "path given after a task notification"    block false "$(prompt $P)" "$(sa
 check "path before two notifications, clean end" pass false "$(prompt $P)" "$(say $'\n'"$SCRATCH")" "$(notify)" "$(say 'One.')" "$(notify)" "$(say 'Two.')"
 check "path before a mid-turn injection"        block false "$(prompt $P)" "$(say $'\n'"$SCRATCH")" "$(injected)" "$(say 'More.')"
 check "one-segment path is not a handoff"       pass  false "$(prompt $P)" "$(say $'\n/tmp')"
+B='sign in to the cluster'
+check "bang command inline"                     block false "$(prompt $B)" "$(say $'Run `! tsh login --proxy=x`, then tell me.')"
+check "bang command with env var"               block false "$(prompt $B)" "$(say $'1. `! AGY_ADC_AUTH=true agy models`')"
+check "bang command in a fence"                 block false "$(prompt $B)" "$(say $'```\n! gcloud auth login\n```')"
+check "bang command, already continuing"        pass  true  "$(prompt $B)" "$(say $'Run `! tsh login`.')"
+check "cd and command is fine"                  pass  false "$(prompt $B)" "$(say $'```\ncd /Users/someone && tsh login\n```')"
+check "shebang and != are not bang commands"    pass  false "$(prompt $B)" "$(say $'```\n#!/bin/zsh\nif ! grep -q x f; then :; fi\n[[ $a != b ]]\n```')"
+check "negation in an inline span"              pass  false "$(prompt $B)" "$(say $'It runs `if ! cmd; then` and `[[ ! -e x ]]`.')"
+check "quoted output line with capital"         pass  false "$(prompt $B)" "$(say $'```\n! Needs authentication\n```')"
+check "bang with no space"                      pass  false "$(prompt $B)" "$(say $'Use `!x` or `!=`.')"
 check "missing transcript"                      pass  false
 
 (( verbose || fail )) && print

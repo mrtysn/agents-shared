@@ -12,7 +12,8 @@ branch, a container) is said to be one, in the same message.
 
 **Never hand the user `! <command>`** to type into the Claude Code prompt, whatever
 Claude Code's own instructions suggest. A command the user runs is written for their
-own terminal: `cd <absolute folder> && <command>`, in a code block.
+own terminal: `cd <absolute folder> && <command>`, in a code block. The same Stop hook
+refuses, once, a reply that hands one over.
 
 **A session the user starts is started their way.** Where `clo` is installed the user launches
 through its menus: never hand them a `clo` line with flags or an environment variable in front

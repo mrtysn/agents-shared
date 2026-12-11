@@ -22,3 +22,13 @@ me the path if it doesnt fit the criteria. think of all possbile scenarios". The
 file-location trigger watched only the Write tool, so it never fired. The clickable
 paragraph and `hooks/refuse-unclickable-path-in-reply.py`, which blocks once and
 always passes the next try, are the result.
+
+2026-12-11, a work-laptop session: after a guard began refusing an agent-run CLI, the
+agent handed the user four `! <command>` lines to type into the Claude Code prompt,
+following Claude Code's built-in suggestion for commands the user must run. The user
+runs such commands in their own terminal and asked for `cd` plus the command instead.
+A count over the previous 30 days found 32 replies handing over `! …` in 10 sessions
+(logins for tsh, gcloud, op and MCP servers, two of them secret-handling commands),
+with nothing in the rules to override the built-in suggestion. The "never hand the user
+`! <command>`" paragraph and a second check in `hooks/refuse-unclickable-path-in-reply.py`
+(an inline span or fenced line opening `! ` and a command, refused once) are the result.

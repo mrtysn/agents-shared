@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# DESC: Stop hook — refuses, once, a reply that hands over a file path the user cannot Cmd-click
+# DESC: Stop hook — refuses, once, a reply that hands over a file path the user cannot Cmd-click, or a `! <command>` for the Claude Code prompt
 """Refuse, once, a reply that hands over a path the user cannot Cmd-click.
 
 The failure this prevents: an agent handed over two screenshots as scratchpad paths of about 135
@@ -22,6 +22,13 @@ Any read failure lets the stop through. No network, no model call.
 Only the reply this Stop ends is checked: the assistant text after the last row that started a turn
 (starts_turn), so a path an earlier reply held is not refused again on each later Stop.
 
+It also refuses, once, a reply that hands the user a command to type into the Claude Code prompt
+with `!` (an inline code span, or a line in a code block, opening with `!`, a space, then a command
+or a VAR= assignment): Claude Code's built-in instructions suggest that form, and the user runs
+commands in their own terminal (`cd <absolute folder> && <command>`). `#!`, `!=`, `if ! cmd` and
+`[[ ! -e` cannot match: either no space follows the `!` or it is not first; quoted output such as
+`! Needs authentication` fails the first-word test.
+
 Covers claude/rules/absolute-paths-for-handoff.md. Cases: hooks/tests/run-refuse-unclickable-path-in-reply.sh.
 """
 
@@ -35,6 +42,26 @@ LIMIT = 100
 TEMP = re.compile(r"^(?:/private)?/(?:tmp|var/folders)/|^/private/")
 # A path that stands alone: optional list marker, optional ` or <, the path, optional closer and end punctuation.
 ALONE = re.compile(r"^\s*(?:[-*+]\s+|\d+[.)]\s+)?[`<]?((?:/|~/)[^\s`<>|]*(?: [^\s`<>|/][^\s`<>|]*)*)[`>]?[.,;:]?\s*$")
+
+
+# `! cmd` or `! VAR=x cmd`, as an inline code span or a line inside a fence
+BANG_INLINE = re.compile(r"`!\s+((?:[a-z~./]|[A-Z_]+=)[^`]*)`")
+BANG_LINE = re.compile(r"^\s*!\s+((?:[a-z~./]|[A-Z_]+=)\S*.*)$")
+
+
+def bang_commands(text):
+    found, fenced = [], False
+    for line in text.splitlines():
+        if line.lstrip().startswith(("```", "~~~")):
+            fenced = not fenced
+            continue
+        if fenced:
+            m = BANG_LINE.match(line)
+            if m:
+                found.append(m.group(1).strip())
+            continue
+        found.extend(m.group(1).strip() for m in BANG_INLINE.finditer(line))
+    return found
 
 
 def handed_over_paths(text):
@@ -101,10 +128,21 @@ def main():
         reasons = why(path)
         if reasons and path not in [b[0] for b in bad]:
             bad.append((path, reasons))
+    bangs = bang_commands(text)
+    if not bad and not bangs:
+        return 0
+    reasons = []
+    if bangs:
+        shown = "; ".join(f"`! {b[:80]}`" for b in bangs[:3])
+        reasons.append(
+            f"Your reply hands the user {shown} to type into the Claude Code prompt. The user runs commands in "
+            "their own terminal, never with ! in this session (claude/rules/absolute-paths-for-handoff.md): rewrite "
+            "each as `cd <absolute folder> && <command>` in a code block, with what they should see.")
     if not bad:
+        print(json.dumps({"decision": "block", "reason": " ".join(reasons)}))
         return 0
     listed = "; ".join(f"{p} ({', '.join(r)})" for p, r in bad)
-    reason = (
+    reason = " ".join(reasons + [""]) + (
         f"Your reply hands over a path the user cannot Cmd-click: {listed}. A path over {LIMIT} characters wraps "
         "in the terminal and Cmd-click takes only one row of it; iTerm does not Cmd-click /tmp, /private or "
         "/var/folders, and those files vanish with the session (claude/rules/absolute-paths-for-handoff.md). "
