@@ -1,6 +1,6 @@
 ---
 description: Start a new Android app the way the user's existing ones are built (Gradle + Kotlin + Compose, or the bare-SDK build.zsh for a tiny Java app), prove it builds, test it on the headless emulator, install it on the user's own phone through ADB Reconnect, then create its GitHub repo. Use when the user asks for a new Android app, APK, launcher, share target, tablet or phone client, or a native companion for a tool.
-argument-hint: [app name] [gradle|bare-sdk]
+argument-hint: '[app name] [gradle|bare-sdk]'
 allowed-tools: Bash, Read, Write, Edit, AskUserQuestion, Skill
 ---
 

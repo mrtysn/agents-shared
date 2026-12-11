@@ -1,6 +1,6 @@
 ---
 description: Register a script as a toolbelt entry — add a DESC comment, ensure executable, link it into ~/bin through the tools repo's installer so it shows in `toolbelt`. Use when the user asks to add a script to their toolbelt or wants a one-line invocation for an existing script.
-argument-hint: [script-path] [one-line description]
+argument-hint: '[script-path] [one-line description]'
 allowed-tools: Bash, Read, Edit, Write, AskUserQuestion
 ---
 

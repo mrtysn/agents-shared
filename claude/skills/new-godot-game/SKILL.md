@@ -1,6 +1,6 @@
 ---
 description: Start a new Godot game on the oj engine through the project-lifecycle pipeline — an arcade entry by default, or its own project with a shape — with the manifest that gives it test, build, deploy and status. Use when the user asks for a new game, demo, prototype or playable experience.
-argument-hint: [game name] [arcade | portrait-mobile | landscape-desktop | web-jam]
+argument-hint: '[game name] [arcade | portrait-mobile | landscape-desktop | web-jam]'
 allowed-tools: Bash, Read, Write, Edit, AskUserQuestion, Skill
 ---
 

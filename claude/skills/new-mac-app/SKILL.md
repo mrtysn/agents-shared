@@ -1,6 +1,6 @@
 ---
 description: Build a macOS app on the project-lifecycle pipeline — a Swift/AppKit app on the shared MacAppBase package that already builds, self-tests and reports — with the feature the user asked for, installed and open, then create its GitHub repo. Use when the user asks for a new Mac app, menu bar app, a GUI, a window, a button or a dashboard over a local tool, script or its data ("how do I get a GUI for this", "a button to run it", "show the results somewhere"), before proposing a local server page or any other form for it.
-argument-hint: [app name] [window|menu-bar|webview|local-page] [--menu-bar] [--login-agent] [icon]
+argument-hint: '[app name] [window|menu-bar|webview|local-page] [--menu-bar] [--login-agent] [icon]'
 allowed-tools: Bash, Read, Write, Edit, AskUserQuestion, Skill
 ---
 

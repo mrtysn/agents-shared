@@ -1,6 +1,6 @@
 ---
 description: Create a new GitHub repository under the active `gh` account (or the one a local override file names), scaffolding standard files and pushing an initial commit. Use when the user asks to create a new repo for an existing or empty local directory.
-argument-hint: [repo-name] [one-line description]
+argument-hint: '[repo-name] [one-line description]'
 allowed-tools: Bash, Read, Write, Edit, AskUserQuestion
 ---
 

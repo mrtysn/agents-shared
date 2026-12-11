@@ -1,6 +1,6 @@
 ---
 description: Start a new scheduled job or always-on worker for this Mac on the project-lifecycle pipeline — a script kept by launchd whose every run reports and heartbeats to the receiver — then create its GitHub repo. Use when the user asks for something to run every N minutes, nightly, weekly, or to keep running in the background.
-argument-hint: [job name] [every N seconds | daily at HH:MM | worker]
+argument-hint: '[job name] [every N seconds | daily at HH:MM | worker]'
 allowed-tools: Bash, Read, Write, Edit, AskUserQuestion, Skill
 ---
 
