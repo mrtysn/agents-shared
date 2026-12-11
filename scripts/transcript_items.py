@@ -331,6 +331,64 @@ def is_typed_prompt(it):
             and not it["meta"] and bool(it["text"].strip()) and not it["text"].lstrip().startswith(NOT_TYPED))
 
 
+# The revision of what counts as a typed prompt (is_typed_prompt, typed_prompt_texts, is_queued_echo).
+# A script that prints prompt counts prints this beside them, so a report says which definition made it.
+TYPED_PROMPT_TEST = "2026-12-11"
+QUEUED_ECHO_SECONDS = 60
+
+
+def typed_prompt_texts(entry):
+    """The texts a person typed in one raw transcript entry, by the rule is_typed_prompt applies to items.
+
+    For a script that reads entries itself (usage-survey.py, find-repeated-user-prompts.py): a user entry's
+    string or text blocks, or a message queued while Claude worked; never a sub-agent's entry, injected
+    text (isMeta, a compaction summary, a task notification) or text that starts with a NOT_TYPED marker."""
+    if entry.get("isSidechain") or entry.get("isMeta"):
+        return []
+    t = entry.get("type")
+    if t == "queue-operation" and entry.get("operation") == "enqueue":
+        texts = [entry.get("content", "")]
+    elif t == "user":
+        content = (entry.get("message") or {}).get("content")
+        texts = [text for group, label, text, _ in blocks(entry, "user", content, {}, lambda group: True)
+                 if group == "user" and label == "USER"]
+    else:
+        return []
+    return [x for x in texts if isinstance(x, str) and x.strip() and not x.lstrip().startswith(NOT_TYPED)]
+
+
+def _seconds(stamp):
+    try:
+        return time.mktime(time.strptime(stamp[:19], "%Y-%m-%dT%H:%M:%S"))
+    except (ValueError, TypeError):
+        return None
+
+
+def is_queued_echo(text, stamp, queued):
+    """True when a typed prompt repeats one the user queued moments before.
+
+    Claude Code writes a queued message a second time, as a user entry, when it runs it at the turn's
+    end; counted with the queue row that is one prompt twice. `queued` maps the stripped text of the
+    session's queued prompts to their timestamps: the caller adds each queued prompt to it, and asks
+    this of each prompt that came as a user entry."""
+    then, now = _seconds(queued.get(text.strip())), _seconds(stamp)
+    return then is not None and now is not None and 0 <= now - then <= QUEUED_ECHO_SECONDS
+
+
+def typed_prompts(rows):
+    """One session's items that a person typed, in order, each prompt once (a queued prompt's echo dropped)."""
+    queued, out = {}, []
+    for it in rows:
+        if not is_typed_prompt(it):
+            continue
+        if it["label"] == "USER(queued)":
+            queued[it["text"].strip()] = it["time"]
+        elif is_queued_echo(it["text"], it["time"], queued):
+            continue
+        out.append(it)
+    return out
+
+
 def add_next_user(rows):
     """Set next_user on every row: the next typed prompt later in the same session, or None.
 

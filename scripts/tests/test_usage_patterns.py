@@ -87,6 +87,49 @@ class SurveyPatterns(unittest.TestCase):
             "rejected (dialog dismissed)": 1, "option 1": 1, "option 2": 1})
 
 
+class OneTypedPromptTest(unittest.TestCase):
+    """usage-survey.py counts by the shared test in transcript_items.py: injected text is no prompt,
+    a slash command is counted beside the prompts, and a queued prompt is one prompt, not two."""
+
+    ENTRIES = [
+        user("2026-11-01T10:00:00Z", "fix the header"),
+        dict(user("2026-11-01T10:00:10Z", "Base directory for this skill: /x\n\nlong skill body"), isMeta=True),
+        user("2026-11-01T10:00:20Z", "<command-name>/outstanding</command-name><command-message>outstanding</command-message>"),
+        user("2026-11-01T10:00:30Z", "[Request interrupted by user]"),
+        dict(user("2026-11-01T10:00:40Z", "This session is being continued from a previous one."), isCompactSummary=True),
+        user("2026-11-01T10:00:50Z", "<task-notification>done</task-notification>"),
+        {"type": "queue-operation", "operation": "enqueue", "timestamp": "2026-11-01T10:01:00Z", "content": "also check the footer"},
+        user("2026-11-01T10:01:05Z", "also check the footer"),
+        dict(user("2026-11-01T10:01:10Z", "a sub-agent's brief"), isSidechain=True),
+    ]
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.cfg = Path(self.tmp.name) / "claude"
+        self.path = self.cfg / "projects" / "-Users-x-dev-alpha" / "aaaa.jsonl"
+        self.path.parent.mkdir(parents=True)
+        self.path.write_text("".join(json.dumps(e) + "\n" for e in self.ENTRIES))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_survey_counts_only_what_a_person_typed(self):
+        env = dict(os.environ, HOME=self.tmp.name)
+        out = json.loads(subprocess.run(
+            [sys.executable, str(SURVEY), "--config-dir", str(self.cfg), "--json", "--no-index"],
+            capture_output=True, text=True, env=env, check=True).stdout)
+        self.assertEqual(out["typed_prompts"], 2)          # the first prompt and the queued one, once
+        self.assertEqual(out["slash"], {"/outstanding": 1} if "/outstanding" in out["slash"] else {"outstanding": 1})
+
+    def test_entry_test_and_item_test_agree(self):
+        sys.path.insert(0, str(SCRIPTS))
+        import transcript_items as ti
+        by_entry = [t for e in self.ENTRIES for t in ti.typed_prompt_texts(e)]
+        rows = list(ti.items(str(self.path), want={"user"}))
+        self.assertEqual(by_entry, [it["text"] for it in rows if ti.is_typed_prompt(it)])
+        self.assertEqual([it["text"] for it in ti.typed_prompts(rows)], ["fix the header", "also check the footer"])
+
+
 class RepeatedShortPrompts(unittest.TestCase):
     def test_counts_after_normalising_and_drops_long_and_rare_prompts(self):
         spec = importlib.util.spec_from_file_location("frup", SCRIPTS / "find-repeated-user-prompts.py")

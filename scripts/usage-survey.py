@@ -44,6 +44,7 @@ from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from claude_dirs import config_dirs  # noqa: E402
+from transcript_items import TYPED_PROMPT_TEST, is_queued_echo, typed_prompt_texts  # noqa: E402
 
 # ---------------------------------------------------------------- constants
 
@@ -266,6 +267,46 @@ def scan_transcript(path, slug, sidechain=False):
     last_assistant_text = ""
     last_prompt_text = ""
 
+    queued = {}                 # stripped text of each queued prompt -> its timestamp
+
+    def note_typed(text, ts, content):
+        """Record one prompt a person typed: its class, length, opener, and what it says about the turn before it."""
+        nonlocal tools_since_prompt, edits_since_prompt, last_prompt_class, last_prompt_text
+        # typed prompt
+        s["typed_prompts"] += 1
+        if isinstance(content, list) and any(b.get("type") == "image" for b in content):
+            s["typed_with_image"] += 1
+        cls = classify_prompt(text)
+        s["prompt_class"][cls] += 1
+        ws = words(text.splitlines()[0]) if text else []
+        s["prompt_len"][length_bucket(len(words(text)))] += 1
+        if TYPED_SLASH_RE.match(text):
+            name = TYPED_SLASH_RE.match(text).group(1)
+            s["slash"][name] += 1
+            note_last(s["slash_last"], name, ts)
+        if cls not in ("slash", "url", "error-paste") and ws:
+            s["openers"][" ".join(ws[:3])] += 1
+        # stall: previous prompt had no tool use after it
+        if s["typed_prompts"] > 1 and tools_since_prompt == 0:
+            s["stalls"] += 1
+            if last_assistant_text.rstrip().endswith("?"):
+                s["stalls_after_question"] += 1
+        if last_prompt_class == "question" and edits_since_prompt > 0:
+            s["question_then_edit"] += 1
+        head = " ".join(ws[:10])
+        cm = CORRECTION_RE.search(head)
+        if cm and cls not in ("slash", "url"):
+            s["correction_terms"][cm.group(1).lower()] += 1
+            s["corrections"].append({
+                "ts": ts, "prompt": text[:100].replace("\n", " "),
+                "prev_action": last_tool or "(text only)",
+                "prev_asked": last_assistant_text.rstrip().endswith("?"),
+            })
+        tools_since_prompt = 0
+        edits_since_prompt = 0
+        last_prompt_class = cls
+        last_prompt_text = text
+
     try:
         fh = open(path, "r", encoding="utf-8", errors="replace")
     except OSError:
@@ -289,6 +330,11 @@ def scan_transcript(path, slug, sidechain=False):
                 continue
             if t == "queue-operation":
                 s["queued_user_msgs"] += 1
+                # A message queued while Claude worked is a typed prompt; its later echo as a user entry is not.
+                text = "\n".join(typed_prompt_texts(e)).strip()
+                if text:
+                    queued[text] = ts
+                    note_typed(text, ts, None)
                 continue
             if t == "cost-state":
                 s["cost_usd"] = e.get("totalCostUSD") or s["cost_usd"]
@@ -320,48 +366,15 @@ def scan_transcript(path, slug, sidechain=False):
             if t == "user":
                 if is_prose_content(content):
                     text = text_of(content).strip()
-                    if not text or text.startswith("<task-notification>") or text.startswith("<system-reminder>"):
-                        continue
-                    if text.startswith("<local-command"):
-                        continue
-                    # typed prompt
-                    s["typed_prompts"] += 1
-                    if isinstance(content, list) and any(b.get("type") == "image" for b in content):
-                        s["typed_with_image"] += 1
-                    cls = classify_prompt(text)
-                    s["prompt_class"][cls] += 1
-                    ws = words(text.splitlines()[0]) if text else []
-                    s["prompt_len"][length_bucket(len(words(text)))] += 1
+                    # A slash command the user ran arrives wrapped; it is counted beside the typed prompts.
                     m = COMMAND_NAME_RE.search(text)
                     if m:
                         s["slash"][m.group(1)] += 1
                         note_last(s["slash_last"], m.group(1), ts)
-                    elif TYPED_SLASH_RE.match(text):
-                        name = TYPED_SLASH_RE.match(text).group(1)
-                        s["slash"][name] += 1
-                        note_last(s["slash_last"], name, ts)
-                    if cls not in ("slash", "url", "error-paste") and ws:
-                        s["openers"][" ".join(ws[:3])] += 1
-                    # stall: previous prompt had no tool use after it
-                    if s["typed_prompts"] > 1 and tools_since_prompt == 0:
-                        s["stalls"] += 1
-                        if last_assistant_text.rstrip().endswith("?"):
-                            s["stalls_after_question"] += 1
-                    if last_prompt_class == "question" and edits_since_prompt > 0:
-                        s["question_then_edit"] += 1
-                    head = " ".join(ws[:10])
-                    cm = CORRECTION_RE.search(head)
-                    if cm and cls not in ("slash", "url"):
-                        s["correction_terms"][cm.group(1).lower()] += 1
-                        s["corrections"].append({
-                            "ts": ts, "prompt": text[:100].replace("\n", " "),
-                            "prev_action": last_tool or "(text only)",
-                            "prev_asked": last_assistant_text.rstrip().endswith("?"),
-                        })
-                    tools_since_prompt = 0
-                    edits_since_prompt = 0
-                    last_prompt_class = cls
-                    last_prompt_text = text
+                        continue
+                    text = "\n".join(typed_prompt_texts(e)).strip()
+                    if text and not is_queued_echo(text, ts, queued):
+                        note_typed(text, ts, content)
                 elif isinstance(content, list):
                     for b in content:
                         if not isinstance(b, dict) or b.get("type") != "tool_result":
@@ -457,9 +470,15 @@ def index_path():
 
 
 def _script_hash():
+    """A hash of this script and of the shared reader whose typed-prompt test it counts by: a change to
+    either makes every cached scan stale."""
     import hashlib
-    with open(os.path.realpath(__file__), "rb") as fh:
-        return hashlib.sha1(fh.read()).hexdigest()
+    here = os.path.dirname(os.path.realpath(__file__))
+    digest = hashlib.sha1()
+    for name in (os.path.realpath(__file__), os.path.join(here, "transcript_items.py")):
+        with open(name, "rb") as fh:
+            digest.update(fh.read())
+    return digest.hexdigest()
 
 
 class ScanIndex:
@@ -671,7 +690,7 @@ def print_text(agg, samples):
     if h["count"]:
         print(f"history.jsonl: {h['count']} typed prompts, {h['sessions']} sessions, "
               f"{h['first'].date()} .. {h['last'].date()}")
-    print(f"typed prompts in transcripts: {agg['typed_prompts']} ({agg['typed_with_image']} with a pasted image), assistant messages: {agg['assistant_msgs']}, "
+    print(f"typed prompts in transcripts: {agg['typed_prompts']} ({agg['typed_with_image']} with a pasted image; typed-prompt test {TYPED_PROMPT_TEST}), assistant messages: {agg['assistant_msgs']}, "
           f"cost USD {agg['cost_usd']:.0f}")
     print(f"short sessions (<5 prompts): {agg['short_sessions']}, titled: {agg['titled_sessions']}, "
           f"compactions: {agg['compactions']}")
@@ -856,12 +875,11 @@ def _dump_asks_from(path, slug, include_rejected=False):
         msg = e.get("message") or {}
         content = msg.get("content")
         if t == "user":
-            if is_prose_content(content):
-                text = text_of(content).strip()
-                # Typed prompts only: skip harness markers, skill expansions
-                # and interrupt notices, which the user did not write.
-                if text and not text.startswith("<") and not ASK_NOT_A_PROMPT_RE.match(text):
-                    recent_prompts.append(text)
+            text = "\n".join(typed_prompt_texts(e)).strip()
+            # Typed prompts only, by the shared test; a skill body or a continued-session
+            # summary can still arrive as plain text.
+            if text and not ASK_NOT_A_PROMPT_RE.match(text):
+                recent_prompts.append(text)
             continue
         if t != "assistant" or not isinstance(content, list):
             continue
@@ -1028,8 +1046,8 @@ def _dump_one(path, mode):
             content = msg.get("content")
             if t == "user":
                 if is_prose_content(content):
-                    text = text_of(content).strip()
-                    if not text or text.startswith("<"):
+                    text = "\n".join(typed_prompt_texts(e)).strip()   # the shared typed-prompt test
+                    if not text:
                         continue
                     if mode == "prompts":
                         head = " ".join(words(text.splitlines()[0])[:10])

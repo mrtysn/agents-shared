@@ -23,9 +23,9 @@ Example (asks for a fresh sub-agent to check work):
   find-repeated-user-prompts.py --days 30 --skip-prefix 'Reply with exactly' \\
     --pattern 'sub-?agent|(fable|opus) agent' --pattern 'review|vet|opinion|unbiased|sanity'
 
-Transcripts come from claude_dirs.config_dirs(). Sub-agent (sidechain) turns,
-tool results, task notifications and slash-command expansions are not the
-user's words and are skipped.
+Transcripts come from claude_dirs.config_dirs(). What counts as a typed prompt is
+transcript_items.typed_prompt_texts: sub-agent turns, tool results, injected text and
+slash-command wrappers are not the user's words, and a queued prompt is counted once.
 """
 
 import argparse
@@ -39,25 +39,11 @@ from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from claude_dirs import config_dirs  # noqa: E402
-
-def text_of(content):
-    if isinstance(content, str):
-        return content
-    return "\n".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text")
-
+from transcript_items import is_queued_echo, typed_prompt_texts  # noqa: E402
 
 def human_prompt(e):
-    if e.get("type") != "user" or e.get("isSidechain") or e.get("isMeta"):
-        return None
-    if (e.get("origin") or {}).get("kind") != "human":
-        return None
-    content = e["message"]["content"]
-    if isinstance(content, list) and any(isinstance(b, dict) and b.get("type") == "tool_result" for b in content):
-        return None
-    text = text_of(content).strip()
-    if not text or text.startswith(("<task-notification", "<local-command", "[Request interrupted", "<command-")):
-        return None
-    return text
+    """The text a person typed in one transcript entry, or None: the shared test in transcript_items.py."""
+    return "\n".join(typed_prompt_texts(e)).strip() or None
 
 
 def normalise(text):
@@ -94,10 +80,15 @@ def scan(days):
                     entries = [json.loads(line) for line in f]
             except (OSError, json.JSONDecodeError):
                 continue
+            queued = {}  # a queued prompt's text -> its time; its echo as a user entry is the same prompt
             for e in entries:
                 text = human_prompt(e)
                 ts = e.get("timestamp", "")
                 if not text or not ts or datetime.fromisoformat(ts.replace("Z", "+00:00")) < cutoff:
+                    continue
+                if e.get("type") == "queue-operation":
+                    queued[text] = ts
+                elif is_queued_echo(text, ts, queued):
                     continue
                 key = (e.get("sessionId"), ts)
                 if key in seen:
