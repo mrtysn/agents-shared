@@ -72,9 +72,12 @@ The rules that follow come from agents-shared and were written for Claude Code. 
 
 - \$AGENTS_SHARED is $repo. Read it as that path wherever a rule or skill names it.
 - Claude Code tools named in the rules map to agy's: AskUserQuestion means asking in plain
-  text with numbered options, the recommended one first; Bash is run_command; Read is
-  read_file; Edit and Write are edit_file and write_file; Agent and subagents are agy's
+  text with numbered options, the recommended one first; Bash is run_command (and
+  manage_task for a running command); Read is read_file; Edit and Write are edit_file and
+  write_file; Grep and Glob are grep_search and find_by_name; Agent and subagents are agy's
   subagents.
+- agy loads AGENTS.md and GEMINI.md from a repo, never CLAUDE.md. Before acting in a repo,
+  read its CLAUDE.md (and .claude/CLAUDE.md) yourself and follow it.
 - Only the hooks listed in \$AGENTS_SHARED/scripts/agy-hooks.tsv run here. Where a rule says a
   hook enforces it and that hook is not listed, apply the rule yourself.
 - Where a rule says its full text appears at an action, that text is
@@ -177,17 +180,25 @@ local_hooks="${XDG_CONFIG_HOME:-$HOME/.config}/agents-shared/agy-hooks.local.tsv
 hooks_out="$(python3 -I - "$script_dir/agy-hooks.tsv" "$repo" "$agy_dir/hooks.json" "$local_hooks" <<'PY'
 import json, os, shlex, sys
 tsv, repo, out, local = sys.argv[1:5]
-agy = {"Bash": "run_command", "Read": "read_file|view_file",
-       "Write": "write_file|write_to_file", "Edit": "edit_file|replace_file_content",
-       "Grep": "grep_search|search_files|find_by_name"}
+# Claude Code tool -> agy tools. manage_task is a shell tool too: its send_input types into a
+# running command. list_dir names a directory, so it is checked as a search.
+agy = {"Bash": "run_command|manage_task", "Read": "read_file|view_file|view_file_outline",
+       "Write": "write_file|write_to_file",
+       "Edit": "edit_file|replace_file_content|multi_replace_file_content",
+       "Grep": "grep_search|search_files|find_by_name|list_dir"}
+# agy groups handlers under a matcher only for tool events; the others take a flat list.
+tool_events = ("PreToolUse", "PostToolUse")
 adapter = os.path.join(repo, "scripts", "agy-hook-adapter.py")
 events = {}
 
 def add(event, matcher, argv):
-    regex = "|".join(agy.get(m, m) for m in matcher.split("|")) if matcher else ""
     cmd = " ".join(shlex.quote(p) for p in [adapter, event, *argv])
-    events.setdefault(event, []).append(
-        {"matcher": regex, "hooks": [{"type": "command", "command": cmd, "timeout": 60}]})
+    handler = {"type": "command", "command": cmd, "timeout": 60}
+    if event not in tool_events:
+        events.setdefault(event, []).append(handler)
+        return
+    regex = "|".join(agy.get(m, m) for m in matcher.split("|")) if matcher else ""
+    events.setdefault(event, []).append({"matcher": regex, "hooks": [handler]})
 
 def rows(path):
     for line in open(path):

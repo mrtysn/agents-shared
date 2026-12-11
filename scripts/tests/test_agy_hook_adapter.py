@@ -63,7 +63,7 @@ class AdapterTest(unittest.TestCase):
         ask = self.hook("""print '{"hookSpecificOutput":{"permissionDecision":"ask"}}'""")
         out = self.run_adapter("PreToolUse", {"cwd": self.tmp.name,
                                "toolCall": {"name": "write_file", "args": {"path": "/b"}}}, ask)
-        self.assertEqual(out["decision"], "ask")
+        self.assertEqual(out["decision"], "force_ask")
 
     def test_shell_call_with_no_command_is_denied_without_running_the_hook(self):
         hook = self.hook("exit 0")
@@ -82,8 +82,9 @@ class AdapterTest(unittest.TestCase):
     def test_a_crashing_hook_allows(self):
         hook = self.hook("exit 1")
         out = self.run_adapter("PreToolUse", {"cwd": self.tmp.name,
-                               "toolCall": {"name": "read_file", "args": {"AbsolutePath": "/c"}}}, hook)
+                               "toolCall": {"name": "read_file", "args": {"Path": "/c"}}}, hook)
         self.assertEqual(out, {"decision": "allow"})
+        self.assertEqual(self.seen_input()["tool_input"]["file_path"], "/c")
 
     def test_stop_block_becomes_continue(self):
         hook = self.hook("""print '{"decision":"block","reason":"finish the job"}'""")
@@ -95,7 +96,43 @@ class AdapterTest(unittest.TestCase):
     def test_session_start_context_is_injected(self):
         hook = self.hook("""print '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"be calm"}}'""")
         out = self.run_adapter("SessionStart", {"cwd": self.tmp.name}, hook)
-        self.assertEqual(out, {"injectSteps": [{"systemMessage": "be calm"}]})
+        self.assertEqual(out, {"injectSteps": [{"systemMessage": {"systemMessage": "be calm"}}]})
+
+    def test_a_read_with_no_path_is_denied_without_running_the_hook(self):
+        hook = self.hook("exit 0")
+        out = self.run_adapter("PreToolUse", {"cwd": self.tmp.name,
+                               "toolCall": {"name": "read_file", "args": {"Unknown": "/c"}}}, hook)
+        self.assertEqual(out["decision"], "deny")
+        self.assertFalse(os.path.exists(self.seen))
+
+    def test_a_call_inside_an_agy_subagent_carries_agent_id(self):
+        hook = self.hook("exit 0")
+        self.run_adapter("PreToolUse", {"cwd": self.tmp.name, "conversationId": "child",
+                         "rootConversationId": "root",
+                         "toolCall": {"name": "run_command", "args": {"CommandLine": "ls"}}}, hook)
+        self.assertEqual(self.seen_input()["agent_id"], "child")
+        self.run_adapter("PreToolUse", {"cwd": self.tmp.name, "conversationId": "root",
+                         "rootConversationId": "root",
+                         "toolCall": {"name": "run_command", "args": {"CommandLine": "ls"}}}, hook)
+        self.assertNotIn("agent_id", self.seen_input())
+
+    def test_input_sent_to_a_running_task_is_checked_as_a_command(self):
+        hook = self.hook("exit 0")
+        self.run_adapter("PreToolUse", {"cwd": self.tmp.name, "toolCall": {"name": "manage_task",
+                         "args": {"Action": "send_input", "TaskId": "t1", "Input": "rm -rf x"}}}, hook)
+        self.assertEqual(self.seen_input()["tool_name"], "Bash")
+        self.assertEqual(self.seen_input()["tool_input"]["command"], "rm -rf x")
+        os.remove(self.seen)
+        out = self.run_adapter("PreToolUse", {"cwd": self.tmp.name, "toolCall": {"name": "manage_task",
+                               "args": {"Action": "status", "TaskId": "t1"}}}, hook)
+        self.assertEqual(out, {"decision": "allow"})
+        self.assertFalse(os.path.exists(self.seen))
+
+    def test_a_search_over_several_directories_checks_each(self):
+        hook = self.hook('''[[ "$(<%s)" == *secret* ]] && { print -u2 "secret path"; exit 2 }; exit 0''' % self.seen)
+        out = self.run_adapter("PreToolUse", {"cwd": self.tmp.name, "toolCall": {"name": "grep_search",
+                               "args": {"Query": "x", "TargetDirectories": ["/ok", "/secret"]}}}, hook)
+        self.assertEqual(out, {"decision": "deny", "reason": "secret path"})
 
 
 if __name__ == "__main__":

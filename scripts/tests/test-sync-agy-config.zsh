@@ -11,7 +11,8 @@ agy="$tmp/agy" claude="$tmp/claude"
 mkdir -p "$agy/rules" "$agy/skills/someone-elses" "$claude"
 fails=0 n=0
 ok() { (( n++ )); eval "$2" || { (( fails++ )); print -r -- "FAIL $1"; }; }
-run() { AGY_CONFIG_DIR="$agy" CLAUDE_CONFIG_DIR="$claude" "$sync" "$@" > "$tmp/out" 2>&1; }
+# XDG_CONFIG_HOME points at an empty folder, so this machine's own agy-hooks.local.tsv stays out.
+run() { XDG_CONFIG_HOME="${XDG_CONFIG_HOME_TEST:-$tmp/no-xdg}" AGY_CONFIG_DIR="$agy" CLAUDE_CONFIG_DIR="$claude" "$sync" "$@" > "$tmp/out" 2>&1; }
 
 # Things that are not ours, which the sync must leave alone.
 print -r -- '{"my-hook": {"Stop": []}}' > "$agy/hooks.json"
@@ -40,15 +41,28 @@ ok "a stale link of ours is removed" '[[ ! -L "$agy/skills/gone-skill" ]]'
 ok "a stale generated skill is removed" '[[ ! -e "$agy/skills/gone-cmd" ]]'
 ok "other hooks.json entries are kept" 'python3 -I -c "import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if \"my-hook\" in d and \"agents-shared\" in d else 1)" "$agy/hooks.json"'
 ok "hooks go through the adapter" 'grep -q "agy-hook-adapter.py PreToolUse $repo/hooks/require-absolute-rm.sh" "$agy/hooks.json"'
+ok "SessionStart takes a flat handler list, tool events a matcher group" 'python3 -I -c "import json,sys; e=json.load(open(sys.argv[1]))[\"agents-shared\"]; sys.exit(0 if \"command\" in e[\"SessionStart\"][0] and \"matcher\" in e[\"PreToolUse\"][0] else 1)" "$agy/hooks.json"'
+ok "a Bash hook also matches input sent to a running task" 'grep -q "\"matcher\": \"run_command|manage_task\"" "$agy/hooks.json"'
+if command -v agy >/dev/null; then
+    mkdir -p "$tmp/plugin"
+    print -r -- '{"name":"syncchk","version":"0.0.1","description":"sync test"}' > "$tmp/plugin/plugin.json"
+    cp "$agy/hooks.json" "$tmp/plugin/hooks.json"
+    mkdir -p "$tmp/plugin/skills"
+    for d in "$agy"/skills/*(N); do
+        [[ -f "$d/SKILL.md" ]] && ln -s "${d:A}" "$tmp/plugin/skills/${d:t}"
+    done
+    agy plugin validate "$tmp/plugin" > "$tmp/validate" 2>&1; vrc=$?
+    ok "agy's own validator accepts the hooks and every skill" '[[ $vrc == 0 ]] || { grep "✗" "$tmp/validate"; false; }'
+fi
 
 run; rc=$?
 ok "a second run changes nothing" '[[ $rc == 0 && "$(<"$tmp/out")" == *"0 changed"*"0 changed"*"0 rewritten"* ]]'
 
 mkdir -p "$tmp/xdg/agents-shared"
 printf 'PreToolUse\tRead|Grep\tpython3 "$HOME/guard.py"\n' > "$tmp/xdg/agents-shared/agy-hooks.local.tsv"
-XDG_CONFIG_HOME="$tmp/xdg" run
+XDG_CONFIG_HOME_TEST="$tmp/xdg" run
 ok "this machine's own hooks are added through zsh" 'grep -q "PreToolUse /bin/zsh -c" "$agy/hooks.json"'
-ok "a local hook's Read|Grep matches agy's read and search tools" 'grep -q "read_file|view_file|grep_search" "$agy/hooks.json"'
+ok "a local hook's Read|Grep matches agy's read and search tools" 'grep -q "read_file|view_file|view_file_outline|grep_search" "$agy/hooks.json"'
 ok "the local hook is counted" '[[ "$(<"$tmp/out")" == *"1 from this machine"* ]]'
 run
 ok "dropping the local file drops its hook" '! grep -q "/bin/zsh -c" "$agy/hooks.json"'

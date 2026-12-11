@@ -295,12 +295,18 @@ Two files per machine, both untracked, set what differs between machines:
 - `~/.config/agents-shared/clo-agy.env` (shape: `scripts/clo-agy.env.example`): how agy signs in.
   With `AGY_ADC_AUTH=true` and `GOOGLE_CLOUD_QUOTA_PROJECT=<project>`, Neon is billed to that
   Google Cloud project through Vertex AI (after `gcloud auth application-default login`); without
-  the file, agy uses its own Google account sign-in.
+  the file, agy uses its own Google account sign-in. Neon needs a paid plan on that route
+  (Google AI Pro or Ultra).
 - `~/.config/agents-shared/agy-hooks.local.tsv` (shape: `scripts/agy-hooks.local.tsv.example`):
   hooks this machine adds, such as a guard another repo installs.
 
-The adapter fails closed: a shell guard whose command it cannot find in agy's arguments denies
-the call. `AGY_HOOK_ADAPTER_LOG=<file>` records agy's raw hook input. Tests:
+The adapter fails closed: a shell or read guard whose command or path it cannot find in agy's
+arguments denies the call. A hook's "ask" becomes agy's `force_ask`, since agy's plain `ask` is
+skipped by an earlier "Always allow"; a call inside an agy subagent carries `agent_id`, so guards
+that refuse a subagent's ask do so; input sent to a running command (`manage_task send_input`) is
+checked as a command. agy loads a repo's `AGENTS.md` or `GEMINI.md`, never `CLAUDE.md`; the
+harness rule tells the agent to read it. `AGY_HOOK_ADAPTER_LOG=<file>` records agy's raw hook
+input. Tests, the sync one also running `agy plugin validate` on the hooks and skills:
 `scripts/tests/test-sync-agy-config.zsh`, `scripts/tests/test_agy_hook_adapter.py`, and the agy
 cases in `scripts/tests/test-clo-launch.zsh`.
 
