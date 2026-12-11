@@ -14,7 +14,7 @@ The Hetzner homelab box (`node01`, one shared Caddy + per-app Docker Compose sta
 gh api repos/mrtysn/homelab/contents/docs/node01-guide.md --jq '.content' | base64 -d
 ```
 
-Read it in full before acting. If this 404s, `gh` is not authenticated as the repo owner — run `gh auth status` and have the user sign in (`! gh auth login`). The repo is private, so an unauthenticated fetch genuinely fails.
+Read it in full before acting. If this 404s, `gh` is not authenticated as the repo owner — run `gh auth status` and have the user sign in from their own terminal (`gh auth login`). The repo is private, so an unauthenticated fetch genuinely fails.
 
 ## Step 2 — Operate per the guide
 
