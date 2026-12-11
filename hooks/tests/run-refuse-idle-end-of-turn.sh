@@ -141,22 +141,26 @@ check "Nothing left line with nothing undone"        pass  false "$(prompt 'open
 # idle four minutes with a picked test run unstarted, after a side request and two questions).
 check "Nothing left, picked work never started"       block false "$(prompt 'what next?')" "$(ask)" "$(answered 'Build it')" "$(say 'Starting.')" "$(prompt 'why that way?')" "$(say 'Because.')" "$(prompt 'and the reply')" "$(bash_call 1)" "$(say 'Nothing left: the reply is drafted.')"
 check "same, the last prompt a plain question"        block false "$(prompt 'what next?')" "$(ask)" "$(answered 'Build it')" "$(say 'Starting.')" "$(prompt 'the comments go to linear maybe?')" "$(bash_call 1)" "$(say $'Yes, the comments belong on the issue, next to the table they discuss.\n\nNothing left: the comment is drafted.')"
-check "Nothing left, picked work edited since"        pass  false "$(prompt 'what next?')" "$(ask)" "$(answered 'Build it')" "$(call toolu_e Edit '{"file_path":"/tmp/x","old_string":"a","new_string":"b"}')" "$(result toolu_e ok)" "$(prompt 'and the reply')" "$(bash_call 1)" "$(say 'Nothing left: built, and the reply is drafted.')"
+check "Nothing left, picked work edited, not named"   block false "$(prompt 'what next?')" "$(ask)" "$(answered 'Build it')" "$(call toolu_e Edit '{"file_path":"/tmp/x","old_string":"a","new_string":"b"}')" "$(result toolu_e ok)" "$(prompt 'and the reply')" "$(bash_call 1)" "$(say 'Nothing left: built, and the reply is drafted.')"
 check "Nothing left after the user picked Stop here"  pass  false "$(prompt 'what next?')" "$(ask)" "$(answered 'Stop here')" "$(prompt 'and the reply')" "$(bash_call 1)" "$(say 'Nothing left: the reply is drafted.')"
 check "Nothing left, pick four prompts back"          pass  false "$(prompt 'what next?')" "$(ask)" "$(answered 'Build it')" "$(prompt 'a')" "$(say 'A.')" "$(prompt 'b')" "$(say 'B.')" "$(prompt 'c')" "$(bash_call 1)" "$(say 'Nothing left: c is answered.')"
 check "Nothing left, typed answer, not a pick"        pass  false "$(prompt 'what next?')" "$(ask)" "$(answered 'what does this ask')" "$(prompt 'and the reply')" "$(bash_call 1)" "$(say 'Nothing left: the reply is drafted.')"
-# What counts as starting a pick, in the answer's own turn (2026-12-10: 15 wrong refusals, the work went through Bash or agents).
+# The close has to name each pick (2026-12-11: judging from tool calls whether a pick was started erred both ways).
 hookfb() { row user "$(jq -cn --arg x "Stop hook feedback:"$'\n'"$1" '[{type: "text", text: $x}]')" | jq -c 'del(.origin) + {isMeta: true}'; }
 PICKED=( "$(prompt 'what next?')" "$(ask)" "$(answered 'Build it')" )
 DONE_LINE='Nothing left: the reply is drafted.'
-check "pick, then a background agent spawned and reported" pass false $PICKED "$(spawn 1)" "$(agent_notify 1)" "$(say $DONE_LINE)"
-check "pick, then a file written through a Bash heredoc"   pass false $PICKED "$(call toolu_h Bash '{"command":"python3 - <<EOF\nopen(\"f\",\"w\").write(\"x\")\nEOF"}')" "$(result toolu_h ok)" "$(say $DONE_LINE)"
-check "pick, then a file written with cat >"               pass false $PICKED "$(call toolu_h Bash '{"command":"cat > notes.md <<EOF\nhi\nEOF"}')" "$(result toolu_h ok)" "$(say $DONE_LINE)"
-check "pick, then an agent resumed with SendMessage"       pass false $PICKED "$(resume 1)" "$(agent_notify 1)" "$(say $DONE_LINE)"
-check "pick, then only a git log"                          block false $PICKED "$(call toolu_l Bash '{"command":"git log --oneline -3"}')" "$(result toolu_l ok)" "$(say $DONE_LINE)"
-check "pick, a side request next turn runs an unknown command" block false $PICKED "$(say 'Starting.')" "$(prompt 'and the reply')" "$(call toolu_u Bash '{"command":"frobnicate --all"}')" "$(result toolu_u ok)" "$(say $DONE_LINE)"
-check "pick, then an agent call a hook refused"            block false $PICKED "$(refused_spawn 1)" "$(say $DONE_LINE)"
-check "pick, then a refused Bash command"                  block false $PICKED "$(call toolu_r Bash '{"command":"frobnicate --all"}')" "$(result toolu_r 'PreToolUse:Bash hook error: [x.sh]: BLOCKED')" "$(say $DONE_LINE)"
+ask3() { call toolu_q3 AskUserQuestion '{"questions":[{"question":"Which?","header":"Which","options":[{"label":"Run the test suite (Recommended)"},{"label":"Write the changelog"},{"label":"Stop here"}],"multiSelect":true}]}'; }
+answered3() { result toolu_q3 "Your questions have been answered: \"Which?\"=\"$1\""; }
+BOTH=( "$(prompt 'what next?')" "$(ask3)" "$(answered3 'Run the test suite (Recommended), Write the changelog')" )
+check "pick named in the close, with its state"            pass  false $PICKED "$(bash_call 1)" "$(say $'Build it: done, the build passes.\n\n'$DONE_LINE)"
+check "pick named in another case"                         pass  false $PICKED "$(say $'build it: not done, the compiler is missing.\n\n'$DONE_LINE)"
+check "pick named without its (Recommended) suffix"        pass  false "$(prompt 'what next?')" "$(ask3)" "$(answered3 'Run the test suite (Recommended)')" "$(say $'Run the test suite: not done, Docker is down.\n\n'$DONE_LINE)"
+check "pick named loosely, most of its words"              pass  false "$(prompt 'what next?')" "$(ask3)" "$(answered3 'Write the changelog')" "$(say $'The changelog: I did write it, three entries.\n\n'$DONE_LINE)"
+check "two picks, both named"                              pass  false $BOTH "$(say $'Run the test suite: done, all pass. Write the changelog: done.\n\n'$DONE_LINE)"
+check "two picks, one named"                               block false $BOTH "$(bash_call 1)" "$(say $'Write the changelog: done.\n\n'$DONE_LINE)"
+check "pick named only before a tool call"                 block false $PICKED "$(say 'Build it: done.')" "$(bash_call 1)" "$(say $DONE_LINE)"
+check "pick done through an agent, not named"              block false $PICKED "$(spawn 1)" "$(agent_notify 1)" "$(say $DONE_LINE)"
+check "pick done through a command, not named"             block false $PICKED "$(call toolu_h Bash '{"command":"cat > notes.md <<EOF\nhi\nEOF"}')" "$(result toolu_h ok)" "$(say $DONE_LINE)"
 check "slash command queued mid-turn"                pass  false "$(prompt 'build T14')" "$(queued '/be-literal why are you holding it back?')" "$(bash_call 1)" "$(say $REPORT)"
 check "slash command queued, prose offer"              pass  false "$(prompt 'build T14')" "$(queued '/outstanding')" "$(say 'Built. Want me to commit it?')"
 check "a waiter will tell me when: not an offer"       pass  false "$(prompt 'run the test')" "$(bash_call 1 bg)" "$(say 'The read runs on the laptop. A waiter will tell me when it finishes.')"
@@ -323,6 +327,7 @@ answered2() { result toolu_q2 'Your questions have been answered: "More?"="Ship 
 PICK1=( "$(prompt 'what next?' | at 2026-12-10T10:00:00.000Z)" "$(ask | at 2026-12-10T10:00:01.000Z)" "$(answered 'Build it' | at 2026-12-10T10:00:02.000Z)" "$(say 'Starting.' | at 2026-12-10T10:00:03.000Z)" "$(prompt 'and the reply' | at 2026-12-10T10:00:04.000Z)" "$(bash_call 1 | at 2026-12-10T10:00:05.000Z)" "$(say $DONE_LINE | at 2026-12-10T10:00:06.000Z)" )
 REFUSAL=$(reason_of $PICK1)
 FEEDBACK="$(hookfb "$REFUSAL" | at 2026-12-10T10:00:07.000Z)"
+reason_has "two picks, one named: the reason names the other" 'the user picked "Run the test suite (Recommended)" and this reply does not say' $BOTH "$(bash_call 1)" "$(say $'Write the changelog: done.\n\n'$DONE_LINE)"
 check "the pick is refused before any refusal row"          block false $PICK1
 check "pick refused once, the stop after it passes"         pass  false $PICK1 $FEEDBACK "$(say $DONE_LINE | at 2026-12-10T10:00:08.000Z)"
 check "a second, different pick after the refusal is refused" block false $PICK1 $FEEDBACK "$(say 'Understood.' | at 2026-12-10T10:00:08.000Z)" "$(prompt 'and more' | at 2026-12-10T10:01:00.000Z)" "$(ask2 | at 2026-12-10T10:01:01.000Z)" "$(answered2 | at 2026-12-10T10:01:02.000Z)" "$(say 'Starting.' | at 2026-12-10T10:01:03.000Z)" "$(prompt 'and the reply' | at 2026-12-10T10:02:00.000Z)" "$(bash_call 2 | at 2026-12-10T10:02:01.000Z)" "$(say $DONE_LINE | at 2026-12-10T10:02:02.000Z)"

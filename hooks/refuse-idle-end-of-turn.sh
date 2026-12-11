@@ -79,17 +79,17 @@
 # they were committed, pushed or opened: documents handed over as files or a page, not chat drafts (2026-12-06).
 # A "Nothing left" closing line is also judged against what the user picked, whether the turn would pass on that line,
 # on a plain-question answer, or with no tool call: it is refused when a question answered within the last three typed
-# prompts had an option picked (not "Stop here"; a typed answer is no pick) and nothing was started on the pick in the
-# answer's own turn (from the answer up to the next typed prompt). Started means an Edit, Write or NotebookEdit call; an
-# Agent spawn that got a launch receipt, or a SendMessage that resumed an agent (a call a PreToolUse hook refused is
-# neither); or a Bash call that hooks/lib/bash-is-readonly.sh does not pass as read-only. Work in a later turn does not
-# clear a pick. A pick refused once is not refused again: a "Stop hook feedback" row naming the pick's time is in the
-# transcript. The answers are read a second time, uncut, since the main read cuts results at 400 characters.
+# prompts had an option picked (not "Stop here"; a typed answer is no pick) and the closing reply does not name that
+# option. The hook does not judge whether the work was done: it makes the reply account for each pick, and the user
+# reads the account. A pick refused once is not refused again: a "Stop hook feedback" row naming the pick's time is in
+# the transcript. The answers are read a second time, uncut, since the main read cuts results at 400 characters.
 # Provenance, 2026-12-09, session a2ad047a-a03b-4c83-baf6-08f19d099ad7: the user picked a test run, then asked for a
 # reply first and asked two questions about it; the turn answering the second ended "Nothing left: ... drafted", passed
 # on the plain-question branch, and the session sat idle four minutes until the user asked whether it was waiting.
-# 2026-12-10: the first version counted only Edit, Write and NotebookEdit after the pick; 15 refusals over 9 picks since
-# 8736c92 were all wrong, the work having gone through Bash or sub-agents.
+# 2026-12-10: the first version asked for an Edit, Write or NotebookEdit after the pick and refused 15 closes whose work
+# had gone through Bash or sub-agents; the second counted any command not known to be read-only as work, and let the
+# 2026-12-09 turn through, where the only command had looked whether Docker was up. Guessing from tool calls errs one
+# way or the other, so the check moved to the reply (2026-12-11).
 # Background work is an Agent spawn not set to run in the foreground or a SendMessage that resumed a sub-agent,
 # both in any turn (a reviewer spawned two prompts back is still pending work); a Bash call with
 # run_in_background or one whose timeout moved it to the background, a Monitor, ScheduleWakeup or CronCreate,
@@ -297,55 +297,39 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
 DRAFTS=0
 if [[ $VERDICT == *$'\001drafts' ]]; then DRAFTS=1; VERDICT=${VERDICT%$'\001drafts'}; fi
 [[ -n $VERDICT && $VERDICT != pass ]] || exit 0
-# A "Nothing left" line is judged against what the user picked: an option chosen in a question answered within the last
-# three typed prompts, with nothing started on it in the answer's own turn, is approved work the line may be skipping.
-# Read here, uncut: the verdict pass above cuts results to 400 characters, past which an answer is lost. The read prints
-# one JSON line per candidate pick; Bash commands are judged by the shared read-only checker, which is bash.
+# A "Nothing left" line is judged against what the user picked: every option chosen in a question answered within the
+# last three typed prompts has to be named in the closing reply (the text after the turn's last tool call), so the reply
+# says what became of it. Named means the option's label is in the reply, or at least 0.6 of the label's words of three
+# letters or more are. Read here, uncut: the verdict pass above cuts results to 400 characters, past which an answer is lost.
 if [[ $VERDICT == nothingLeft ]]; then
-  READONLY=$HERE/lib/bash-is-readonly.sh
-  VERDICT=pass
-  while IFS= read -r pick; do
-    [[ -n $pick ]] || continue
-    [[ $(print -rn -- "$pick" | jq -r '.refused') == true ]] && continue
-    acted=$(print -rn -- "$pick" | jq -r '.acted')
-    if [[ $acted != true ]]; then
-      while IFS= read -r cmd; do
-        "$READONLY" "$cmd" || { acted=true; break; }
-      done < <(print -rn -- "$pick" | jq -r '.cmds[] | gsub("\n"; " ")')
-    fi
-    [[ $acted == true ]] && continue
-    VERDICT=$(print -rn -- "$pick" | jq -r '"picked\t\(.time)\t\(.labels | join("\", \""))"')
-  done < <(python3 "$READER" "$TRANSCRIPT" --kinds user,agents,calls,tools --launch-receipts --json --max-chars 0 2>/dev/null | jq -cs '
+  VERDICT=$(python3 "$READER" "$TRANSCRIPT" --kinds user,assistant,agents,calls,tools --json --max-chars 0 2>/dev/null | jq -rs '
     [ .[] | select(type == "object" and (.sidechain | not)) ] as $rows
     | ($rows | length) as $n
     | ([ range(0; $n) as $i | $rows[$i]
          | select(.group == "user" and .label == "USER" and .origin == "human" and (.meta | not)
                   and ((.text // "") | test("^\\s*(<(bash-|local-command)|\\[Request interrupted)") | not)) | $i ]) as $prompts
     | ($prompts | if length >= 3 then .[-3] elif length > 0 then .[0] else 0 end) as $from
-    # A call a PreToolUse hook refused launched and changed nothing.
-    | ([ $rows[] | select((.label // "") | test("RESULT")) | select((.text // "") | test("^\\s*PreToolUse:[A-Za-z_]+ hook error"))
-         | .tool_use_id ]) as $refusedIds
-    | [ range($from; $n) as $i | $rows[$i] | select(.label == "RESULT AskUserQuestion") as $r
+    | ([ range(0; $n) as $i | $rows[$i] | select(.label != "ASSISTANT") | $i ] | last // -1) as $lastOther
+    | ([ $rows[$lastOther + 1:][] | select(.label == "ASSISTANT") | .text // "" ] | join("\n") | ascii_downcase) as $close
+    | ([ $close | scan("[a-z0-9]{3,}") ] | unique) as $closeWords
+    | def named: (ascii_downcase | gsub("\\s*\\(recommended\\)\\s*"; "")) as $x
+        | ($close | contains($x))
+          or (([ $x | scan("[a-z0-9]{3,}") ] | unique) as $w
+              | ($w | length) > 0 and ((($w - ($w - $closeWords)) | length) / ($w | length)) >= 0.6);
+      [ range($from; $n) as $i | $rows[$i] | select(.label == "RESULT AskUserQuestion") as $r
         | select(($r.text // "") | test("doesn.t want to proceed") | not)
-        | ([ $prompts[] | select(. > $i) ] | first // $n) as $end
-        | $rows[$i + 1:$end] as $turn
         | ([ $rows[] | select(.label == "ASK" and .tool_use_id == $r.tool_use_id) | .input.questions[]?.options[]?.label ]) as $labels
         | ([ $r.text | scan("\"=\"([^\"]*)\"") | .[0] ]) as $answers
         | [ $labels[] | select(. as $l | ($l | test("^stop here"; "i") | not)
                                and any($answers[]; (", " + . + ", ") | contains(", " + $l + ", "))) ] as $picked
         | select($picked | length > 0)
         | ($r.time // "") as $t
-        | { time: $t, labels: $picked,
-            acted: (any($turn[]; (.group == "calls" and (.tool == "Edit" or .tool == "Write" or .tool == "NotebookEdit")
-                                  and (.tool_use_id as $id | any($refusedIds[]; . == $id) | not))
-                                 or (.label == "AGENT-SPAWN" and (.tool_use_id as $id | any($refusedIds[]; . == $id) | not)
-                                     and (.tool_use_id as $id | any($rows[]; .label == "RESULT Agent" and .tool_use_id == $id)))
-                                 or (.label == "RESULT SendMessage" and ((.text // "") | test("resumedAgentId"))))),
-            cmds: [ $turn[] | select(.group == "calls" and .tool == "Bash"
-                                     and (.tool_use_id as $id | any($refusedIds[]; . == $id) | not)) | .input.command // "" ],
-            refused: ($t != "" and any($rows[$i + 1:][]; .group == "user" and .meta == true
-                                       and ((.text // "") | startswith("Stop hook feedback")) and ((.text // "") | contains($t)))) } ]
-    | .[]' 2>/dev/null)
+        # A pick refused once is not refused again: a "Stop hook feedback" row naming its time is in the transcript.
+        | select(($t != "" and any($rows[$i + 1:][]; .group == "user" and .meta == true
+                                   and ((.text // "") | startswith("Stop hook feedback")) and ((.text // "") | contains($t)))) | not)
+        | [ $picked[] | select(named | not) ] as $missing
+        | select($missing | length > 0)
+        | "picked\t\($t)\t\($missing | join("\", \""))" ] | last // "pass"' 2>/dev/null)
   [[ -n $VERDICT && $VERDICT != pass ]] || exit 0
 fi
 # A background shell launched in an earlier turn and still alive is pending work; only the process table knows.
@@ -367,7 +351,7 @@ elif [[ $VERDICT == closed* ]]; then
   REASON="The user just answered a question, and your reply poses another choice in prose (\"$PHRASE\"). That decision is closed: do not ask it again, reworded or not. Reword the line as a plain statement and end the turn in text, or, if something different is genuinely open, ask only that with AskUserQuestion (claude/rules/end-every-turn-with-a-next-step.md)."
 elif [[ $VERDICT == picked* ]]; then
   IFS=$'\t' read -r _ WHEN LABELS <<< "$VERDICT"
-  REASON="Your closing 'Nothing left' line says nothing is left, but at ${WHEN:-an earlier turn} the user picked \"$LABELS\" and nothing was started on it in that turn: no file edit, no agent launched, no command that changes anything (claude/rules/end-every-turn-with-a-next-step.md). If that work is still open, do it now, or start it in the background and say so. If the pick needed no edit, was done another way, or the user has since called it off, end the turn as you were: this pick is not refused again."
+  REASON="Your closing 'Nothing left' line says nothing is left, but at ${WHEN:-an earlier turn} the user picked \"$LABELS\" and this reply does not say what became of it (claude/rules/end-every-turn-with-a-next-step.md). A close after a pick lists each picked option with its state: done, or not done and why. If that work is still open and you can do it, do it now, or start it in the background and say so. Otherwise add only the missing list and the closing line: this pick is not refused again."
 elif [[ $VERDICT == undone ]]; then
   REASON="Your closing 'Nothing left' line itself names something undone, blocked or refused, so it is not a closing line (claude/rules/end-every-turn-with-a-next-step.md). Do the undone part now if you can; if a hook or the user's own step blocks it, say that in one plain line without 'Nothing left', and ask with AskUserQuestion only if a decision is open."
 elif [[ $VERDICT == offerRejected* ]]; then
