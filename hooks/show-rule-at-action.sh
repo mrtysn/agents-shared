@@ -24,7 +24,8 @@
 #            The exclude column always sees the raw command. Use it only on a row whose
 #            pattern is anchored to a command position: a pattern that looks for text
 #            meant to be quoted (a path, a script body) would never match.
-#   pattern  ERE (grep -E) on that field
+#   pattern  ERE on that field, matched line by line as grep -E would; perl runs it, so it must
+#            mean the same to both (hooks/tests/run-match-rule-triggers.sh checks every row)
 #   exclude  ERE on the same field that cancels a match, or `-` for none
 #   mode     deny-once  the call is refused (exit 2) with the text, and the same action
 #                       goes through when re-issued; for a rule that has to fire before
@@ -121,24 +122,21 @@ NOTE_TEXT=
 PROFILE_READ=
 SHOW_PROFILE=
 
-while IFS=$'\t' read -r id tools field pattern exclude mode scope; do
-    case "${id-}" in ''|'#'*) continue ;; esac
-    printf '%s' "$TOOL" | grep -Eq "^($tools)\$" || continue
-    [ "${scope-}" = main ] && [ -n "$AGENT" ] && continue
+# Which rows match this call: one perl process reads every row (hooks/lib/match-rule-triggers.pl),
+# given the call's fields separated by NUL bytes. Prints "id<TAB>mode" per matching row, in file order.
+MATCHED=$(
+    {
+        printf '%s' "$INPUT" | jq -j '[.tool_input.command, .tool_input.file_path,
+            (.tool_input.content // .tool_input.new_string), .tool_input.url, .tool_input.to]
+            | map(if . == null or . == false then "" elif type == "string" then . else tojson end)
+            | join("\u0000")'
+        printf '\0'
+        command_unquoted || true
+    } | perl "$HERE/lib/match-rule-triggers.pl" "$TRIGGERS" "$TOOL" "$AGENT"
+) || MATCHED=
 
-    if [ "$field" != none ]; then
-        raw=$(field_value "${field%-unquoted}")
-        [ -n "$raw" ] || continue
-        value=$raw
-        if [ "$field" = command-unquoted ]; then
-            [ -n "${UNQUOTED+x}" ] || UNQUOTED=$(command_unquoted) || UNQUOTED=$raw
-            value=$UNQUOTED
-        fi
-        printf '%s' "$value" | grep -Eq -e "$pattern" || continue
-        if [ "$exclude" != "-" ] && printf '%s' "$raw" | grep -Eq -e "$exclude"; then
-            continue
-        fi
-    fi
+while IFS=$'\t' read -r id mode; do
+    [ -n "${id-}" ] || continue
 
     # A personal-only doc lives in docs/on-demand/personal/ and is shown only when this
     # config folder's profile is personal (scripts/agent-profile, read at most once a call).
@@ -168,7 +166,9 @@ $text
 $text
 " ;;
     esac
-done < "$TRIGGERS"
+done <<EOF
+$MATCHED
+EOF
 
 if [ -n "$DENY_TEXT" ]; then
     {
