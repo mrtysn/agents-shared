@@ -35,13 +35,19 @@ It reads `${XDG_CONFIG_HOME:-~/.config}/agents-shared/new-repo-gh-account` (shap
 `scripts/new-repo-gh-account.example`): `*` or a folder, then an account; the longest matching
 folder wins. It prints the account, or nothing when no line matches.
 
-**An account printed: use it without asking.** Check it is logged in with
+**An account printed: use it without asking.** First see whether it is already the active
+account: `gh api user -q .login`. When that prints the account, run every `gh` command plainly:
+no token is read, and the repo lands on that account. Say in one line which account is used and
+that it came from the override file.
+
+Only when another account is active, check the override's account is logged in with
 `gh auth token --user <account> >/dev/null`; if that fails, stop and tell the user to run
 `gh auth login` for it (interactive, do not run it). Run every `gh` command from here on with
 `GH_TOKEN="$(gh auth token --user <account>)"` in front, so the repo lands on that account
 whatever account is active, and the active account is never switched. Confirm with
-`GH_TOKEN=… gh api user -q .login`, which must print the account, and say in one line which
-account is used and that it came from the override file.
+`GH_TOKEN=… gh api user -q .login`, which must print the account. Where a command guard refuses
+`gh auth token` (it prints a secret), do not work around it: stop and tell the user to switch
+the active account themselves with `gh auth switch`, then start again.
 
 **Nothing printed: ask, as below.**
 
