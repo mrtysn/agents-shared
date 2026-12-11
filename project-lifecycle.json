@@ -77,6 +77,66 @@
       ]
     },
     {
+      "name": "hook tests: allow-retry-after-classifier-denial",
+      "run": [
+        "hooks/tests/run-allow-retry-after-classifier-denial.sh"
+      ]
+    },
+    {
+      "name": "hook tests: block-tree-discard-switch",
+      "run": [
+        "hooks/tests/run-block-tree-discard-switch.sh"
+      ]
+    },
+    {
+      "name": "hook tests: block-tree-discard",
+      "run": [
+        "hooks/tests/run-block-tree-discard.sh"
+      ]
+    },
+    {
+      "name": "hook tests: note-lesson-on-revised-draft",
+      "run": [
+        "hooks/tests/run-note-lesson-on-revised-draft.sh"
+      ]
+    },
+    {
+      "name": "hook tests: note-published-source-edited",
+      "run": [
+        "hooks/tests/run-note-published-source-edited.sh"
+      ]
+    },
+    {
+      "name": "hook tests: note-unrecorded-setting-fix",
+      "run": [
+        "hooks/tests/run-note-unrecorded-setting-fix.sh"
+      ]
+    },
+    {
+      "name": "hook tests: refuse-unasked-draft-reply",
+      "run": [
+        "hooks/tests/run-refuse-unasked-draft-reply.sh"
+      ]
+    },
+    {
+      "name": "hook tests: refuse-unclickable-path-in-reply",
+      "run": [
+        "hooks/tests/run-refuse-unclickable-path-in-reply.sh"
+      ]
+    },
+    {
+      "name": "hook tests: require-fetch-before-commit",
+      "run": [
+        "hooks/tests/run-require-fetch-before-commit.sh"
+      ]
+    },
+    {
+      "name": "hook tests: match-rule-triggers",
+      "run": [
+        "hooks/tests/run-match-rule-triggers.sh"
+      ]
+    },
+    {
       "name": "rule at action hook tests",
       "run": [
         "bash",
