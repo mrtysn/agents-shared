@@ -3,7 +3,7 @@
 **An iTerm that is frozen, or needs a restart, is restarted by CC Sessions, never killed or
 quit by hand:**
 
-    CC_SESSIONS_RESTART_ITERM=1 ~/Applications/CC\ Sessions.app/Contents/MacOS/CC\ Sessions
+    CC_SESSIONS_RESTART_ITERM=1 /Applications/personal/CC\ Sessions.app/Contents/MacOS/CC\ Sessions
 
 It detaches iTerm's tmux clients, ends iTerm, hangs up each tmux tab's shell, opens iTerm and
 brings the tabs back from the automatic save in their order, printing each step. The menu item

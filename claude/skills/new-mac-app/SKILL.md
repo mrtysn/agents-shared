@@ -45,7 +45,7 @@ Ask with AskUserQuestion, in one call, only for what the user will see or type:
 
 4. **Icon** — an SF Symbol name and a colour (`#RRGGBB`) for the app's icon, which `init` draws with
    `make-icon`. The user sees it in the Dock and Launchpad, so offer two or three pairs that fit
-   what the app does (and differ from the colours of the apps already in `~/Applications`),
+   what the app does (and differ from the colours of the apps already in `/Applications/personal`),
    recommended first.
 
 Do not ask about the repo here; `/new-repo` asks its own questions.
@@ -73,7 +73,7 @@ Do not ask about the repo here; `/new-repo` asks its own questions.
    with the Read tool, as the visual-check rule requires. Fix what reads badly and render again.
    A menu-bar-only app has no window and no snapshot.
 6. **Install and open**: `project-lifecycle install`, then open it for the user with
-   `open-app-for-user ~/Applications/<App Name>.app` (an app the user is meant to use, never
+   `open-app-for-user /Applications/personal/<App Name>.app` (an app the user is meant to use, never
    `quiet-open` or a plain `open`). Check `project-lifecycle status` shows exactly one copy running, the new
    build.
 7. **Repo**: invoke `/new-repo` with the Skill tool, passing the slug and a one-line
