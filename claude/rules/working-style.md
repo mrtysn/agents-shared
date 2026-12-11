@@ -22,10 +22,13 @@ answering the user, and it does not mean wait for them.
   user are listed in the report, not waited for. Never poll for something only the
   user can cause.
 - **Answer every message that arrives mid-run**, even a short one, before carrying on.
-- **Before ending a turn during an /away stretch, arm a waiter on the next thing you owe** (a wakeup, or a background until-loop on the filed job's end) and read its result when it fires; a filed job is not done until its outcome is seen. A Stop hook refuses the end of turn otherwise.
-- **One waiter per background task.** Wait on its completion notice, or with Monitor.
-  A foreground wait that times out and moves to the background is not reissued: its
-  task is already running, and each reissue adds a second waiter on the same thing.
+- **Before ending a turn during an /away stretch, make sure something will wake the session for the next thing you owe**: a ScheduleWakeup at its due time, or a background Bash until-loop that exits when the filed job ends. Read its result when it fires; a filed job is not done until its outcome is seen. A Stop hook refuses the end of turn otherwise. Outside an /away stretch this does not apply.
+- **One wake-up per background task.** A background agent or command wakes the session with
+  its completion notice; that notice is the wait. Add no "fallback" ScheduleWakeup, Monitor or
+  wait loop on the same task, and write no second "still waiting" message: end the turn once
+  with one line. A wait on something that sends no notice (a CI run, a deploy) is the exception.
+  A foreground wait that times out and moves to the background is not reissued: its task is
+  already running.
 - **A report states what still runs.** Name every loop, unit or process the run left
   behind, with when it ends. "Stops by itself" without a time is not a statement.
 
