@@ -6,6 +6,10 @@ This does not override [question handling](question-handling.md) or
 [stated desires](stated-desires.md): decisiveness applies to *how* to carry out
 work already agreed, never to deciding that work should begin.
 
+**A wait the user sets ends only on their word.** "Wait until X is done" holds until the
+user says X is done: a commit, a release, a finished batch, a quiet log or an idle process
+is not their word. Read-only work may go on meanwhile.
+
 Never end a turn idle: keep working on what is authorized, or ask the next step with
 AskUserQuestion ([end every turn with a next step](end-every-turn-with-a-next-step.md)).
 

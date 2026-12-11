@@ -41,3 +41,8 @@ new-mac-app skill, whose template already builds, signs, self-tests and installs
 found no rule or description phrase that sends an agent there when a GUI comes up. The paragraph "A GUI
 for a local tool is a Mac app" came of it, with GUI phrases in the skill's description and a step that
 checks for an existing app to extend first.
+
+Dec 11 2026, link-keeper: told to wait while an agent on another machine finished its work in
+the repo, the agent read that agent's signed-release commit as the end of it, then pulled and
+committed and pushed a plan there. The release ended a batch, not the work, and the owner had not
+said it was done. The paragraph "A wait the user sets ends only on their word" came of it.
