@@ -33,4 +33,22 @@ One table, a row per group or standalone skill set, at most 3 short columns:
 - Standalone skills (lines with no `/`) go in one row, "no group", with their names. Mark `name-only` and `slash-only` ones inline.
 - `off-in-group` and `off (override)` skills are listed under a single "switched off everywhere" row.
 
+## When the arguments name a task
+
+If `$ARGUMENTS` describes work to do (not just a group name), you are routing that task, so the
+table alone is not the answer. After the table's script, for each of two or three terms the task
+turns on (the tool, format or domain's own name: `color`, `svg`, `animation`, `accessibility`), run:
+
+    $AGENTS_SHARED/scripts/find-local-skills.zsh "<term>" "$PWD"
+
+It prints `state<TAB>name` lines only; never open a body. End the report with:
+
+- **Load now:** the matches whose state is `active`, with the skill names exactly as listed, best fit first.
+- **Off here:** each match whose group is off, as "For the calling agent: this task needs `<skill>`;
+  switch on `<group>` yourself with `$AGENTS_SHARED/scripts/enable-skill-group.zsh <group> --reason \"<why>\"`,
+  then end the turn in text asking the user to type `/reload-plugins`."
+- **For the calling agent:** load the "Load now" skills with the Skill tool before starting the work,
+  and name them in the brief of any subagent you spawn for it, since a subagent does not see this report.
+- No match for a term: say "no installed skill matches <term>" and point to `discover-skills`.
+
 If an argument names a group, expand only that group, one skill per line, still names only. End with one line of counts: active, off here, off everywhere.
