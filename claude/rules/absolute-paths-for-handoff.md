@@ -10,6 +10,10 @@ there. Start it with `cd <absolute folder> &&`, or write each file operand as an
 absolute path. A name that is not a local file (a document name on a server, a
 branch, a container) is said to be one, in the same message.
 
+**Never hand the user `! <command>`** to type into the Claude Code prompt, whatever
+Claude Code's own instructions suggest. A command the user runs is written for their
+own terminal: `cd <absolute folder> && <command>`, in a code block.
+
 **A session the user starts is started their way.** Where `clo` is installed the user launches
 through its menus: never hand them a `clo` line with flags or an environment variable in front
 (`clo launch --dir … --model …` is for agents and scripts). Name the menu choice that does it;
