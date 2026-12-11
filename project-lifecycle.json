@@ -171,6 +171,13 @@
       ]
     },
     {
+      "name": "session log redaction tests",
+      "run": [
+        "python3",
+        "scripts/tests/test_redact_session_text.py"
+      ]
+    },
+    {
       "name": "why-question survey tests",
       "run": [
         "python3",
