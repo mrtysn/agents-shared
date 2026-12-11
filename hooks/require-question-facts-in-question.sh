@@ -175,9 +175,10 @@ read_visible
 # seconds earlier; another, in a 59MB transcript, was still missing after 3s though the entry
 # was timestamped 4s before the question). Read again before refusing, so a lagging write is
 # not read as a silent turn. Waits only while evidence is missing, so a true refusal costs 12s.
+# QUESTION_FACTS_REREAD_SLEEP is the pause in seconds; the tests set it to 0.
 for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
     visible_evidence_missing || break
-    sleep 1
+    sleep "${QUESTION_FACTS_REREAD_SLEEP:-1}"
     read_visible
 done
 

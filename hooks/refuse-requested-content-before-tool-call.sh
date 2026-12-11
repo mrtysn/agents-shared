@@ -221,7 +221,7 @@ for attempt in 0 1 2 3; do
     case "$OUT" in show*|either*|draft*|work*) break ;; esac
     # Only the four tools wait for text still being written, and only when the prompt asked for content.
     [ "$OUT" = retry ] && [ "$attempt" != 3 ] || exit 0
-    sleep 1
+    sleep "${REFUSE_RETRY_SLEEP:-1}"   # the tests set it to 0
 done
 KIND=${OUT%%$'\t'*}
 STAMP=${OUT#*$'\t'}

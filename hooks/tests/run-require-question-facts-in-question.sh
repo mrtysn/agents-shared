@@ -10,6 +10,7 @@ set -euo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 HOOK="$HERE/../require-question-facts-in-question.sh"
+export QUESTION_FACTS_REREAD_SLEEP=0   # the re-read pause before a refusal; 1 second in use
 
 VERBOSE=0
 while [ $# -gt 0 ]; do
@@ -152,7 +153,7 @@ checkopts 'a lone capital in prose allows' 0 'Should I add a CTA at the end?' 'A
 ABS_LAG=/work/p/lag/HANDOFF.md
 f=$(mk lag "$(u 'go')" "$(think)")
 ( sleep 0.5; say "The handoff file is $ABS_LAG." >> "$f" ) &
-check 'path text written a moment after the hook starts allows' 0 "Which of $ABS_LAG reads better?" "$f"
+QUESTION_FACTS_REREAD_SLEEP=0.2 check 'path text written a moment after the hook starts allows' 0 "Which of $ABS_LAG reads better?" "$f"
 wait
 
 # Layout nudge: exit 0 with an additionalContext, never a refusal. NAME WANT(1 = nudge, 0 = none) QUESTIONS-JSON.

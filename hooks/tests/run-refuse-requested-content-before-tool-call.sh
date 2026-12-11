@@ -25,6 +25,7 @@ TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 export XDG_CACHE_HOME="$TMP/cache"
 export REFUSE_REREAD_SLEEP=0.2   # the re-read pause before a refusal; 1 second in use
+export REFUSE_RETRY_SLEEP=0      # the pause before reading again for text still being written; 1 second in use
 
 row() {  # type json-content [origin-kind] [time]
     jq -cn --arg t "$1" --argjson c "$2" --arg o "${3:-human}" --arg ts "${4:-2026-11-10T10:00:00.000Z}" \
@@ -355,7 +356,7 @@ check 'either/or followed by an order allows AskUserQuestion' 0 AskUserQuestion 
 # Late text: the content reaches the transcript file a moment after the hook starts, and is still caught.
 f=$(mk late "$(prompt 'list me all the names')")
 ( sleep 0.5; say "$CONTENT" >> "$f" ) &
-check 'content written a moment after the hook starts refuses' 2 AskUserQuestion "$f" s-late
+REFUSE_RETRY_SLEEP=0.5 check 'content written a moment after the hook starts refuses' 2 AskUserQuestion "$f" s-late
 wait
 
 printf '\n%s cases, %s failed\n' "$total" "$failed"
