@@ -309,6 +309,8 @@ reason_has() {  # name phrase transcript-lines...
   else fail=$(( fail + 1 )); print "FAIL  $name: reason lacks \"$phrase\""; fi
 }
 check "drafts as the last text after tool calls, skill loaded"    pass  false "$(prompt 'draft the replies')" "$(skill_call)" "$(bash_call 1)" "$(say "Both are ready."$'\n\n'"$D_ALL")"
+style_call() { call toolu_ss Skill '{"skill":"message-style-example"}'; }
+check "draft ending on a greeting block, a style skill loaded alone" pass  false "$(prompt 'draft the reply')" "$(style_call)" "$(bash_call 1)" "$(say "$D_ALEX")"
 check "draft ending on a greeting block, skill loaded"            pass  false "$(prompt 'draft the reply')" "$(skill_call)" "$(bash_call 1)" "$(say "$D_ALEX")"
 check "prose draft as the last text, no skill, still idle"        block false "$(prompt 'draft the reply')" "$(bash_call 1)" "$(say "$D_SAM")"
 check "last block a shell command, skill loaded: refused as before" block false "$(prompt 'build it')" "$(skill_call)" "$(bash_call 1)" "$(say $'Run this:\n\n```\ncd /x && make\n```')"

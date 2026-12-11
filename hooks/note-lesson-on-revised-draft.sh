@@ -28,7 +28,7 @@
 # A fenced block is message-shaped when its first non-empty line opens like a message: a greeting (Hi, Hello,
 # Hey, Dear, Thanks, Merhaba, Selam, "<Name> selamlar"…) or an @-mention followed by words, and the line holds no
 # code punctuation (= ( { ; ). A second recognizer applies only when the session loaded the drafting skill (a Skill
-# call whose skill name contains "draft-message", anywhere in the transcript): a block with no language tag (or text,
+# call whose skill name contains "draft-message" or "message-style", anywhere in the transcript): a block with no language tag (or text,
 # markdown, md) is a draft when it holds a line of 4+ words with none of = ( { ; && || " | " " --" $( and its first
 # non-empty line does not start with / ~ $ "cd " "open " "git ". Any read failure lets the stop through. No network,
 # no model call.
@@ -83,7 +83,7 @@ prompts = [i for i, r in enumerate(rows)
 if not prompts:
     print("pass"); sys.exit()
 skill = any(r.get("group") == "calls" and r.get("tool") == "Skill"
-            and "draft-message" in str((r.get("input") or {}).get("skill", "")) for r in rows)
+            and re.search("draft-message|message-style", str((r.get("input") or {}).get("skill", ""))) for r in rows)
 OPEN = re.compile(r"^(hi|hello|hey|dear|thanks|thank you|merhaba|selam|selamlar|good (morning|afternoon|evening))\b"
                   r"|^[^\W\d_]+ (selamlar|merhaba)\b|^@[^\W\d_][\w.]*[ ,]+[^\W\d_]", re.I)
 NOT_PROSE = re.compile(r"[=({;]|&&|\|\||\s\|\s|\s--|\$\(")

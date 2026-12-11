@@ -91,6 +91,8 @@ check "drafts, feedback, empty queued row, calls, one of two"   block true  "$(p
 check "drafts, feedback, task notice row, calls, status only"   block true  "$(prompt 'draft two replies')" "$(say $ALEX)" "$(feedback $OFFER)" "$(queued '<task-notification>done</task-notification>')" "$(call t1 Bash)" "$(say 'Filed.')"
 check "typed queued row after the draft resets what was seen"   pass  true  "$(prompt 'draft two replies')" "$(say $ALEX)" "$(feedback $OFFER)" "$(queued 'where is it?')" "$(call t1 Bash)" "$(say 'Filed.')"
 check "prose draft, skill loaded, buried"                       block true  "$(prompt 'draft it')" "$(skillcall)" "$(say $PROSE)" "$(feedback $OFFER)" "$(call t1 Bash)" "$(say 'Filed.')"
+styleskill() { row assistant "$(jq -cn '[{type: "tool_use", id: "tss", name: "Skill", input: {skill: "message-style-example"}}]')"; }
+check "prose draft, a style skill loaded alone, buried"         block true  "$(prompt 'draft it')" "$(styleskill)" "$(say $PROSE)" "$(feedback $OFFER)" "$(call t1 Bash)" "$(say 'Filed.')"
 check "prose draft, no skill, not a draft"                      pass  true  "$(prompt 'draft it')" "$(say $PROSE)" "$(feedback $OFFER)" "$(call t1 Bash)" "$(say 'Filed.')"
 check "shell command block is not a draft, skill loaded"        pass  true  "$(prompt 'run it')" "$(skillcall)" "$(say $'```\ncd /x && make all the tests now\n```')" "$(feedback $OFFER)" "$(call t1 Bash)" "$(say 'Built.')"
 check "all drafts repeated together as the last text, after calls" pass true "$(prompt 'draft two replies')" "$(say $ALEX)" "$(say $SAM)" "$(feedback $OFFER)" "$(call t1 Bash)" "$(say "Both:"$'\n\n'"$BOTH")"

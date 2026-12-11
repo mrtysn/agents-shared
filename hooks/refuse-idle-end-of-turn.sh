@@ -54,7 +54,7 @@
 #     ("1."), with no prose offer after it. Such steps are text on the user's screen, never a question
 #     (claude/rules/asking-for-decisions.md; 2026-11-27: a refusal here turned a walk-through into "Where are you?"
 #     questions with the steps folded inside). A bulleted report under the same heading is still judged,
-#   - the session loaded the drafting skill (a Skill call whose skill name contains "draft-message") and the reply ends on
+#   - the session loaded the drafting skill (a Skill call whose skill name contains "draft-message" or "message-style") and the reply ends on
 #     a closing fence whose block is a message draft for the user (a greeting opening, or an untagged / text / markdown
 #     block with a line of 4+ words and no code punctuation, not starting like a shell command): drafts are the last text
 #     on purpose, so they end the turn (an offer in the prose before them is still refused). Such a reply that is refused
@@ -152,7 +152,7 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
                 and any($lines[]; test("^\\S+(\\s+\\S+){3,}$") and (test("[=({;]|&&|\\|\\||\\s\\|\\s|\\s--|\\$\\(") | not))) );
   def fences: [ scan("(?:^|\n)[ \\t]*```([^\n]*)\n([\\s\\S]*?)\n[ \\t]*```[ \\t]*(?=\n|$)") ];
   [ .[] | select(type == "object" and (.sidechain | not)) ] as $rows
-  | any($rows[]; .group == "calls" and .tool == "Skill" and ((.input.skill // "") | tostring | contains("draft-message"))) as $skill
+  | any($rows[]; .group == "calls" and .tool == "Skill" and ((.input.skill // "") | tostring | test("draft-message|message-style"))) as $skill
   | ([ range(0; $rows | length) as $i | $rows[$i]
        | select(.group == "user" and .label == "USER" and .origin == "human" and (.meta | not)
                 and ((.text // "") | test("^\\s*<(bash-|local-command)") | not)
