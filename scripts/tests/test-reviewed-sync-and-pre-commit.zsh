@@ -74,5 +74,42 @@ check "and the branch" eval '! git -C $r show-ref --quiet refs/heads/skill-sync'
 print -r -- 'local edit' >> $r/claude/skills/demo/SKILL.md
 check "start refuses with uncommitted skill changes" eval '! sync start'
 
+# --- pre-commit: a staged hook runs its own test ---
+h=$work/hookrepo
+mkdir -p $h/scripts $h/hooks/tests $h/hooks/lib $h/claude
+git -C $h init -q -b main
+git -C $h config core.hooksPath /dev/null
+cp $as/scripts/pre-commit-check.zsh $as/scripts/prune-dangling-links.zsh $h/scripts/
+print -r -- '#!/bin/zsh
+exit 0' > $h/scripts/check-skills.zsh
+for name in alpha beta; do
+  print -r -- "#!/bin/zsh
+# fails when its flag file exists, and must not see git's hook variables
+[[ -n \${GIT_INDEX_FILE:-} ]] && { print 'saw GIT_INDEX_FILE'; exit 1 }
+[[ -e \${0:A:h}/$name.broken ]] && { print '$name: 1 case failed'; exit 1 }
+print ran > \${0:A:h}/$name.ran" > $h/hooks/tests/run-$name.sh
+  chmod +x $h/hooks/tests/run-$name.sh
+  print 'x' > $h/hooks/$name.sh
+done
+print 'x' > $h/hooks/gamma.sh                       # a hook with no test of its own
+git -C $h add -A && git -C $h commit -q -m init
+hookcommit() { (cd $h && GIT_INDEX_FILE=$h/.git/index zsh scripts/pre-commit-check.zsh) > $work/out 2>&1 }
+ran() { [[ -e $h/hooks/tests/$1.ran ]] }
+print 'y' >> $h/hooks/alpha.sh && git -C $h add hooks/alpha.sh
+check "a staged hook passes when its test passes" hookcommit
+check "the staged hook's test ran" ran alpha
+check "another hook's test did not run" eval '! ran beta'
+touch $h/hooks/tests/alpha.broken
+check "a staged hook is refused when its test fails" eval '! hookcommit'
+check "the refusal shows the test's output" grep -q 'alpha: 1 case failed' $work/out
+rm -f $h/hooks/tests/alpha.broken $h/hooks/tests/alpha.ran
+git -C $h reset -q && print 'y' >> $h/hooks/gamma.sh && git -C $h add hooks/gamma.sh
+check "a hook with no test of its own passes" hookcommit
+git -C $h reset -q && print 'z' > $h/hooks/lib/shared.sh && git -C $h add hooks/lib/shared.sh
+check "a staged shared file passes when every test passes" hookcommit
+check "a staged shared file ran every test" eval 'ran alpha && ran beta'
+touch $h/hooks/tests/beta.broken
+check "a staged shared file is refused when one test fails" eval '! hookcommit'
+
 print "reviewed sync and pre-commit: $pass passed, $fail failed"
 (( fail == 0 ))
