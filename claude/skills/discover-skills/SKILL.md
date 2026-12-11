@@ -17,6 +17,14 @@ Read `~/.claude/skills/discover-skills/references/search-steps.md`, section Quer
 and write the terms down. The field terms here are the tool, format or platform's own
 name, and the verb skill names use for the job (`pdf-extract`, `review`, `deploy`).
 
+**Settle who takes part before choosing terms.** A skill is either typed by the user, who then
+works through a session with Claude (`socratic-quiz`, `grilling`: Claude asks, the user answers),
+or run by an agent on a task. When the need is about the user's own life (habits, goals,
+learning, health, money, writing) the first kind is wanted: a guided session or coach, never a
+tracker, logger or state file an agent keeps. Search with field terms for that form (`coach`,
+`quiz`, `tutor`, `interview`, `review`), say the reading in one line in the helper's brief, and
+if the wording leaves it open, ask which kind before any search.
+
 ## Check what is already installed first
 
 Before touching the network, run, for each term:
@@ -100,7 +108,9 @@ For each remaining candidate, fetch the **whole** SKILL.md (not a README line or
 opening). A hit that could not be read in full goes in a separate
 `Seen but not read:` line with the reason, never in the table. Then check:
 
-1. **Does it do the asked thing** — not merely adjacent keywords
+1. **Does it do the asked thing** — not merely adjacent keywords. For a need about the user's
+   own life, it must put questions to the user and wait for each answer; a skill that only
+   keeps files or runs on a schedule for an agent is dropped, not listed
 2. **Self-contained** — flag skills that depend on external scripts, API keys, MCP servers, an installer or telemetry
 3. **Safety** — read what its instructions tell the agent to run; flag anything that executes remote code, phones home, disables permission checks, asks the agent to hide actions from the user, or has overly broad allowed-tools
 4. **Freshness** — last commit date on the source repo
