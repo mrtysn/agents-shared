@@ -104,6 +104,11 @@ Do not ask about the repo here; `/new-repo` asks its own questions.
   calls asks for the login password after every rebuild. Write and read it through
   `/usr/bin/security` (the token on `security -i`'s stdin, never in arguments); any program running
   as the user can then read it the same way, so say that to the user.
+- **Apple events to another app**: an app that drives another app (`osascript`, `NSAppleScript`,
+  opening a terminal tab) needs `NSAppleEventsUsageDescription` under `mac_app.info_plist` in
+  `project-lifecycle.json`. Without it macOS refuses with error -1743 and never shows its consent
+  prompt. The self-test cannot see this: after `install`, read the key back from the app's
+  `Contents/Info.plist`, and tell the user their first click brings up the prompt.
 - **Never launch the app to check it**; the self-test and the offscreen render are the checks. A
   windowed app takes focus, and `quiet-open` cannot run one that quits when its window is
   hidden. Step 6 opens it once, finished, for the user to use.
