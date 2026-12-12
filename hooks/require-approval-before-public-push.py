@@ -218,7 +218,8 @@ def repo_dir(command, start, git_opts, cwd):
     opt = re.findall(r"-C\s+(\S+)", git_opts)
     if opt:
         d = expand(opt[-1], assigned)
-        return unresolved(os.path.normpath(d if os.path.isabs(d) else os.path.join(cwd, d)))
+        if os.path.isabs(d):
+            return unresolved(os.path.normpath(d))
     # Each cd moves from where the one before it left the shell, so a relative cd after an
     # absolute one resolves against that, not against the session's cwd.
     d = cwd
@@ -226,6 +227,9 @@ def repo_dir(command, start, git_opts, cwd):
                            r"[ \t]*(?=&&|\|\||;|\n|#)", before):
         t = expand(m.group("to"), assigned)
         d = os.path.normpath(t if os.path.isabs(t) else os.path.join(d, t))
+    # A relative -C starts from where the cds left the shell.
+    if opt:
+        d = os.path.normpath(os.path.join(d, expand(opt[-1], assigned)))
     return unresolved(d)
 
 
