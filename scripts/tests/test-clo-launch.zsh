@@ -118,24 +118,33 @@ check "no tab placer when tmux opens native windows" 0 \
 
 base="${${stub:t}//[^A-Za-z0-9_-]/-}"  # clo names a session after the folder, which is $stub
 check "the tmux name is handed to claude as its peer name" 0 \
-    "tmux new-session -s $base-?? -c * -e CLAUDE_CODE_SESSION_NAME=$base-?? claude" -- \
+    "tmux new-session -s $base-??? -c * -e CLAUDE_CODE_SESSION_NAME=$base-??? claude" -- \
     TERM_PROGRAM=Apple_Terminal -- --run-claude
 [[ "$(<"$calls")" =~ "new-session -s ([^ ]+) .*CLAUDE_CODE_SESSION_NAME=([^ ]+)" && $match[1] == $match[2] ]] \
     || { (( fails++ )); print "FAIL tmux and peer names differ"; }
 mkdir -p "$stub/.claude/sessions"
-for h in {0..255}; do printf '{"name": "%s-%02x"}\n' "$base" $h; done > "$stub/.claude/sessions/1.json"
+for h in {0..4095}; do printf '{"name": "%s-%03x"}\n' "$base" $h; done > "$stub/.claude/sessions/1.json"
 check "a name a running session already has as its peer name is skipped" 0 \
     "tmux new-session*" -- TERM_PROGRAM=Apple_Terminal -- --run-claude
 # 20 names tried, then one has-session after tmux returns.
 [[ "$(grep -c 'tmux has-session' "$calls")" == 21 ]] || { (( fails++ )); print "FAIL taken peer names were not skipped"; }
 rm -f -- "$stub/.claude/sessions/1.json"
+# Half the names are live tmux sessions. A retry that repeated its name would hit a live one on
+# half the launches, so twelve launches that never touch one show each retry draws a new name.
+for h in {0..4095..2}; do : > "$stub/alive-$base-$(printf %03x $h)"; done
+for i in {1..12}; do
+    check "launch $i avoids live tmux session names" 0 \
+        "tmux new-session*" -- TERM_PROGRAM=Apple_Terminal -- --run-claude
+done
+(( $(ls "$stub" | grep -c "^alive-$base-") == 2048 )) || { (( fails++ )); print "FAIL a launch reused a live tmux session name"; }
+rm -f -- "$stub"/alive-$base-*
 check "alone in a tmux session, claude takes the session's name" 0 \
     "claude --model z name=work-7f" -- TMUX=/tmp/s,1,0 -- --run-claude --model z
 check "with several panes, claude names itself" 0 \
     "claude --model z name=" -- TMUX=/tmp/s,1,0 STUB_PANES=12 -- --run-claude --model z
 [[ "$(<"$calls")" != *name=work-7f* ]] || { (( fails++ )); print "FAIL shared pane name"; }
 check "CLO_LAUNCHED_BY marks the new tmux session in the same command" 0 \
-    "tmux new-session -s $base-?? * claude ; set-option -t =$base-??: @launched_by orch-1f" -- \
+    "tmux new-session -s $base-??? * claude ; set-option -t =$base-???: @launched_by orch-1f" -- \
     TERM_PROGRAM=Apple_Terminal CLO_LAUNCHED_BY=orch-1f -- --run-claude
 # The stub accepts any target; replay the recorded command, detached, on a real tmux server of its
 # own, since `set-option -t` resolves a pane target, where a bare "=name" is not found.
@@ -169,8 +178,8 @@ check "tmux mode leaves the client tab open: no close marker" 0 \
 
 # When the session ends, clo prints the Claude session it held.
 check "an ended session prints its tmux name, id and folder" 0 \
-    "tmux -CC new-session -s $base-?? *" -- TERM_PROGRAM=iTerm.app STUB_RECORD=$'sid-1\t'"$stub/x" -- --run-claude
-[[ "$(<"$stub/out")" =~ "closed $base-[0-9a-f]{2} · sid-1 · ~/x" ]] \
+    "tmux -CC new-session -s $base-??? *" -- TERM_PROGRAM=iTerm.app STUB_RECORD=$'sid-1\t'"$stub/x" -- --run-claude
+[[ "$(<"$stub/out")" =~ "closed $base-[0-9a-f]{3} · sid-1 · ~/x" ]] \
     || { (( fails++ )); print -r -- "FAIL closed line: $(<"$stub/out")"; }
 [[ -z "$(ls "$stub/rec" 2>/dev/null)" ]] || { (( fails++ )); print "FAIL record kept after printing"; }
 check "a detached client prints nothing and keeps the record" 0 \
@@ -278,7 +287,7 @@ print -r -- "{\"cwd\":\"$stub/sessdir\"}" > "$stub/.claude/projects/p/$sid.jsonl
 touch -t 202001010000 "$stub/.claude/projects/p/$sid.jsonl"
 for flag in --resume -r; do
     check "clo $flag ID reopens it in its own folder" 0 \
-        "tmux new-session -s sessdir-?? -c */sessdir * claude --resume $sid" -- TERM_PROGRAM=Apple_Terminal -- $flag $sid
+        "tmux new-session -s sessdir-??? -c */sessdir * claude --resume $sid" -- TERM_PROGRAM=Apple_Terminal -- $flag $sid
 done
 check "clo --resume=ID, with flags around it and their values" 0 \
     "claude --resume $sid --chrome --model opus hello" -- \
@@ -293,7 +302,7 @@ check "an unknown id exits 1 and starts nothing" 1 -- TERM_PROGRAM=Apple_Termina
     --resume 99999999-1111-2222-3333-444444444444
 [[ "$(<"$calls")" != *new-session* ]] || { (( fails++ )); print "FAIL unknown id started a session"; }
 check "bare --resume opens claude's picker here" 0 \
-    "tmux new-session -s $base-?? * claude --resume" -- TERM_PROGRAM=Apple_Terminal -- --resume
+    "tmux new-session -s $base-??? * claude --resume" -- TERM_PROGRAM=Apple_Terminal -- --resume
 check "a search term goes to claude's picker" 0 \
     "claude --resume statusline" -- TERM_PROGRAM=Apple_Terminal -- -r statusline
 

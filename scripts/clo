@@ -417,7 +417,9 @@ run_claude() {
         (( ${#cc} )) && { warn_iterm_tmux_prefs; place_iterm_tmux_tab; }
         local base="${${PWD:t}//[^A-Za-z0-9_-]/-}" name
         repeat 20 {
-            name="$base-$(printf %02x $(( RANDOM % 256 )))"
+            # printf -v, never $(printf …): RANDOM read inside $( ) comes from a subshell whose
+            # parent generator never advances, so every retry would pick the same name.
+            printf -v name '%s-%03x' "$base" $(( RANDOM % 4096 ))
             "${t[@]}" has-session -t "=$name" 2>/dev/null && continue
             peer_name_taken "$name" || break
         }
