@@ -36,6 +36,9 @@ the user writes to a person, and are never cited as a description of the user's 
      whole thread or channel they name, and the closest message they sent there. A question in
      it that only the user can answer is asked first, with AskUserQuestion; there is no draft
      before the answer.
+   - **Inbound message pasted with no ask: the user shared what arrived.** Help them take it in:
+     what it says, what changed from before, what it leaves open. Ask nothing and draft nothing
+     until they say how they want to answer; a question about their response is pressure.
    - **Walk-through: the user says "walk me through" or "step by step".** They build the reply
      themselves. Give one piece at a time (what the reply has to answer, then each point in
      order) and wait for their answer before the next. No finished draft until they ask for one.
@@ -91,3 +94,4 @@ skill for the context where it happened.
 | 2026-12-08 | A reply around two drafts read as if the agent had posted them to the chat tool | Never: no wording that says a message went out |
 | 2026-12-09 | Asked to put the user's own text in their style, the agent began searching notes for the thread it belonged to | Step 3, Restyle: the given text is the only source of content |
 | 2026-12-11 | The agent argued that the always-loaded drafting rule already described the user's voice; that rule is what the user tells agents, not how they write to people | The line under the layer table: voice comes only from sent messages and corrections |
+| 2026-12-15 | A counter-offer pasted with no words was met with a recommendation and a question on how to answer it, before the user had taken it in | Step 3, Inbound message pasted with no ask: explain, ask nothing |
