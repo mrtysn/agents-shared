@@ -49,6 +49,9 @@ QUOTE=$(print -rn -- "$STATE" | jq -r '.quote // ""')
 END_HHMM=$(print -rn -- "$STATE" | jq -r '.end_hhmm // ""')
 STATE_DIR=${AWAY_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/agents-shared/away}
 
+# settings.json gives this hook 30s
+source $HERE/hook-deadline.zsh && watch_hook_deadline refuse-stop-while-away 24 "$SESSION" && trap 'kill $DEADLINE_PID 2>/dev/null' EXIT
+
 # --- armed? ---
 [[ -x $SHELLS_LISTER ]] || exit 0
 SHELLS=$("$SHELLS_LISTER" --session "$SESSION" 2>/dev/null) || exit 0

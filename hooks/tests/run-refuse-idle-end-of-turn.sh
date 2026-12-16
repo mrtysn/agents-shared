@@ -137,6 +137,16 @@ check "question rejected, prose offer still blocks"    block false "$(prompt 'fi
 check "question rejected, one line of what is unfinished" pass false "$(prompt 'fix it')" "$(ask)" "$(result toolu_q $REJECTED)" "$(prompt 'why?')" "$(say 'Unfinished: the comparison link is not opened for you yet.')"
 check "Nothing left line that names something undone" block false "$(prompt 'open the link')" "$(bash_call 1)" "$(say $'Nothing left to build. Only the opening of the browser is undone.\n\nNothing left: deployed; the browser open was blocked.')"
 check "Nothing left line with nothing undone"        pass  false "$(prompt 'open the link')" "$(bash_call 1)" "$(say 'Nothing left: the page is deployed and open in your browser.')"
+# A hook still running near its timeout leaves a record, since a killed hook looks like a pass.
+print -r -- $'import time\ntime.sleep(3)' > $work/slow-reader.py
+print -r -- "$(prompt 'what next?')" > $work/slow.jsonl
+jq -cn --arg p $work/slow.jsonl '{session_id: "slow", transcript_path: $p}' \
+  | TRANSCRIPT_READER=$work/slow-reader.py HOOK_DEADLINE_S=1 HOOK_STATE_DIR=$work/state NOTIFY_CMD=/usr/bin/true $HOOK >/dev/null
+total=$(( total + 1 ))
+if [[ $(jq -r '.hook' $work/state/hook-overruns.jsonl 2>/dev/null) != refuse-idle-end-of-turn ]]; then
+  fail=$(( fail + 1 )); print "FAIL  a slow run leaves no overrun record"
+fi
+
 # A "Nothing left" line two prompts after the user picked work that nothing has started (2026-12-09: the session sat
 # idle four minutes with a picked test run unstarted, after a side request and two questions).
 check "Nothing left, picked work never started"       block false "$(prompt 'what next?')" "$(ask)" "$(answered 'Build it')" "$(say 'Starting.')" "$(prompt 'why that way?')" "$(say 'Because.')" "$(prompt 'and the reply')" "$(bash_call 1)" "$(say 'Nothing left: the reply is drafted.')"

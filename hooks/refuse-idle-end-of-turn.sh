@@ -118,6 +118,8 @@ TRANSCRIPT=$(print -rn -- "$INPUT" | jq -r '.transcript_path // empty' 2>/dev/nu
 # carries the final reply; the transcript's last reply is only the fallback for a payload without it.
 LAST=$(print -rn -- "$INPUT" | jq -r '.last_assistant_message // empty' 2>/dev/null)
 [[ -r $TRANSCRIPT && -r $READER ]] || exit 0
+# settings.json gives this hook 15s
+source $HERE/hook-deadline.zsh && watch_hook_deadline refuse-idle-end-of-turn 12 "$SESSION" && trap 'kill $DEADLINE_PID 2>/dev/null' EXIT
 
 if [[ -n $SESSION && -x $OBLIGATION ]]; then
   STATE=$("$OBLIGATION" status --session "$SESSION" --json 2>/dev/null)
