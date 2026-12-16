@@ -158,6 +158,11 @@ Only a choice none of those settle goes to the user.
 
 - While a task waits (on the user, a check, a review), start the next one that does not depend on it.
   Documents-only agents run beside builds, on files no other agent writes.
+- A condition only the user can lift that blocks the checks (a VPN, a device, an account) holds only the checks
+  and pushes: the next pieces, reviews and designs are still written, up to the build limit. Fix the check so it
+  tolerates the condition where it can, before asking the user to change their setup.
+- Send the log and progress writes in a message of their own after spawning an agent or writing a file: a
+  Bash call batched with an Agent or Write call gets no auto-mode verdict and has to be sent again.
 - The files the section reserves to the orchestrator (ledger, decisions, standards, the log) are edited by
   this session alone, in the main tree, and recorded at once.
 - `build-runs.md` beside this skill has the rest for build work: design waves, the number of builds at
