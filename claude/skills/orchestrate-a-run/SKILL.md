@@ -117,7 +117,9 @@ The heartbeat's prompt:
        PushNotification ("Mac on battery at N%: the run stops if it sleeps") and create that file.
        On AC, or at 30% or more, remove the file.
     2) If an agent or command of this run is running, or the run's next step waits on the user, end the
-       turn with only what the run waits on, in a few words.
+       turn with only what the run waits on, in a few words. When it waits on the user, those words are the
+       question itself (what is asked, the options, the recommended one) or the open form's link, never
+       "held for the owner" or a pointer to an earlier message, which has scrolled away.
     3) Otherwise the run has stalled: continue it per /orchestrate-a-run resume from the last entry in
        <state>/session-log.md. Never ask a question: put it on the pending form.
 
@@ -226,7 +228,10 @@ heartbeat wakes it. An agent hands back only once every command it started has e
   first task not recorded as finished.
 - **A status question** gets a few lines: what runs now, what waits on the user, the progress page's address.
   A question about the run is answered and does not stop it. A heartbeat that finds the run moving says only
-  what it waits on.
+  what it waits on. A question that stops the whole run (its scope, its direction) goes on a form like any
+  other, and every later line that names the wait carries the question or the form's link: asked once in
+  prose mid-turn, it scrolled off the owner's screen while each heartbeat said only "held for the owner"
+  (Dec 16 2026: "that question was not visible for me").
 
 ## 4. Close
 
