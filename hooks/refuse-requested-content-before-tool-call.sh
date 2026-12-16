@@ -116,7 +116,7 @@ if [ "$WORK" = true ]; then
     # The messages queued since the last typed prompt or reply, one per line (cut to 300 characters), or nothing when
     # none is owed a reply yet: a plain message counts once it is delivered, a slash command always.
     q4_owed() { python3 "$READER" "$TRANSCRIPT" --kinds user,assistant,agents,thinking --json --max-chars 400 2>/dev/null | jq -rs '
-        def system_row: ((.text // "") | test("^\\s*(<(bash-|local-command|task-notification|agent-message|cross-session-message|system-reminder)|Stop hook feedback:|Base directory for this skill|\\[Request interrupted)"));
+        def system_row: ((.text // "") | test("^\\s*(<(bash-|local-command|task-notification|agent-message|cross-session-message|system-reminder)|Another Claude session sent a message:|Stop hook feedback:|Base directory for this skill|\\[Request interrupted)"));
         [ .[] | select(type == "object" and (.sidechain | not)) ] as $rows
         | ([ range(0; $rows | length) as $i | $rows[$i]
              | select((.group == "user" and .label == "USER" and (.meta | not) and (system_row | not))

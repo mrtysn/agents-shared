@@ -229,6 +229,13 @@ says() {
         failed=$((failed + 1)); printf 'FAIL  %s: refusal %s %s\n' "$name" "$([ "$found" = yes ] && echo has || echo lacks)" "$text"
     fi
 }
+# A hand-back or cross-session message: Claude Code records its enqueue with no text, dequeues it at once, and then
+# writes it as a user entry (a string, framed "Another Claude session sent a message:", origin peer). Not the user's.
+bare_enqueue() { jq -cn '{type: "queue-operation", operation: "enqueue", timestamp: "2026-11-10T10:00:10.000Z", sessionId: "00000000-0000-4000-8000-000000000009"}'; }
+bare_dequeue() { jq -cn '{type: "queue-operation", operation: "dequeue", timestamp: "2026-11-10T10:00:10.100Z", sessionId: "00000000-0000-4000-8000-000000000009"}'; }
+handback()     { row user "$(jq -cn '"Another Claude session sent a message:\n<agent-message from=\"a1\">\n[Subagent hand-back] The report follows:\n  Done."')" peer; }
+f=$(mk q-handback "$(prompt 'tidy that')" "$(say 'Tidying now.')" "$(bare_enqueue)" "$(bare_dequeue)" "$(handback)" "$(call t1 Bash '{"command":"git commit -m x"}')")
+check 'a hand-back delivered mid-turn then a commit allows' 0 Bash "$f" s-q-handback
 f=$(mk q-bash "$(prompt 'tidy that')" "$(say 'Tidying now.')" "$(queued 'what do you mean?')" "$(call t1 Bash '{"command":"git commit -m x"}')")
 check 'a queued question then a commit refuses' 2 Bash "$f" s-q-bash question "git commit -m x"
 f=$(mk q-think "$(prompt 'tidy that')" "$(queued 'what do you mean?')" "$(think 'The tidy step only renames the two helper files; nothing is deleted.')" "$(call t1 Bash '{"command":"git commit -m x"}')")

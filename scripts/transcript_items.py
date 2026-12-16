@@ -217,12 +217,15 @@ def items(path, project="", session=None, want=None):
                 yield item("user", "RECAP", d.get("content", ""))
             if t == "queue-operation" and d.get("operation") == "enqueue" and keep("user"):
                 if queue is None:
-                    queue = {e["line"]: e["state"] for e in replay_queue(path)}
+                    queue = {e["line"]: e for e in replay_queue(path)}
                 # delivered: Claude Code has put this message in front of the model (folded into the
                 # running turn, or run at the turn's end). A queued plain message that is not delivered yet
                 # has not been seen, so nothing the model did before it can be a failure to answer it.
-                yield item("user", "USER(queued)", d.get("content", ""),
-                           delivered=queue.get(line_no) in ("removed", "dequeued"))
+                # Claude Code records the text of a message queued while it worked only on the
+                # `remove` record, so the replay supplies it when the enqueue has none.
+                entry = queue.get(line_no) or {}
+                yield item("user", "USER(queued)", d.get("content") or entry.get("content", ""),
+                           delivered=entry.get("state") in ("removed", "dequeued"))
             if t == "attachment" and want is not None and "attachments" in want:
                 yield from attachments(d.get("attachment") or {}, item)
             if t not in ("user", "assistant"):
@@ -271,15 +274,25 @@ def replay_queue(path):
     waiting), "removed" (folded into the turn), "dequeued" (run at the turn's end) or "popped".
     """
     entries, waiting = [], []
+    bare = None  # a content-less enqueue just dequeued: the next user entry holds its text
     with open(path, encoding="utf-8") as fh:
         for line_no, raw in enumerate(fh):
-            if '"queue-operation"' not in raw and "<command-name>" not in raw:
+            if bare is None and '"queue-operation"' not in raw and "<command-name>" not in raw:
                 continue
             try:
                 d = json.loads(raw)
             except json.JSONDecodeError:
                 continue
             if d.get("type") == "user":
+                if bare is not None:
+                    # A hand-back or cross-session message is enqueued with no text and dequeued at once;
+                    # Claude Code then writes it as the next user entry.
+                    c = (d.get("message") or {}).get("content")
+                    if isinstance(c, list):
+                        c = "\n".join(x.get("text", "") for x in c if isinstance(x, dict) and x.get("type") == "text")
+                    if isinstance(c, str) and not bare["content"]:
+                        bare["content"] = c.strip()
+                    bare = None
                 ran = _COMMAND_NAME.search(json.dumps(d.get("message") or {}, ensure_ascii=False))
                 if ran:
                     for i, e in enumerate(waiting):
@@ -288,6 +301,7 @@ def replay_queue(path):
                             break
                 continue
             if d.get("type") != "queue-operation":
+                bare = None
                 continue
             op, content = d.get("operation"), d.get("content") or ""
             if op == "enqueue":
@@ -300,7 +314,10 @@ def replay_queue(path):
                 waiting = []
             elif op == "dequeue":
                 if waiting:
-                    waiting.pop(0)["state"] = "dequeued"
+                    bare = waiting.pop(0)
+                    bare["state"] = "dequeued"
+                    if bare["content"]:
+                        bare = None
             elif op == "remove":
                 for i, e in enumerate(waiting):
                     if _queue_key(e["content"]) == _queue_key(content):
@@ -311,6 +328,7 @@ def replay_queue(path):
                     # carries the text. Left in place it would take a later dequeue meant for a command.
                     for i, e in enumerate(waiting):
                         if not e["content"]:
+                            e["content"] = content.strip()
                             waiting.pop(i)["state"] = "removed"
                             break
     return entries

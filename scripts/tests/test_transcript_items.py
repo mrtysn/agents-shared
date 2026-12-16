@@ -104,6 +104,23 @@ class ItemsTest(unittest.TestCase):
         self.assertEqual([e["state"] for e in ti.replay_queue(str(slash))], ["dequeued", "queued"])
         self.assertEqual([c["content"] for c in ti.pending_queued_commands(str(slash))], ["/other"])
 
+    def test_a_queued_row_with_no_text_in_the_queue_records_takes_its_text_from_the_record_that_holds_it(self):
+        def op(operation, content=None):
+            e = {"type": "queue-operation", "operation": operation, "timestamp": "2026-10-01T10:00:00Z"}
+            if content is not None:
+                e["content"] = content
+            return e
+        # An enqueue with no text, folded in by a remove that carries it (a cross-session message).
+        folded = write_session(self.tmp.name, "-q", "s5", [op("enqueue"), op("remove", "from a peer")])
+        # An enqueue with no text, dequeued at once; the text is the next user entry (a subagent hand-back).
+        handed = write_session(self.tmp.name, "-q", "s6", [
+            op("enqueue"), op("dequeue"),
+            user("2026-10-01T10:00:01Z", "Another Claude session sent a message:\nreport", isMeta=True),
+        ])
+        for path, want in ((folded, "from a peer"), (handed, "Another Claude session sent a message:\nreport")):
+            rows = [(i["text"], i["delivered"]) for i in ti.items(str(path)) if i["label"] == "USER(queued)"]
+            self.assertEqual(rows, [(want, True)])
+
     def test_a_lost_queue_record_does_not_keep_a_command_that_ran_queued(self):
         def op(operation, content=None):
             e = {"type": "queue-operation", "operation": operation, "timestamp": "2026-10-01T10:00:00Z"}
