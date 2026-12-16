@@ -9,6 +9,7 @@ trap 'rm -rf -- "$stub"' EXIT
 # Answers the initialize request with $stub/models.json; no file, no answer.
 cat > "$stub/claude" <<EOT
 #!/bin/zsh
+print -r -- run >> "$stub/runs"
 cat >/dev/null
 cat "$stub/models.json" 2>/dev/null
 EOT
@@ -52,11 +53,36 @@ print -r -- '{"type":"control_response","response":{"response":{"something_else"
 run --refresh-models >/dev/null; expect "an answer of another shape fails too" 1 $?
 expect "and keeps the last list" 'Opus 10' "$(run --list | claude_rows)"
 
-answer "$(m opus id-opus 'Opus 11')"
-run --list >/dev/null  # starts the background renewal
-repeat 50 { [[ "$(run --list | claude_rows)" == 'Opus 11' ]] && break; sleep 0.1 }
-expect "reading the menu renews the list in the background" 'Opus 11' "$(run --list | claude_rows)"
-sleep 1  # let the renewals end before the trap removes their folder
+# A row without a name or a value refuses the whole answer.
+for bad in '{"value":"opus","resolvedModel":"x","label":"Opus 11"}' '{"id":"opus","resolvedModel":"x","displayName":"Opus 11"}' \
+           '{"value":"opus","resolvedModel":"x","displayName":""}'; do
+    answer "$(m sonnet id-sonnet 'Sonnet 11'),$bad"
+    run --refresh-models >/dev/null; expect "a partly renamed answer fails: $bad" 1 $?
+    expect "and keeps the last list: $bad" 'Opus 10' "$(run --list | claude_rows)"
+done
+
+answer "$(m opus id-opus 'Opus 11'),$(m id-old id-old 'Opus 8')"
+expect "with no overflow field anywhere, rows named by a full id are left out" \
+    'Opus 11' "$(run --refresh-models | claude_rows)"
+
+runs() { wc -l < "$stub/runs" | tr -d ' '; }
+tried=("$stub"/state/clo/models/*.tried)
+before=$(runs)
+run --list >/dev/null; run --menu-json >/dev/null; sleep 0.5
+expect "reading the menu again within the hour starts no claude" $before $(runs)
+
+answer "$(m opus id-opus 'Opus 12')"
+touch -t 202001010000 "$tried"
+run --list >/dev/null  # over an hour old: starts the background renewal
+repeat 50 { [[ "$(run --list | claude_rows)" == 'Opus 12' ]] && break; sleep 0.1 }
+expect "after an hour, reading the menu renews the list in the background" 'Opus 12' "$(run --list | claude_rows)"
+
+answer "$(m opus id-opus 'Opus 13')"
+print -r -- /another/claude > "$tried"
+run --list >/dev/null
+repeat 50 { [[ "$(run --list | claude_rows)" == 'Opus 13' ]] && break; sleep 0.1 }
+expect "another claude renews it at once" 'Opus 13' "$(run --list | claude_rows)"
+sleep 0.5  # let the renewals end before the trap removes their folder
 
 print -r -- "$((n - fails))/$n passed"
 (( ! fails ))
