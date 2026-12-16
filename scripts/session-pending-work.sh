@@ -49,13 +49,16 @@ if [[ -r $transcript && -r $READER ]]; then
   if [[ -n $ROWS ]]; then
     print -r -- "$ROWS" | jq -rs '
       [ .[] | select(type == "object" and (.sidechain | not)) ] as $rows
-      | ([ range(0; $rows | length) as $i | $rows[$i] | select(.group == "user") | .text // ""
-           | { i: $i, ids: [ capture("<agent-message from=\"(?<id>[^\"]+)\"").id, capture("<task-id>(?<id>[^<]+)</task-id>").id,
-                             capture("<tool-use-id>(?<id>[^<]+)</tool-use-id>").id ] } ]) as $reports
+      # looked up by id, never rescanned per launch (43s on a session with 742 spawns, 2026-12-16)
+      | (reduce range(0; $rows | length) as $i ({}; $rows[$i] as $r
+           | if $r.group != "user" then . else
+               reduce ($r.text // "" | capture("<agent-message from=\"(?<id>[^\"]+)\"").id, capture("<task-id>(?<id>[^<]+)</task-id>").id,
+                       capture("<tool-use-id>(?<id>[^<]+)</tool-use-id>").id) as $id (.; .[$id] = $i) end)) as $reportedAt
+      | (reduce ($rows[] | select(.label == "RESULT Agent")) as $x ({};
+           reduce ($x.text // "" | capture("agentId: (?<id>[A-Za-z0-9]+)").id) as $id (.; .[$x.tool_use_id // ""] += [ $id ]))) as $receipts
       | ([ range(0; $rows | length) as $i | $rows[$i] as $r
            | if $r.label == "AGENT-SPAWN" and (($r.input.run_in_background // true) != false) then
-               ([ $rows[] | select(.label == "RESULT Agent" and .tool_use_id == $r.tool_use_id)
-                  | .text // "" | capture("agentId: (?<id>[A-Za-z0-9]+)").id ]) as $receipt
+               ($receipts[$r.tool_use_id // ""] // []) as $receipt
                | if ($receipt | length) == 0 then empty
                  else { i: $i, what: "agent \($receipt[0])", keys: ([ $r.tool_use_id ] + $receipt) } end
              elif $r.label == "RESULT SendMessage" and (($r.text // "") | test("resumedAgentId")) then
@@ -66,7 +69,7 @@ if [[ -r $transcript && -r $READER ]]; then
                | { i: $i, what: "workflow \($wid[0])", keys: $wid }
              else empty end ]) as $launches
       | $launches[] | . as $l
-      | select([ $reports[] | select(.i > $l.i) | .ids[] | select(. as $x | any($l.keys[]; . == $x)) ] | length == 0)
+      | select(any($l.keys[] | strings; ($reportedAt[.] // -1) > $l.i) | not)
       | "\(.what) has not reported"' 2>/dev/null
   fi
 fi

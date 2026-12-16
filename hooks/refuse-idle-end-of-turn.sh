@@ -197,23 +197,27 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
     # Reports and launches are indexed over the whole transcript: a sub-agent spawned, or resumed, in an earlier
     # turn is still pending work until its report comes (2026-11-05, link-keeper: a reviewer spawned two prompts
     # back was running, and three stops were refused as idle). The other kinds count only within this turn.
-    | ([ range(0; $rows | length) as $i | $rows[$i] | select(.group == "user") | .text // ""
-         | { i: $i, ids: [ capture("<agent-message from=\"(?<id>[^\"]+)\"").id, capture("<task-id>(?<id>[^<]+)</task-id>").id,
-                           capture("<tool-use-id>(?<id>[^<]+)</tool-use-id>").id ] } ]) as $reports
+    # Reports, receipts and refusals are looked up by id, never rescanned per launch: a scan per launch took 48s on a
+    # session with 742 spawns, past the hook timeout, so the hook was killed on every stop (2026-12-16).
+    | (reduce range(0; $rows | length) as $i ({}; $rows[$i] as $r
+         | if $r.group != "user" then . else
+             reduce ($r.text // "" | capture("<agent-message from=\"(?<id>[^\"]+)\"").id, capture("<task-id>(?<id>[^<]+)</task-id>").id,
+                     capture("<tool-use-id>(?<id>[^<]+)</tool-use-id>").id) as $id (.; .[$id] = $i) end)) as $reportedAt
     # A call a PreToolUse hook refused, or the user rejected, launched nothing and will never report: an Agent call
     # counts only once its launch receipt (the result naming its agentId) is there, and the other kinds do not count
     # when their result is a hook refusal.
-    | ([ $rows[] | select((.label // "") | test("RESULT")) | select((.text // "") | test("^\\s*PreToolUse:[A-Za-z_]+ hook error"))
-         | .tool_use_id ]) as $refused
+    | (reduce ($rows[] | select((.label // "") | test("RESULT")) | select((.text // "") | test("^\\s*PreToolUse:[A-Za-z_]+ hook error"))
+         | .tool_use_id // empty) as $id ({}; .[$id] = true)) as $refused
+    | (reduce ($rows[] | select(.label == "RESULT Agent")) as $x ({};
+         reduce ($x.text // "" | capture("agentId: (?<id>[A-Za-z0-9]+)").id) as $id (.; .[$x.tool_use_id // ""] += [ $id ]))) as $receipts
     | ([ range(0; $rows | length) as $i | $rows[$i] as $r
          | if $r.label == "AGENT-SPAWN" and (($r.input.run_in_background // true) != false) then
-             ([ $rows[] | select(.label == "RESULT Agent" and .tool_use_id == $r.tool_use_id)
-                | .text // "" | capture("agentId: (?<id>[A-Za-z0-9]+)").id ]) as $receipt
+             ($receipts[$r.tool_use_id // ""] // []) as $receipt
              | if ($receipt | length) == 0 then empty else { i: $i, keys: ([ $r.tool_use_id ] + $receipt) } end
            elif $r.label == "RESULT SendMessage" and (($r.text // "") | test("resumedAgentId")) then
              { i: $i, keys: ([ $r.tool_use_id ] + [ $r.text | capture("\"resumedAgentId\":\\s*\"(?<id>[^\"]+)\"").id ]) }
            elif $i <= $p then empty
-           elif $r.group == "calls" and ($r.tool_use_id as $id | any($refused[]; . == $id)) then empty
+           elif $r.group == "calls" and $refused[$r.tool_use_id // ""] then empty
            elif $r.group == "calls" and $r.tool == "Bash" and ($r.input.run_in_background // false) == true then { i: $i, keys: [ $r.tool_use_id ] }
            elif $r.group == "calls" and ($r.tool == "Monitor" or $r.tool == "CronCreate") then { i: $i, keys: [ $r.tool_use_id ] }
            elif $r.group == "calls" and $r.tool == "ScheduleWakeup" and (($r.input.stop // false) | not) then { i: $i, keys: [] }
@@ -221,14 +225,15 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
              { i: $i, keys: ([ $r.tool_use_id ] + [ $r.text | capture("background \\(ID: (?<id>[^)]+)\\)").id ]) }
            else empty end ]) as $launches
     | ([ $launches[] | . as $l
-         | select([ $reports[] | select(.i > $l.i) | .ids[] | select(. as $x | any($l.keys[]; . == $x)) ] | length == 0) ]
+         | select(any($l.keys[] | strings; ($reportedAt[.] // -1) > $l.i) | not) ]
        | length) as $pending
     | ([ range(0; $rows | length) as $i | $rows[$i]
          | select(.label == "TOOL-RESULT Workflow" and ((.text // "") | test("Task ID: ")))
          | { i: $i, id: (.text | capture("Task ID: (?<id>[A-Za-z0-9_-]+)").id) } ]) as $workflows
-    | ([ $workflows[] | . as $w
-         | select([ $rows[$w.i + 1:][] | select(.group == "user") | .text // ""
-                    | select(contains("<task-id>" + $w.id + "</task-id>")) ] | length == 0) ]
+    | (reduce range(0; $rows | length) as $i ({}; $rows[$i] as $r
+         | if $r.group != "user" then . else
+             reduce ($r.text // "" | scan("<task-id>([^<]+)</task-id>") | .[0]) as $id (.; .[$id] = $i) end)) as $taskAt
+    | ([ $workflows[] | select(($taskAt[.id] // -1) <= .i) ]
        | length) as $workflowsPending
     | ([ $text | split("\n")[] | select(test("\\S")) ] | last // "") as $lastLine
     # An answer that ends on a "Nothing left" line still has that line judged against the options the user picked.
@@ -252,7 +257,9 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
       elif $rejected then "pass"
       # An answered question with no work after it passes, unless the reply closes with "Nothing left":
       # that line still has to account for what was just picked.
-      elif $a >= 0 and $workAfterAsk == 0 then $closing
+      elif $a >= 0 and $workAfterAsk == 0 then
+        # The "Nothing left" line is cut from $scan, so a waiting line written as that line is read here.
+        if ($lastLine | test("(waits?|waiting) (for|on) your (word|go|call|ok)|on your (word|go-ahead|say-so)"; "i")) then "pass" else $closing end
       # One auto-mode denial in this turn and no later call of the same tool: the step was handed to the user, or
       # dropped, without the one retry claude/rules/auto-mode-denials.md asks for. A second denial ends it.
       elif ($denials | length) == 1
