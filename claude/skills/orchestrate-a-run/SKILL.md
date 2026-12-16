@@ -113,9 +113,8 @@ The heartbeat's prompt:
 
     Orchestrator heartbeat for the run in <project root>. First load the orchestrate-a-run skill with the
     Skill tool. Then do only this, quietly:
-    1) Run `pmset -g batt`. On battery below 30%, unless <state>/battery-warned exists, send one
-       PushNotification ("Mac on battery at N%: the run stops if it sleeps") and create that file.
-       On AC, or at 30% or more, remove the file.
+    1) Run `~/.claude/skills/orchestrate-a-run/check-run-power.zsh <state>`. Send any line it prints
+       as a PushNotification.
     2) If an agent or command of this run is running, or the run's next step waits on the user, end the
        turn with only what the run waits on, in a few words. When it waits on the user, those words are the
        question itself (what is asked, the options, the recommended one) or the open form's link, never
