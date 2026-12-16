@@ -212,6 +212,12 @@
       ]
     },
     {
+      "name": "clo model menu tests",
+      "run": [
+        "scripts/tests/test-clo-models.zsh"
+      ]
+    },
+    {
       "name": "clo init tests",
       "run": [
         "scripts/tests/test-clo-init.zsh"

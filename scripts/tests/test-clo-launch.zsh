@@ -30,8 +30,10 @@ for x in "\$@"; do [[ \$x == "-t "* ]] && exit 0; done
 [[ \$1 == display ]] && { print -r -- "\${STUB_PANES:-11} work-7f"; exit 0; }
 exit 0
 EOF
+# The model-list request is answered from \$stub/models.json (no file: no answer).
 cat > "$stub/claude" <<EOF
 #!/bin/zsh
+[[ \$* == *--input-format* ]] && { cat >/dev/null; cat "$stub/models.json" 2>/dev/null; exit 0; }
 print -r -- "claude \$* name=\${CLAUDE_CODE_SESSION_NAME:-} child=\${CLAUDE_CODE_CHILD_SESSION:-} cc=\${CLAUDECODE:-} cfg=\${CLAUDE_CONFIG_DIR:-} tmux=\${TMUX:-} run=\${CLO_RUN:-}" >> "$calls"
 EOF
 # STUB_OPEN sets OpenTmuxWindowsIn; every other key reads as missing (defaults fails).

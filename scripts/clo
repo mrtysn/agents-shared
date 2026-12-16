@@ -61,6 +61,8 @@ Usage:
                           clo here: Sonnet unless 1-4 says otherwise, medium effort); without one it opens the model menu there.
                           Examples: clo adb-reconnect | clo adb-rec 3 | clo GNM 2 --prompt "why 3?"
   clo --list              Print the menu entries and exit
+  clo --refresh-models    Ask Claude Code for the model list now, print it and exit; says
+                          why when it cannot
   clo --folders-json      Print the folder menu as JSON, in its order (folders with a session
                           first, most recent on top): [{path, name, tags, last, age}]
   clo --menu-json         Print the model menu, your last model and each model's
@@ -133,9 +135,13 @@ account; blank and # lines are skipped. Shape: scripts/claude-accounts.example. 
 whose folder is ~/.claude launches with CLAUDE_CONFIG_DIR unset, which is how Claude Code
 reads that folder by default. `clo --account-names` prints the names (tab completion uses it).
 
-The model menu is the stable aliases (always the latest of each family) plus any
-extra models your account is offered, read from Claude Code's own cache in
-.claude.json. Claude Code has no command that prints the picker's list.
+The model menu is the list Claude Code's own /model picker shows for the account,
+older versions left out: clo asks claude for it (the SDK's initialize request, which
+sends no prompt) and keeps the answer per config folder under
+${XDG_STATE_HOME:-~/.local/state}/clo/models. Each time the menu is read it is
+refreshed in the background, so a new model shows from the next opening. A failed
+refresh keeps the last list and says so in the menu; with no list yet, the menu
+offers the family aliases (fable, opus, sonnet, haiku).
 
 With Antigravity CLI (agy) on PATH, the model menu ends with "Gemini 4 Neon (agy)". Picking it
 (or clo launch --model agy:<id>) runs agy instead of claude, in the same tmux setup, after
@@ -253,10 +259,9 @@ esac
 
 self="${0:A}"
 state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/clo"
-claude_json="${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json"
 
-# Model families, most capable first. An extra from the cache whose family is
-# not listed here goes last.
+# Model families, most capable first: the menu's order, and its rows while Claude Code has
+# never answered with a list. A model of a family not listed here goes last.
 families=(fable opus sonnet haiku)
 
 # Antigravity CLI (agy): when it is on PATH, the model menu ends with its Gemini model. A value
@@ -277,14 +282,55 @@ clo_extra_env=()
 # value <TAB> label, most capable first; the agy row last
 menu() { claude_menu; agy_rows; }
 
+# models_file: the last list Claude Code gave for this config folder, value<TAB>label per line;
+# "$(models_file).failed" exists while the latest attempt to renew it failed.
+models_file() {
+    print -r -- "$state_dir/models/${${CLAUDE_CONFIG_DIR:-$HOME/.claude}//[^A-Za-z0-9._-]/_}.tsv"
+}
+
+# refresh_models: ask Claude Code what its /model picker offers this account, with the Agent
+# SDK's initialize request (no prompt, no model tokens; hooks and MCP servers off). Older
+# versions ("overflow") are left out, and so is "default" when another row is the same model.
+# An answer that is missing or not of this shape leaves the last list in place.
+refresh_models() {
+    command -v claude >/dev/null && command -v jq >/dev/null || return 1
+    local file="$(models_file)" rows=""
+    mkdir -p "${file:h}"
+    rows="$(cd "${file:h}" && print -r -- '{"type":"control_request","request_id":"models","request":{"subtype":"initialize"}}' \
+        | env -u CLAUDECODE -u CLAUDE_CODE_CHILD_SESSION -u CLAUDE_CODE_SESSION_ID \
+              -u CLAUDE_CODE_SESSION_NAME -u CLAUDE_CODE_ENTRYPOINT \
+          perl -e 'alarm shift; exec @ARGV' 20 \
+          claude -p --input-format stream-json --output-format stream-json --verbose \
+              --setting-sources "" --strict-mcp-config --no-session-persistence 2>"$file.err" \
+        | jq -r 'select(.type == "control_response") | .response.response.models
+            | map(select(.overflow != true)) as $main
+            | $main[] | . as $m
+            | select($m.value != "default" or
+                ([$main[] | select(.value != "default" and .resolvedModel == $m.resolvedModel)] | length) == 0)
+            | [.value, .displayName] | @tsv' 2>>"$file.err")" || rows=""
+    if [[ -z "$rows" ]]; then date '+%b %e %H:%M' > "$file.failed"; return 1; fi
+    print -r -- "$rows" > "$file.$$" && mv -f "$file.$$" "$file"
+    rm -f -- "$file.failed" "$file.err"
+}
+
+# load_models: run before the menu is read. With a list on disk, renew it in the background;
+# with none, wait for the first one.
+load_models() {
+    if [[ -s "$(models_file)" ]]; then
+        "$self" --refresh-models </dev/null >/dev/null 2>&1 &!
+    else
+        refresh_models || true
+    fi
+}
+
 # value <TAB> label: the Claude models alone, most capable first
 claude_menu() {
-    local -a rows=($'opus\tOpus' $'sonnet\tSonnet' $'haiku\tHaiku')
-    if [[ -r "$claude_json" ]] && command -v jq >/dev/null; then
-        rows+=("${(@f)$(jq -r '.additionalModelOptionsCache[]? | [.value, .label] | @tsv' \
-            "$claude_json" 2>/dev/null | grep -vE $'^(opus|sonnet|haiku)\t' || true)}")
+    local file="$(models_file)" row fam rank
+    local -a rows=()
+    [[ -s "$file" ]] && rows=("${(@f)$(<"$file")}")
+    if (( ! $#rows )); then
+        for fam in "${families[@]}"; do rows+=("$fam"$'\t'"${(C)fam}"); done
     fi
-    local row fam rank
     for row in "${rows[@]}"; do
         [[ -n "$row" ]] || continue
         rank=$(( ${#families} + 1 ))
@@ -311,6 +357,8 @@ remember_effort() { mkdir -p "$state_dir/effort"; print -r -- "$2" > "$(effort_s
 menu_json() {
     command -v jq >/dev/null || { print -u2 "clo: jq is not on PATH"; return 1; }
     local last="" m
+    load_models
+    [[ -e "$(models_file).failed" ]] && print -u2 "clo: the model list was not renewed; clo --refresh-models says why"
     [[ -r "$state_dir/last" ]] && last="$(<"$state_dir/last")"
     {
         claude_menu | while IFS=$'\t' read -r m _; do
@@ -697,7 +745,12 @@ case "${1:-}" in
     --repo-names) folder_rows 2>/dev/null | cut -f1 \
                    | while IFS= read -r rel; do print -r -- "${rel:t}"; [[ "$rel" == */* ]] && print -r -- "$rel"; done | sort -u
                exit 0 ;;
-    --list)    menu | cut -f2; exit 0 ;;
+    --list)    load_models; menu | cut -f2; exit 0 ;;
+    --refresh-models)
+               refresh_models || { print -u2 "clo: Claude Code gave no model list; the last one is kept"
+                                   [[ -s "$(models_file).err" ]] && print -u2 -r -- "$(<"$(models_file).err")"
+                                   exit 1; }
+               claude_menu | cut -f2; exit 0 ;;
     --menu-json) menu_json; exit $? ;;
     # --folders-json is answered below, once the folder menu's helpers are defined.
     --init)    [[ "${2:-}" == zsh ]] || { print -u2 "clo: --init supports zsh only"; exit 1; }
@@ -1175,6 +1228,7 @@ header_text() {
     local -a c=()
     [[ "$step" != folder && "$(run_get ask_folder)" == 1 ]] && c+=("${$(run_get dir)/#$HOME/~}")
     [[ "$step" == effort ]] && c+=("$(label "$(run_get choice)" "${(@f)$(menu)}")")
+    [[ "$step" == model && -e "$(models_file).failed" ]] && c+=("model list not renewed: clo --refresh-models")
     print -r -- "${(j: › :)c}"
 }
 
@@ -1340,6 +1394,7 @@ else
     run_set step model; run_set dir "$PWD"
 fi
 
+load_models
 current_rows | fzf --ansi --delimiter=$'\t' --with-nth=2.. --nth=-1 --reverse --cycle --info=hidden \
     --prompt="$(prompt_text)" --header="$(header_text)" ${folder_query:+--query="$folder_query"} \
     --bind="load:transform(${(q)self} --pos)" \
