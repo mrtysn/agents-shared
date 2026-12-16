@@ -127,3 +127,24 @@ Each line: what tripped, where the fix belongs, the evidence. Session
 - The messages-between-sessions trigger refused, once, a `SendMessage` to a sub-agent the session
   had spawned itself, a send its own text calls exempt. The fix belongs in that row of
   `hooks/rule-triggers.tsv` or the script that matches it.
+
+## Stop checks still refusing needlessly (open decision, 2026-12-16)
+
+The owner has not decided whether to fix these or leave them; the agent's advice was to leave them.
+Counts cover two weeks and were judged from short excerpts. Session
+d1d94b44-5768-4238-a716-8ca446039612.
+
+- `hooks/note-unrecorded-setting-fix.sh`: 2 of 3 refusals judged wrong (no setting had changed).
+- `hooks/refuse-idle-end-of-turn.sh`, the unretried auto-mode denial refusal (3 of 3 judged wrong)
+  and the drafts-named closing line refusal (3 of 4). Not re-run against the current code.
+
+## Trips met in a work session on 2026-12-16 (pointers, not fixes)
+
+Session d1d94b44-5768-4238-a716-8ca446039612.
+
+- The `window-focus` row of `hooks/rule-triggers.tsv` fired on a Bash command that opens no window:
+  a backticked "open -R" inside a heredoc of Python text matched `command-unquoted`. The whole
+  command was blocked, so the script it was writing did not exist on the next run. The fix belongs
+  in how that match treats heredoc bodies.
+- `scripts/extract-session-text.py` does not expose `stop_hook_summary` rows, so hook timings were
+  read from the transcripts with grep. The fix belongs in that reader.
