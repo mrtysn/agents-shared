@@ -9,7 +9,8 @@
 #    text the harness relays between turns (subagent hand-backs, cross-session messages, task notifications,
 #    system reminders), and for a name followed by a `--flag` (pasted shell output, not a request). A bare
 #    name counts only outside a <pasted_content> block (a log that mentions a tool is not asking for its
-#    skill); a /name counts anywhere.
+#    skill). A /name inside a block counts only when the prompt is nothing but pasted blocks: with words
+#    typed beside them, those words say what is asked.
 # 2. Stale background shells. A Stop hook cannot reach the model without blocking, so the warning rides on
 #    the next prompt: this session's background shells running over 60 minutes, from
 #    scripts/list-session-background-shells.sh (SESSION_SHELLS_LISTER overrides it), as one line. Silent when
@@ -172,6 +173,9 @@ fi
 PROMPT_FLAT=$(printf '%s' "$PROMPT" | tr '\n\t' '  ')
 TYPED_FLAT=$(printf '%s' "$INPUT" | jq -r '.prompt
     | gsub("<pasted_content[^>]*>[\\s\\S]*?</pasted_content[^>]*>"; " ")' 2>/dev/null | tr '\n\t' '  ')
+case "$TYPED_FLAT" in
+    *[![:space:]]*) PROMPT_FLAT="$TYPED_FLAT" ;;
+esac
 MATCHED=$(printf '%s\n' "$ROSTER" | awk -F '\t' -v prompt="$PROMPT_FLAT" -v typed="$TYPED_FLAT" -v allow="$ALLOW_BARE" -v notcmd="$NOT_COMMANDS" '
     BEGIN {
         lp = tolower(prompt)
