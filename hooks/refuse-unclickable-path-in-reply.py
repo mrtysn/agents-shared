@@ -12,7 +12,9 @@ A path is handed over when it stands alone: a line, a list item or a table cell 
 the path (in backticks or angle brackets, or bare). Paths inside fenced code blocks are commands or
 quoted output, and paths inside a sentence are read, not clicked; neither is checked. A handed-over
 path is unclickable when it is longer than LIMIT characters (it wraps) or lies under /tmp, /private
-or /var/folders (iTerm does not Cmd-click it, and it vanishes with the session).
+or /var/folders (iTerm does not Cmd-click it, and it vanishes with the session). A line where prose
+follows the path is a sentence, and a path the reply already gives an `open -R` line for is reachable:
+neither is refused (2026-12-16: 5 of 14 refusals in two weeks were these).
 
 It never stops a path from being given. It blocks only when stop_hook_active is false, so the
 continuation always passes: an agent whose file cannot move (a system log, a file a tool expects
@@ -64,6 +66,26 @@ def bang_commands(text):
     return found
 
 
+# A name that ends like a file or a folder: an extension or a slash
+ENDS_LIKE_PATH = re.compile(r"(\.[A-Za-z0-9]{1,8}|/)$")
+# The reveal line the refusal itself asks for, with the path in quotes or bare
+REVEAL = re.compile(r"""^\s*open -R\s+(?:'([^']+)'|"([^"]+)"|(\S+))\s*$""", re.M)
+
+
+def is_sentence(candidate):
+    """True when the line is a path followed by prose ("x.html records the same exception"), which is read, not
+    clicked. A spaced file name ends in an extension or a slash; prose after a path does not."""
+    last = candidate.rstrip("/").rsplit("/", 1)[-1]
+    if " " not in last or ENDS_LIKE_PATH.search(candidate):
+        return False
+    return bool(re.search(r"\.[A-Za-z0-9]{1,8} | \(", last)) or last.count(" ") >= 3
+
+
+def revealed(text):
+    """Paths the reply already gives an `open -R` line for."""
+    return {os.path.expanduser(a or b or c) for a, b, c in REVEAL.findall(text)}
+
+
 def handed_over_paths(text):
     found, fenced = [], False
     for line in text.splitlines():
@@ -75,7 +97,7 @@ def handed_over_paths(text):
         cells = [c for c in line.strip().strip("|").split("|")] if line.lstrip().startswith("|") else [line]
         for cell in cells:
             m = ALONE.match(cell)
-            if m and m.group(1).count("/") >= 2:
+            if m and m.group(1).count("/") >= 2 and not is_sentence(m.group(1)):
                 found.append(m.group(1))
     return found
 
@@ -124,7 +146,10 @@ def main():
         return 0
     text = "\n".join(r.get("text") or "" for r in rows[last + 1:] if r.get("group") == "assistant")
     bad = []
+    done = revealed(text)
     for path in handed_over_paths(text):
+        if os.path.expanduser(path) in done:
+            continue
         reasons = why(path)
         if reasons and path not in [b[0] for b in bad]:
             bad.append((path, reasons))

@@ -53,6 +53,10 @@ LONG=/Users/someone/dev/personal/some-project/with/a/very/deep/tree/of/folders/t
 SHORT=/Users/someone/dev/project/staging/compare/index.html
 P='show me the screenshots'
 
+check "path followed by prose is a sentence"    pass  false "$(prompt $P)" "$(say "$LONG records the same exception.")"
+check "path with a note in parentheses"         pass  false "$(prompt $P)" "$(say "- $LONG (the newer ones are in a subfolder)")"
+check "spaced file name is still a path"        block false "$(prompt $P)" "$(say "${LONG%/*}/My Final Report (v2).html")"
+check "long path with its open -R line"         pass  false "$(prompt $P)" "$(say "Here:"$'\n\n'"$LONG"$'\n\n```\nopen -R \''"$LONG"$'\'\n```')"
 check "scratch path on its own line"            block false "$(prompt $P)" "$(say "Here:"$'\n\n'"$SCRATCH")"
 check "scratch path in backticks"               block false "$(prompt $P)" "$(say "Here:"$'\n\n'"\`$SCRATCH\`")"
 check "scratch path as a list item"             block false "$(prompt $P)" "$(say "Files:"$'\n'"- $SCRATCH")"

@@ -7,6 +7,9 @@
 # lesson is lost; the next draft in another session makes the same mistake. A shell hook cannot tell whether a
 # prompt is a correction, but a revision has a shape: a message draft, then a typed prompt, then another message draft.
 #
+# It stays quiet when this turn already edited or committed the file that holds lessons, and when the drafts are the
+# previous ones word for word (2026-12-16: most needless refusals in two weeks were one or the other).
+#
 # The lesson check fires when all of these hold:
 #   - stop_hook_active is false (the session is not already continuing because of a Stop hook),
 #   - the last assistant text since the user's last typed prompt holds a message-shaped fenced block,
@@ -164,9 +167,24 @@ if draft is not None:
             print("buried"); sys.exit()
 if active or len(prompts) < 2:
     print("pass"); sys.exit()
+# The lesson was written in this turn already: an edit of, or a commit to, the file that holds lessons.
+STORE = re.compile(r"message-style|draft-message-for-user|lessons", re.I)
+def records(r):
+    if r.get("group") != "calls":
+        return False
+    given = r.get("input") or {}
+    if r.get("tool") in ("Edit", "Write"):
+        return bool(STORE.search(str(given.get("file_path", ""))))
+    command = str(given.get("command", ""))
+    return r.get("tool") == "Bash" and bool(STORE.search(command)) and bool(re.search(r"\bcommit\b", command))
+if any(records(r) for _, r in turn):
+    print("pass"); sys.exit()
 before = prompts[-2]
 was = [r.get("text") or "" for r in rows[before + 1:last] if r.get("group") == "assistant"]
-print("lesson" if said and drafted(said[-1][1]) and any(drafted(t) for t in was) else "pass")
+now = drafts_in(said[-1][1]) if said else []
+earlier = {d for t in was for d in drafts_in(t)}
+# Drafts shown again word for word are no revision.
+print("lesson" if now and earlier and not all(d in earlier for d in now) else "pass")
 ' "$ACTIVE" "$BURIED_MARK" "$FINAL" 2>/dev/null) || exit 0
 
 case $VERDICT in

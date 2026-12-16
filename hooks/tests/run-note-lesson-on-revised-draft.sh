@@ -47,14 +47,20 @@ DISCORD2=$'Revised:\n\n```\nHello all,\n\nThe image shows the new order.\n```'
 MENTION=$'```\n@Ege thanks for the builds, could you add me to the repositories?\n```'
 EMAIL=$'```\nHi Alex,\n\nThursday works.\n\nBest,\nSam\n```'
 TURKISH=$'```\nEge selamlar nasılsın?\n\nBir şey sormak istedim.\n```'
+EMAIL2=$'```\nHi Alex,\n\nThursday is fine.\n```'
+MENTION2=$'```\n@Ege please add me to the repositories\n```'
+TURKISH2=$'```\nEge selamlar, bir sorum olacaktı.\n```'
 DECORATOR=$'```\n@app.route("/health")\ndef health(): return "ok"\n```'
 JAVA=$'```\n@Override public String toString() { return name; }\n```'
 CODE=$'```\nhi = 1\n```'
 
 check "discord draft revised after a prompt"        block false "$(prompt 'reply to them')" "$(say $DISCORD)" "$(prompt 'no need to say that')" "$(say $DISCORD2)"
-check "email draft revised"                         block false "$(prompt 'draft it')" "$(say $EMAIL)" "$(prompt 'shorter')" "$(say $EMAIL)"
-check "mention draft revised"                       block false "$(prompt 'ask ege')" "$(say $MENTION)" "$(prompt 'why tag him')" "$(say $MENTION)"
-check "turkish dm revised"                          block false "$(prompt 'draft in turkish')" "$(say $TURKISH)" "$(prompt 'no circumflex')" "$(say $TURKISH)"
+check "email draft revised"                         block false "$(prompt 'draft it')" "$(say $EMAIL)" "$(prompt 'shorter')" "$(say $EMAIL2)"
+check "mention draft revised"                       block false "$(prompt 'ask ege')" "$(say $MENTION)" "$(prompt 'why tag him')" "$(say $MENTION2)"
+check "turkish dm revised"                          block false "$(prompt 'draft in turkish')" "$(say $TURKISH)" "$(prompt 'no circumflex')" "$(say $TURKISH2)"
+check "draft shown again unchanged"                 pass  false "$(prompt 'draft it')" "$(say $EMAIL)" "$(prompt 'is it ok to send')" "$(say $EMAIL)"
+RECORD=$(row assistant "$(jq -cn '[{type: "tool_use", id: "r1", name: "Edit", input: {file_path: "/x/skills/message-style-personal/SKILL.md"}}]')")
+check "lesson already written in this turn"         pass  false "$(prompt 'reply')" "$(say $DISCORD)" "$(prompt 'shorter')" "$RECORD" "$(say $DISCORD2)"
 check "first draft only"                            pass  false "$(prompt 'reply to them')" "$(say $DISCORD)"
 check "draft, then a non-draft reply"               pass  false "$(prompt 'reply')" "$(say $DISCORD)" "$(prompt 'thanks')" "$(say 'Filed.')"
 check "draft two prompts back, not the last turn"   pass  false "$(prompt 'reply')" "$(say $DISCORD)" "$(prompt 'file it')" "$(say 'Filed.')" "$(prompt 'next')" "$(say $DISCORD2)"
@@ -122,9 +128,9 @@ reason_has() {  # name phrase transcript-lines...
   then (( verbose )) && print "ok    $name"
   else fail=$(( fail + 1 )); print "FAIL  $name: reason lacks \"$phrase\""; fi
 }
-reason_has "lesson reason says to repeat the draft last"  "repeating the revised draft in full" "$(prompt 'draft it')" "$(say $EMAIL)" "$(prompt 'shorter')" "$(say $EMAIL)"
-reason_has "lesson reason says not to re-send when no lesson" "so do not send it again" "$(prompt 'draft it')" "$(say $EMAIL)" "$(prompt 'shorter')" "$(say $EMAIL)"
-check "no lesson: one line after the lesson refusal"     pass  true  "$(prompt 'draft it')" "$(say $EMAIL)" "$(prompt 'add a wave')" "$(say $EMAIL)" "$(feedback $LESSON)" "$(say 'No lesson applies: that was a style choice for this message.')"
+reason_has "lesson reason says to repeat the draft last"  "repeating the revised draft in full" "$(prompt 'draft it')" "$(say $EMAIL)" "$(prompt 'shorter')" "$(say $EMAIL2)"
+reason_has "lesson reason says not to re-send when no lesson" "so do not send it again" "$(prompt 'draft it')" "$(say $EMAIL)" "$(prompt 'shorter')" "$(say $EMAIL2)"
+check "no lesson: one line after the lesson refusal"     pass  true  "$(prompt 'draft it')" "$(say $EMAIL)" "$(prompt 'add a wave')" "$(say $EMAIL2)" "$(feedback $LESSON)" "$(say 'No lesson applies: that was a style choice for this message.')"
 reason_has "buried reason says to repeat every draft together" "Repeat every draft of this turn, in full, each in its own fenced block, together as the last text." "$(prompt 'draft it')" "$(say $ALEX)" "$(feedback $OFFER)" "$(say 'Filed.')"
 reason_has "buried reason says open work resumes before the drafts" "first start it in the background or arm a ScheduleWakeup so it resumes, and end on the drafts' closing fence" "$(prompt 'draft it')" "$(say $ALEX)" "$(feedback $OFFER)" "$(say 'Filed.')"
 
