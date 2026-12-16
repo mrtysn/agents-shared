@@ -60,6 +60,9 @@ listing if you must, then search and read only inside it. Never root a search at
 parent, a sibling or the drive, and never widen to neighbours, without being told.
 A neighbour appearing in a listing is not an invitation.
 
+**The tool, app or route the user names is part of the scope.** When it fails, say what failed
+and ask; never carry out the step with a substitute.
+
 ## Private content
 
 When the owner says content is private (a photo or video library, documents, downloads),
