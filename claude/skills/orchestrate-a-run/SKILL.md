@@ -58,6 +58,12 @@ Once per run. On `resume`, check each step and skip what exists.
    guard reads for a session and the one CC Sessions' per-session switch makes, say in one line
    that this session's spawn guard is approved, and go on. No question.
 
+   **A restart of a run already under way is not asked.** When the state folder's `run-active` (or a project
+   run's marker) names an earlier session id and that id has a mark in `$g/sessions/`, the user approved
+   this run there: create this id's mark, rewrite the marker, say so in one line, and go on. A question
+   here leaves the whole run idle, since the question hook sends it to a form and each heartbeat only
+   repeats the wait (Dec 17 2026: a restart's approval sat 3 h 15 min on a form with the run idle).
+
    None of them, and the skill was loaded any other way (by an agent on a phrase, by a heartbeat
    in a session with no mark): **start nothing, and ask** with AskUserQuestion how to lift it:
 
