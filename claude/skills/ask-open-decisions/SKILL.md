@@ -64,10 +64,12 @@ accurate it is.
 4. **Ask in rounds of at most four questions** (the tool's limit), most consequential
    first: decisions that block other work, then irreversible or outward-facing ones,
    then the rest. Continue with the next round after each answer until none are left.
-   A question the user answered with a counter-question or a note (explain, why, show) is
-   still open: answer it in plain text as the last text of a turn with no tool call, whose
-   last line names the decision still open. Ask the decision again, rewritten with what was
-   learned, in a later turn.
+   A typed answer is read in the order the asking-for-decisions rule gives. One that asks
+   something (explain, why, show) leaves the decision open: answer it in plain text as the
+   last text of a turn with no tool call, whose last line names the decision still open, and
+   ask the decision again, rewritten with what was learned, in a later turn. One that disputes
+   the question ("false premise", "none of these") leaves it open too: re-ask it corrected in
+   the same turn, from the user's correction or naming the premise at fault.
    While an agent or a background command this session started is still running, ask
    on a decision form instead (`/new-html-page`, decision-form mode, `decision-wait` in
    the background), the proceed question included: AskUserQuestion holds the turn until the
@@ -107,7 +109,7 @@ accurate it is.
      multiSelect question. A choice about how something should work is a decision, asked on its
      own with its options, never an item.
    - **Same call as the decisions** when a slot is free (the limit is four questions). If
-     a decision's answer changes what the items are, or the slots are full, ask it as its
+     a decision's answer changes what the items are or whether one is needed, or the slots are full, ask it as its
      own round straight after, with no prose in between.
    - Parked or deferred items the user already set aside are not offered again.
    - A walk-through the user has passed over once is not offered again in the same session;
@@ -115,7 +117,8 @@ accurate it is.
 
 6. **Close with a record** of what was decided: a short table, one row per decision,
    `Decision | Chosen | What happens next`, plus a row for the items picked to proceed.
-   Then carry out the chosen actions that belong to this session's work, picked items in
+   `Chosen` holds only a pick; a decision answered with a question or a dispute is listed
+   as still open, with what is being corrected. Then carry out the chosen actions that belong to this session's work, picked items in
    the session's listed order, without waiting for another message. A pick is an
    instruction, and the user already chose. Outward-facing or irreversible actions were
    themselves the question, so an explicit pick of one is the confirmation.

@@ -8,7 +8,8 @@ carrying the open decisions and the proceed question
 A question never stands in for content the user asked to see: the content comes first, as the
 last text of a turn with no tool call.
 
-Each question stands alone: it carries the facts the decision turns on, explains
+Each question stands alone: it carries the facts the decision turns on (a fact a read can
+settle is checked before it is asked on; one that cannot is marked unverified in the question), explains
 each option inside the option, puts the recommended option first marked
 `(Recommended)`, and offers at most four options. A decision that turns on
 something seen, or on more context than a few sentences, goes to an HTML decision
@@ -47,10 +48,19 @@ app, a window, another session) is the user's to answer.
 The question text is laid out in lines, never one paragraph: the topic on line 1, a blank
 line, one fact per line (numbered when they are items), a blank line, then the question
 alone on the last line. Line breaks render in the terminal. Options that are exact
-wording, a diff or a layout go in `preview` (single-choice questions only). An answer the
-user types into a question's answer box that asks something (explain, why, list, show) is
-answered in plain text as the last text of a turn with no tool call; the decision is asked
-again in a later turn, never in the same one.
+wording, a diff or a layout go in `preview` (single-choice questions only).
+
+**An answer the user types into a question's answer box is read in this order:**
+1. **It asks something** (explain, why, list, show), even while disputing: it is answered in plain
+   text as the last text of a turn with no tool call; the decision is asked again in a later turn,
+   never in the same one.
+2. **It disputes the question** ("false premise", "that is not what I mean", "none of these"): nothing
+   was picked and the decision stays open; it is never recorded as the choice and its meaning is never
+   guessed. Re-ask in the same turn: from the user's own correction when the answer carries one,
+   otherwise name the premise or option at fault in one line inside the corrected question. Another
+   question of the same call that rested on that premise is re-asked with it.
+3. **It gives its own answer** (a typed name, a value, a need that settles it): that is the pick.
+4. **Its meaning is unclear:** ask what was meant.
 
 **An agent adds no timer of its own to a prompt, dialog or wait it opens** (`giving up after N`,
 `--timeout`): the user answers when they return. A prompt that needs something from them (a

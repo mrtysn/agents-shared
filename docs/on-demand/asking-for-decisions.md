@@ -173,3 +173,13 @@ steps as plain text. The user typed into the answer boxes: "can you please clari
 rn", then "I am nowhere. I hate these kinds of questions. when i say walk me through, I expect to see the
 steps laid out on the SAME SCREEN". Such steps are now the last text of the turn under `Your steps:`, the
 hook passes that turn, and "a fact only the user holds" no longer reaches progress through steps just given.
+
+Dec 17 2026: an agent asked how to verify an app's mid-call behaviour, with options resting on an
+unverified claim (that a call drops back to its own video format when the app releases the camera)
+and one option in which the agent would open the camera itself, which the user had ruled out. The
+user typed "false premise". The agent wrote the phrase into its closing record as the choice, guessed
+its meaning and moved on, and the user asked why the premise was not found and the question asked
+again. The rules covered only typed answers that ask for something. A blind review measured 378 typed
+answers over 21 days: disputes were common and mostly worded in the user's own terms, so a phrase
+hook was dropped; typed answers now have four classes in a fixed order, a dispute is re-asked in the
+same turn, and a fact a question rests on is checked or marked unverified.
