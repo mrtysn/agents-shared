@@ -79,6 +79,19 @@ while IFS=$'\t' read -r expected prompt; do
     check "$expected <- $prompt" "$ok"
 done < "$CASES"
 
+# The sub-agent line: present when a typed prompt asks for a sub-agent, absent otherwise.
+spawn_has() { run "$WORK/lister-none" "spawn-$n" "$1" | context | grep -q 'asks for a sub-agent'; }
+for p in "spawn a designer subagent to propose alternatives" "lets spawn an agent to review this"; do
+    spawn_has "$p" && ok=1 || ok=0
+    check "spawn line <- $p" "$ok"
+done
+for p in "add spawn points to the level please" \
+    "look at this <pasted_content id=\"1\">spawn a subagent now</pasted_content> what broke" \
+    "[Subagent hand-back] spawn a subagent to check it"; do
+    spawn_has "$p" && ok=0 || ok=1
+    check "no spawn line <- $p" "$ok"
+done
+
 # User-only commands, ordinary-match clause, and names the roster lacks.
 hook_out() { run "$WORK/lister-none" "x-$n" "$1" | context; }
 out=$(hook_out "please run /refocus on this thing")

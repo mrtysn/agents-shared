@@ -22,6 +22,11 @@
 #
 # 3. "walk me through" typed outside a paste gets a line naming the walk-me-through skill, when it is installed.
 #
+# 4. A typed prompt (outside a paste) that asks for a sub-agent ("subagent", "sub-agent", or "spawn" followed by
+#    a/an/another/some/a number; not "spawn points") gets a line pointing at the brief bullet for a sub-agent that
+#    leads a decision, in docs/size-subagents-to-the-task.md. It lands before the brief is written, which a
+#    PreToolUse note on the Agent call cannot.
+#
 # Both lines were part of the system-one prompt hook until 2026-10-15 and never used its model. They leave
 # in one additionalContext, newline-joined, skill line first. Never blocks; fails open and silent on any
 # missing directory or tool. The roster is cached for 10 minutes in $CLAUDE_CONFIG_DIR/nudge-named-skills/.
@@ -94,6 +99,10 @@ emit() { # skill line (may be empty); adds the shells line
         out="$WALK_LINE${out:+
 $out}"
     fi
+    if [ -n "${SPAWN_LINE:-}" ]; then
+        out="$SPAWN_LINE${out:+
+$out}"
+    fi
     if [ -n "$SHELLS_WARN" ]; then
         out="${out:+$out
 }$SHELLS_WARN"
@@ -119,6 +128,13 @@ if [ -e "$CONFIG_DIR/skills/walk-me-through/SKILL.md" ] && printf '%s' "$INPUT" 
         | gsub("<pasted_content[^>]*>[\\s\\S]*?</pasted_content[^>]*>"; " ")
         | test("\\bwalk(ing)?\\s+me\\s+(through|thru)\\b"; "i")' >/dev/null 2>&1; then
     WALK_LINE='If this prompt asks to be walked through something, invoke the walk-me-through skill with the Skill tool before answering.'
+fi
+# --- a sub-agent asked for ---
+SPAWN_LINE=""
+if printf '%s' "$INPUT" | jq -e '.prompt
+        | gsub("<pasted_content[^>]*>[\\s\\S]*?</pasted_content[^>]*>"; " ")
+        | test("\\bsub-?agents?\\b|\\bspawn\\s+(a|an|another|some|one|two|three|four|five|[0-9]+)\\b"; "i")' >/dev/null 2>&1; then
+    SPAWN_LINE='This prompt asks for a sub-agent. If it is to lead a decision (a design, wording, a review, an opinion), brief it as agents-shared'"'"'s docs/size-subagents-to-the-task.md says under "A sub-agent spawned to lead a decision": the user'"'"'s words quoted, their direction marked as theirs, rules by pointer, facts with sources, and none of this session'"'"'s own ideas unless the user asked for them.'
 fi
 WORDCOUNT=$(printf '%s' "$PROMPT" | wc -w | tr -d ' ')
 [ "${WORDCOUNT:-0}" -ge 3 ] 2>/dev/null || emit ""

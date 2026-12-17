@@ -76,6 +76,21 @@ costs a brief, a report and a context of its own.
   the harness holds the agent's handback while that command lives (2026-11-17: a survey
   agent's report went undelivered for over an hour).
 
+- **A sub-agent spawned to lead a decision is briefed with whose direction each part is.** When
+  it is spawned to make a call (a design, wording, a review, an opinion), the brief holds:
+  - the user's words about the work from the whole session, quoted, rejections included;
+  - direction the user gave, or asked this session to pass on, quoted and marked as theirs;
+  - the repo's rules by pointer (its `CLAUDE.md`, its design doc), never restated or selected;
+  - each fact with its source, or marked unverified;
+  - the repo root and the artifacts at issue, not a reading list chosen by this session;
+  - the operating limits: where files go, what it may not change, window and sizing rules.
+
+  This session's own ideas, examples, option counts and style words stay out unless the user
+  says to put them in; they go to the sub-agent after its first proposals, as a second round. A
+  choice the user's words leave open is the sub-agent's to make or the user's to answer, never
+  filled in here. `hooks/nudge-named-skills-and-stale-shells.sh` points at this bullet when a
+  typed prompt asks for a sub-agent.
+
 **A completion notice that says the agent is "waiting on its own background work", with no
 report, means a stuck child.** The report is usually already in the agent's transcript: read it
 with `scripts/extract-session-text.py <session>/subagents/agent-<id>.jsonl --subagents`
@@ -102,6 +117,13 @@ under ~110k were cheap, so the limits are on size, not duration.
 2026-10-17, `report-subagent-token-use.py`: Explore sub-agents started at 18.6–19.4k context
 in asset-pipeline and notebook sessions, against 52–69k for general-purpose ones; a probe
 Explore agent reported seeing the skill list but no rules and no CLAUDE.md.
+
+2026-12-17, the personal site's repo: asked to spawn a designer sub-agent armed with the user's
+design skills, the parent wrote a brief carrying its own directions ("be bold", example visuals, an
+option count) and a reading list that pointed at the page's particle code; the sub-agent built those,
+and the user rejected all five cards. A blind review found the brief already quoted the user, so a
+rule against "direction" alone would not have caught it; what steered was unattributed direction. 48
+typed prompts in 30 days named a spawn or a sub-agent, so the nudge fires about 1.6 times a day.
 
 The same constraint typed by hand onto prompts, Sep–Oct 2026:
 
