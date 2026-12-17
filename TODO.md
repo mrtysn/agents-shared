@@ -154,7 +154,8 @@ Session d1d94b44-5768-4238-a716-8ca446039612.
 Session feebcbb7-53a4-42db-acc4-b4680e1e43aa surveyed 363 Stop-hook refusals over 30 days and fixed
 the defects in 98599d8, 440eece, 2f30518, bbef2de and e135e18. The owner kept the
 "Nothing left" line required and shelved a model-judged Stop check (result in the header of
-`scripts/trial-stop-judge.py`). Left open:
+`scripts/trial-stop-judge.py`). Left open; none of these was picked for work, so each waits on the owner
+choosing to take it up, and a fix is proposed before it is built:
 
 - Trigger 4 of `hooks/refuse-requested-content-before-tool-call.sh` cannot see a reply written in the
   same message as the tool call: 23 of its 91 refusals in 30 days came after such a reply, and the
