@@ -44,6 +44,12 @@ rewritten are carried over, not lost. A session with redacted rows may not resum
 that is the price.
 A local rewrite cannot reach what already left the machine: the text also went to
 the model provider when it was read.
+
+To check afterwards, count what still matches the patterns. A pattern that is also an
+ordinary word matches sessions that never read the private folder: a dry run with
+--under alone tells them apart (0 rows means the session made no call under it).
+`extract-session-text.py --session-mentions … --subagents --window` counts each
+sub-agent log as a session, so its number is files, not sessions.
 """
 import argparse
 import datetime
