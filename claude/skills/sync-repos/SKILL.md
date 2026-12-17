@@ -13,8 +13,17 @@ tool already did.
 ## 1. Run it
 
 ```bash
+command -v sync-repos >/dev/null || {
+  tools="$(dirname "$(dirname "$(readlink -f "$(command -v repo-survey)")")")"
+  git -C "$tools" pull --ff-only -q && "$tools/install.sh" >/dev/null
+}
 out=$(mktemp); sync-repos --json ${ARGUMENTS:+--root "$ARGUMENTS"} > "$out"; echo "exit $? report $out"
 ```
+
+The first block links `sync-repos` when this skill reached the machine before the tools install did
+(Dec 2026: agents-shared brought this text in a pull while `~/bin` still had only `repo-survey`, and the
+call answered `command not found`). If `repo-survey` is missing too, the tools repo is not installed:
+report it and stop.
 
 `sync-repos` prints progress on stderr and the report as one JSON line on stdout; read it with `jq`.
 
