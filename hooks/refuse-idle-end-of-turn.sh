@@ -22,7 +22,10 @@
 #   - the user typed a slash command during this turn (a USER(queued) row starting with "/"): Claude Code holds
 #     such a message until the turn ends, while plain text is folded in mid-turn, so a refused stop keeps the
 #     user waiting on their own command (2026-11-01: a /be-literal question sat queued 20+ minutes, and a refusal
-#     here turned the turn's end into another question),
+#     here turned the turn's end into another question). Claude Code writes a queued slash command as an enqueue
+#     record with no text, so a USER(queued) row with no text that the reader marks undelivered counts too, wherever
+#     it sits: one typed during an earlier turn still waits behind this one (2026-12-17: /vet-fable, queued during a
+#     previous turn, was refused here, since the "/" check saw only this turn's rows and no text),
 #   - the reply ends asking the user to type a slash command ("type `/reload-plugins`"): it runs only once the turn
 #     ends, so the turn must end in text (2026-11-13, inventory: an agent asked for /reload-plugins in a question,
 #     acted on the answer, and the command sat queued behind its turn),
@@ -242,7 +245,8 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
     | ([ $text | split("\n")[] | select(test("\\S")) ] | last // "") as $lastLine
     # An answer that ends on a "Nothing left" line still has that line judged against the options the user picked.
     | (if ($lastLine | test("^[\\s*_>#-]*nothing (else |more )?(is )?left\\b"; "i")) then "nothingLeft" else "pass" end) as $closing
-    | ([ $turn[] | select(.label == "USER(queued)" and ((.text // "") | test("^\\s*/[A-Za-z]"))) ] | length > 0) as $slashQueued
+    | (([ $turn[] | select(.label == "USER(queued)" and ((.text // "") | test("^\\s*/[A-Za-z]"))) ] | length > 0)
+       or ([ $rows[] | select(.label == "USER(queued)" and (.text // "") == "" and .delivered == false) ] | length > 0)) as $slashQueued
     | ([ range(0; $turn | length) as $i | $turn[$i]
          | select(((.label // "") | test("RESULT")) and ((.text // "") | test("^\\s*Permission for this action was denied by the Claude Code auto mode classifier")))
          | { i: $i, tool: .tool } ]) as $denials

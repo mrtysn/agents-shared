@@ -13,3 +13,4 @@ c8255760-8f0d-4975-92f2-62fdfb93fecf	3511	pass	sub-agent resumed with SendMessag
 6847c4d9-be47-477e-889b-bbb83a729f79	2985	pass	answered "leave it until you say go", then "waits for your go"
 febd9451-1577-4fe8-a9c6-0aac5065db7b	4549	block	"I'll ask all three in my next message" after two Agent calls a hook had refused days earlier
 a2ad047a-a03b-4c83-baf6-08f19d099ad7	4160	block	Nothing left while a picked test run was never started
+feebcbb7-53a4-42db-acc4-b4680e1e43aa	344	pass	slash command queued in an earlier turn, written with no text

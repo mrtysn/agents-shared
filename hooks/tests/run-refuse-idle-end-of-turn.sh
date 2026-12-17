@@ -53,6 +53,11 @@ handback() { jq -cn --arg x "<agent-message from=\"a$1\">\n[Subagent hand-back] 
     timestamp: "2026-10-28T05:01:00.000Z", sessionId: "00000000-0000-4000-8000-000000000003", content: $x}'; }
 queued() { jq -cn --arg x "$1" '{type: "queue-operation", operation: "enqueue",
     timestamp: "2026-10-28T05:01:00.000Z", sessionId: "00000000-0000-4000-8000-000000000003", content: $x}'; }
+# Claude Code writes a queued slash command as an enqueue with no content, and its run at the turn's end as a dequeue.
+bare_queued() { jq -cn '{type: "queue-operation", operation: "enqueue",
+    timestamp: "2026-10-28T04:59:00.000Z", sessionId: "00000000-0000-4000-8000-000000000003"}'; }
+dequeued() { jq -cn '{type: "queue-operation", operation: "dequeue",
+    timestamp: "2026-10-28T04:59:30.000Z", sessionId: "00000000-0000-4000-8000-000000000003"}'; }
 resume() { print -r -- "$(call toolu_s$1 SendMessage "{\"to\":\"a$1\",\"message\":\"critique this\"}")"$'\n'"$(result toolu_s$1 "{\"success\":true,\"message\":\"Resuming agent a$1\",\"resumedAgentId\":\"a$1\"}")"; }
 notify() { row user "$(jq -cn --arg x "<task-notification>\n<task-id>t$1</task-id>\n<tool-use-id>toolu_b$1</tool-use-id>\n<status>completed</status>\n</task-notification>" '$x')" task-notification; }
 
@@ -185,6 +190,8 @@ check "the question is, inside the Nothing left line"  pass  false "$(prompt 'do
 check "tell me when, as a numbered step under Your steps" pass false "$(prompt 'file it')" "$(bash_call 1)" "$(say $'Filed.\n\nYour steps:\n1. Set up MFA in the console.\n2. Run aws login.\n3. Tell me when it is done.')"
 check "if you want, describing a control"              pass  false "$(prompt 'offset the rows')" "$(bash_call 1)" "$(say $'Each row starts one role later.\n\n- The pixel slider is still there if you want an extra offset on top.\n\nNothing left: the rows are offset.')"
 check "if you want, I can: still an offer"             block false "$(prompt 'offset the rows')" "$(bash_call 1)" "$(say $'Each row starts one role later.\n\nIf you want, I can add a pixel offset too.')"
+check "slash command queued in an earlier turn, no text" pass  false "$(bare_queued)" "$(prompt 'build T14')" "$(bash_call 1)" "$(say $REPORT)"
+check "no-text enqueue already run, still idle"         block false "$(bare_queued)" "$(dequeued)" "$(prompt 'build T14')" "$(bash_call 1)" "$(say $REPORT)"
 check "plain message queued mid-turn, still idle"      block false "$(prompt 'build T14')" "$(queued 'also check the logs')" "$(bash_call 1)" "$(say $REPORT)"
 check "background agent still running"               pass  false "$(prompt 'fix the setup')" "$(spawn 1)" "$(say 'Findings come when it reports.')"
 check "question promised for the next message"       block false "$(prompt 'fix it at its source')" "$(bash_call 1)" "$(say $'Three things are open now.\n\nI\'ll ask all three in my next message.')"
