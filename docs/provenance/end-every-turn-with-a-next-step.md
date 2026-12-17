@@ -199,3 +199,5 @@ did not match the wording. The refusal now says to move the block into the quest
 once, the Stop hook no longer counts a hook-refused question, and it refuses a first-person promise
 to ask later while nothing of the session is still running. The rule line that said the proceed
 question "comes in the next turn" now says it is asked after the user's reply and never announced.
+
+Dec 17 2026, the personal site's repo: while the owner was still choosing the wording and look of a link preview card, an agent ended each revision with a proceed question whose recommended option was to push and deploy, three times; the owner objected to being asked before the decisions were final, and the agent read the objection as the go-ahead and began to push. The clause on shipping during a design still being settled is the result; the misread objection is covered by asking-for-decisions.md's order for typed answers.

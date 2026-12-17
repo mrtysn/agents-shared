@@ -33,6 +33,10 @@ introduced it; ask when the user raises it or a later session reads the record. 
 not offered either. Work handed to another session at the user's direction is not an item
 either, unless your own remaining work waits on it.
 
+**While the user is still deciding how something they will see should look or read** (a
+picture, wording, a layout), shipping it (push, deploy, publish) is not an item. The items are
+the open choices. Shipping is offered only after the user says the design is settled.
+
 **The deliverable is the end state the request names.** "A button in my Finder toolbar" is
 delivered when it is in the toolbar, not when the app exists. While that state is not reached,
 the last line is never `Nothing left`: the unreached step is the item, and a step only the
