@@ -14,6 +14,16 @@ against what happened after each turn end:
 
 Usage: trial-stop-judge.py --cases CASES.jsonl --verdicts OUT.jsonl [--model haiku] [--jobs 4] [--limit N]
 Cost and time are printed from the calls' own reports. Needs a logged-in `claude` on PATH.
+
+Result, 2026-12-17 (330 cases over 30 days): shelved, no judge in refuse-idle-end-of-turn.sh. A blind review found
+the trial measured the wrong thing. Live, a judge would run only where the hook refuses by default, so it can only
+let refused turns end; the sampled passed turns do not bear on it, and weighted back to the real mix the hook scored
+94% against the stronger model's 78% on this yardstick. The judge also saw too little (no question or agent calls, no
+earlier turn, no picks, a paraphrase of the rule), and a call killed at the hook's 15 s limit would pass silently.
+The owner kept the "Nothing left" closing line required, which covers most of what a judge would have lifted.
+A retrial would take only the turns today's hook still refuses (replay-stop-hook-refusals.zsh), give the judge the
+rule's full text and the facts the hook has, score each lift by the owner's own label, and set a bar of near-zero
+wrong lifts before running. A prompt-type Stop hook cannot do it: it sees the reply but not the user's prompt.
 """
 import argparse, collections, json, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
