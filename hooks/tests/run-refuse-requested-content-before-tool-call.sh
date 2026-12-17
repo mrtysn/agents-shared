@@ -316,6 +316,18 @@ check 'a queued question then git --no-pager -C <dir> diff allows' 0 Bash "$f" s
 check 'a queued question then git -C <dir> submodule status allows' 0 Bash "$f" s-q-gitcsub question "git -C /x submodule status"
 check 'a queued question then git -C <dir> commit refuses' 2 Bash "$f" s-q-gitccommit question "git -C /x commit -m x"
 check 'a queued question then git -c <key=value> log refuses' 2 Bash "$f" s-q-gitcc question "git -c core.pager=x log"
+# A quoted program path stays the first word, and a quoted pattern with a pipe splits nothing (2026-12-17).
+check 'a quoted reader script path allows' 0 Bash "$f" s-q-quoted question '"$AGENTS_SHARED/scripts/extract-session-text.py" abc --kinds user --json'
+check 'a quoted reader script path writing --out refuses' 2 Bash "$f" s-q-quoted-out question '"$AGENTS_SHARED/scripts/extract-session-text.py" abc --out /tmp/x'
+check 'a quoted grep pattern with a pipe allows' 0 Bash "$f" s-q-pipe question 'grep -nE "explain|why" notes.md'
+check 'a quoted command name is not a reader' 2 Bash "$f" s-q-quotedrm question '"rm" -f /x/y'
+check 'a quoted substitution is not a reader' 2 Bash "$f" s-q-quotedsub question 'echo "$(touch /x/y)"; "$(touch /x/z)"'
+check 'tmux capture-pane allows' 0 Bash "$f" s-q-tmuxcap question 'tmux capture-pane -p -t x | tail -5'
+check 'tmux kill-server refuses' 2 Bash "$f" s-q-tmuxkill question 'tmux kill-server'
+check 'defaults read allows' 0 Bash "$f" s-q-defr question 'defaults read com.apple.dock tilesize'
+check 'defaults write refuses' 2 Bash "$f" s-q-defw question 'defaults write com.apple.dock tilesize -int 40'
+check 'shasum and mdfind allow' 0 Bash "$f" s-q-sha question 'shasum -a 256 /x/a.pdf; mdfind -name handbook'
+check 'the stop-hook survey script allows' 0 Bash "$f" s-q-survey question 'python3 scripts/survey-stop-hook-refusals.py --days 30 --episodes'
 
 # The transcript lags the conversation: a reply written in the same message as the call reaches the file a moment after
 # the hook starts, and the call is allowed. A reply that never arrives still refuses.
