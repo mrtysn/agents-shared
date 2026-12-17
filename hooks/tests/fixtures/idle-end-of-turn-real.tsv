@@ -14,3 +14,7 @@ c8255760-8f0d-4975-92f2-62fdfb93fecf	3511	pass	sub-agent resumed with SendMessag
 febd9451-1577-4fe8-a9c6-0aac5065db7b	4549	block	"I'll ask all three in my next message" after two Agent calls a hook had refused days earlier
 a2ad047a-a03b-4c83-baf6-08f19d099ad7	4160	block	Nothing left while a picked test run was never started
 feebcbb7-53a4-42db-acc4-b4680e1e43aa	344	pass	slash command queued in an earlier turn, written with no text
+58ef38c9-9aec-4267-ab7a-9a9512c6a4ad	118	pass	plain question answered with a stated limit (didn't read)
+51e9e602-5f36-4aed-9202-0135f37020ea	98	pass	plain question answered with a stated limit (didn't read whole threads)
+1d27ce26-3aed-460f-afc1-40ef32edd9d3	939	pass	plain question answered with a stated limit (couldn't check)
+a2ad047a-a03b-4c83-baf6-08f19d099ad7	9886	block	plain question answered, reply lists its own unfinished work
