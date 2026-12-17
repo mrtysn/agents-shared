@@ -28,10 +28,20 @@ subagents/ folder, the files under its tool-results/ folder, and the copies unde
   - a saved tool result or file copy that matches a pattern, belongs to a call
     under DIR, or is a copy of a file under DIR -> the marker
 
-It never prints a matched string, only counts. It refuses a session that is still
-running (a live pid in <config>/sessions/, or a transcript written in the last
-15 minutes): a running session rewrites its own log, and still holds the text in
-its context. A session with redacted rows may not resume; that is the price.
+  --include-running  also rewrite a session that is still running. Meant for the
+                   session that runs this command on itself, after its context was
+                   compacted and no longer holds the text: a context that still holds
+                   it writes it back with the next summary. Check first that its
+                   process does not keep the transcript open (`lsof -p <pid>` lists
+                   no .jsonl); Claude Code appends by path, so the rewritten file
+                   takes the later rows.
+
+It never prints a matched string, only counts. Without --include-running it refuses
+a session that is still running (a live pid in <config>/sessions/, or a transcript
+written in the last 15 minutes): a running session appends to its own log, and may
+still hold the text in its context. Rows appended to a log while it is being
+rewritten are carried over, not lost. A session with redacted rows may not resume;
+that is the price.
 A local rewrite cannot reach what already left the machine: the text also went to
 the model provider when it was read.
 """
@@ -167,9 +177,9 @@ def blocks(row):
     return [b for b in content if isinstance(b, dict)] if isinstance(content, list) else []
 
 
-def read_rows(path):
+def parse_rows(text):
     rows = []
-    for line in path.read_text(errors="surrogateescape").split("\n"):
+    for line in text.split("\n"):
         try:
             rows.append((line, json.loads(line) if line.strip() else None))
         except ValueError:
@@ -177,9 +187,16 @@ def read_rows(path):
     return rows
 
 
-def write_atomic(path, text):
+def write_atomic(path, text, read_bytes=None):
+    """Replace path with text. read_bytes is how much of the file the text was built
+    from: whatever a running session appended after that is carried over as it is."""
     tmp = path.with_name(path.name + ".redact-tmp")
-    tmp.write_text(text, errors="surrogateescape")
+    data = text.encode("utf-8", "surrogateescape")
+    if read_bytes is not None:
+        with open(path, "rb") as f:
+            f.seek(read_bytes)
+            data += f.read()
+    tmp.write_bytes(data)
     shutil.copymode(path, tmp)
     tmp.replace(path)
 
@@ -208,7 +225,8 @@ def backups_under(rows, red):
 
 
 def redact_log(path, red, apply, extra_ids=()):
-    rows = read_rows(path)
+    data = path.read_bytes()
+    rows = parse_rows(data.decode("utf-8", "surrogateescape"))
     ids = red.flagged_ids([r for _, r in rows if r is not None]) | set(extra_ids)
     out, changed_any = [], False
     for line, row in rows:
@@ -222,7 +240,7 @@ def redact_log(path, red, apply, extra_ids=()):
         else:
             out.append(line)
     if changed_any and apply:
-        write_atomic(path, "\n".join(out))
+        write_atomic(path, "\n".join(out), read_bytes=len(data))
     return ids, backups_under(rows, red)
 
 
@@ -261,6 +279,8 @@ def main():
     ap.add_argument("--under", action="append", default=[], metavar="DIR")
     ap.add_argument("--patterns", metavar="FILE")
     ap.add_argument("--apply", action="store_true", help="rewrite the logs (default: count only)")
+    ap.add_argument("--include-running", action="store_true",
+                    help="also rewrite a session that is still running (see the header for when that is safe)")
     ap.add_argument("--config-dir", default=os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"))
     args = ap.parse_args()
     if not args.under and not args.patterns:
@@ -276,8 +296,9 @@ def main():
             continue
         transcript = found[0]
         why = live_reason(config, sid, transcript)
-        if why:
-            print("%s: refused, %s. Run this after that session has ended." % (sid, why))
+        if why and not args.include_running:
+            print("%s: refused, %s. Run this after that session has ended, or, for the session running "
+                  "this command after a compaction, with --include-running." % (sid, why))
             status = 1
             continue
         red = Redactor(args.under, patterns)

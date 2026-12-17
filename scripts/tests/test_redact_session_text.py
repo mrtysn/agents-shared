@@ -132,6 +132,33 @@ with tempfile.TemporaryDirectory() as tmp:
     live = run(root, patterns, "--apply")
     check("a session with a live pid is refused", live.returncode == 1 and "running" in live.stdout)
     check("and left unchanged", transcript.read_text() == before)
+    check("the refusal names the flag for a session scrubbing itself", "--include-running" in live.stdout)
+    forced = run(root, patterns, "--apply", "--include-running")
+    check("with --include-running the live session is rewritten",
+          forced.returncode == 0 and "redacted" in forced.stdout and NAME not in transcript.read_text())
+
+with tempfile.TemporaryDirectory() as tmp:
+    # A running session appends a row after the log was read and before it is replaced.
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("redact_session_text", SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    root = pathlib.Path(tmp)
+    transcript, side, hist, patterns = build(root)
+    late = json.dumps(row("user", "a row written while the rewrite ran")) + "\n"
+    red = mod.Redactor([PRIVATE], mod.load_patterns(str(patterns)))
+    flagged = red.flagged_ids
+
+    def flag_then_append(rows):
+        with open(transcript, "a") as f:
+            f.write(late)
+        return flagged(rows)
+
+    red.flagged_ids = flag_then_append
+    mod.redact_log(transcript, red, True)
+    after = transcript.read_text()
+    check("a row appended during the rewrite is carried over", after.endswith(late) and after.count(late) == 1)
+    check("and the name is still gone", NAME not in after)
 
 print("%d failed" % len(failures))
 sys.exit(1 if failures else 0)
