@@ -196,7 +196,11 @@ crucial for them to weigh in.
   goes on the next form, never held back for a pile. Opening the form is not the question hook's business: it
   is a page.
 - Record each answer in the user's words: the log line answered, the decisions file, a design marked
-  approved. An answered form's file is kept and the list starts again.
+  approved. An answered form's file is kept and the list starts again. A "go" on a recommendation is recorded as
+  "go" on the recommendation, its wording marked as the orchestrator's: the recommendation's words are never quoted as
+  the user's, never name the decision, and never settle a later question the user was not asked (Dec 17 2026: a "go" on
+  a recommendation worded "every feature kept" was filed as the owner's own quote, two designs closed questions with it,
+  and the owner had to correct the record).
 - Every question says what is needed, why only the user can give it, and what each answer leads to.
   What the documents, vendor docs or this machine can settle is settled, not asked. A task that adds
   machinery, or that costs money or cannot be undone, is approved by a question of its own, never in a batch;
