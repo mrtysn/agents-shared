@@ -164,6 +164,8 @@ choosing to take it up, and a fix is proposed before it is built:
 - The prose-offer refusal of `hooks/refuse-idle-end-of-turn.sh`: a blind review counted 36 of 88
   ending in a hollow line. Not looked at in context; `scripts/replay-stop-hook-refusals.zsh --match
   'offering work'` gives the current set.
-- In this repo, every first `git push` of the session was refused by Claude Code's auto-mode check
-  ("was not told about that repository") and the identical retry passed. That check is Claude Code's,
-  not this repo's; recorded here only so the retry is not mistaken for a real refusal.
+- A `git push` (or commit) run in this repo from a session launched in another repo is refused once by
+  Claude Code's auto-mode check ("was not told about that repository"): it reviews a command with the
+  session's own repository. The refusal text says to repeat the call, `hooks/allow-retry-after-classifier-denial.py`
+  grants the retry, and the retry is reviewed with this repo and passes. Designed behaviour, nothing to
+  fix; launching the session in the repo it pushes avoids it.
