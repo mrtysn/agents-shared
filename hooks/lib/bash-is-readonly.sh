@@ -8,13 +8,23 @@
 # and spaces taken out, so a quoted program path stays the command's first word and a pattern like "a|b" splits
 # nothing. The rest is split into simple commands, and each one's first word (after env assignments and cd) must be a
 # known reader. Anything unknown counts as changing.
+# A command substitution, $(…) or backticks, quoted or not, runs its own command: that command is checked too.
 # 2026-12-17: dropping quoted strings whole made `"$AGENTS_SHARED/scripts/extract-session-text.py" <id>` read as a
 # command named by the id, and a quoted grep pattern with a pipe split one reader into two; of 91 refusals of a call
-# after a mid-turn message in 30 days, many were reads the checker could not place.
+# after a mid-turn message in 30 days, many were reads the checker could not place. `echo "$(touch x)"` and
+# `echo $(touch x)` also passed as reads, since a substitution's command was never looked at.
+QUOTES_TO_WORDS='
+    s{\x27([^\x27]*)\x27|"([^"]*)"}{
+        my ($q, @subs) = (defined $1 ? $1 : $2);
+        if (!defined $1) { push @subs, $1 while $q =~ s/\$\(([^()]*)\)//; push @subs, $1 while $q =~ s/`([^`]*)`//; }
+        $q =~ s/[&|;<>()`]//g; $q =~ s/\s+/_/g;
+        "Q$q" . join("", map { " ; $_ ; " } @subs)
+    }ge;
+    s/\$\(/ ; /g; s/`/ ; /g; s/\)/ ; /g;'
 bash_is_readonly() {
     local cmd=$1 stripped seg w sub
     [ -n "$cmd" ] || return 0
-    stripped=$(printf '%s' "$cmd" | perl -pe 's/'"'"'([^'"'"']*)'"'"'|"([^"]*)"/my $q = defined $1 ? $1 : $2; $q =~ s#[&|;<>()`]##g; $q =~ s#\s+#_#g; "Q$q"/ge')
+    stripped=$(printf '%s' "$cmd" | perl -pe "$QUOTES_TO_WORDS")
     # output redirection to a file (not /dev/null or an fd copy) changes state
     stripped=$(printf '%s' "$stripped" | sed -E 's#[0-9]*>&[0-9-]+##g; s#&>>?[[:space:]]*/dev/null##g; s#[0-9]*>>?[[:space:]]*/dev/null##g')
     case "$stripped" in *\>*) return 1 ;; esac
