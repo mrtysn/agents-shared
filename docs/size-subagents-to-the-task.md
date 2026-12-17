@@ -82,6 +82,9 @@ costs a brief, a report and a context of its own.
   - direction the user gave, or asked this session to pass on, quoted and marked as theirs;
   - the repo's rules by pointer (its `CLAUDE.md`, its design doc), never restated or selected;
   - each fact with its source, or marked unverified;
+  - an artifact by its path and what it is (a banner, a card, a page), never by what this session
+    takes it to mean to the user (settled, final, the identity, the starting point); such a word goes
+    in only as the user's own, quoted;
   - the repo root and the artifacts at issue, not a reading list chosen by this session;
   - the operating limits: where files go, what it may not change, window and sizing rules.
 
@@ -124,6 +127,11 @@ option count) and a reading list that pointed at the page's particle code; the s
 and the user rejected all five cards. A blind review found the brief already quoted the user, so a
 rule against "direction" alone would not have caught it; what steered was unattributed direction. 48
 typed prompts in 30 days named a spawn or a sub-agent, so the nudge fires about 1.6 times a day.
+
+Same day, same repo: a later brief called the owner's X banner "the owner's settled visual identity"
+and "your starting point", words the owner had never used; the designer copied the banner into the
+card. The status words passed as facts, so the bullet now keeps an artifact's meaning to the user out
+unless quoted.
 
 The same constraint typed by hand onto prompts, Sep–Oct 2026:
 
