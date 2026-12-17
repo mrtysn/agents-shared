@@ -148,3 +148,21 @@ Session d1d94b44-5768-4238-a716-8ca446039612.
   in how that match treats heredoc bodies.
 - `scripts/extract-session-text.py` does not expose `stop_hook_summary` rows, so hook timings were
   read from the transcripts with grep. The fix belongs in that reader.
+
+## Stop-hook survey of 2026-12-17: still open (pointers, not fixes)
+
+Session feebcbb7-53a4-42db-acc4-b4680e1e43aa surveyed 363 Stop-hook refusals over 30 days and fixed
+the defects in 98599d8, 440eece, 2f30518, bbef2de and e135e18. The owner kept the
+"Nothing left" line required and shelved a model-judged Stop check (result in the header of
+`scripts/trial-stop-judge.py`). Left open:
+
+- Trigger 4 of `hooks/refuse-requested-content-before-tool-call.sh` cannot see a reply written in the
+  same message as the tool call: 23 of its 91 refusals in 30 days came after such a reply, and the
+  three one-second re-reads did not catch it. The fix belongs in that trigger (a PreToolUse hook sees
+  no text of the message it runs in), or in its refusal text, which could say the retry will pass.
+- The prose-offer refusal of `hooks/refuse-idle-end-of-turn.sh`: a blind review counted 36 of 88
+  ending in a hollow line. Not looked at in context; `scripts/replay-stop-hook-refusals.zsh --match
+  'offering work'` gives the current set.
+- In this repo, every first `git push` of the session was refused by Claude Code's auto-mode check
+  ("was not told about that repository") and the identical retry passed. That check is Claude Code's,
+  not this repo's; recorded here only so the retry is not mistaken for a real refusal.
