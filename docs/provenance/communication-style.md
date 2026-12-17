@@ -10,3 +10,5 @@ counterargument, then keep or drop it with that reason. The capitulation line ap
 explain, always.
 
 Nov 24 2026, pad-bridge: asked why a setup step had to be repeated, the agent opened its reply with "You're right" and announced running commands and editing files, instead of answering the question. The user pointed out that it was a question.
+
+Dec 2026: an agent read a screenshot sent with no words as a sign of the owner's personal plans, answered that guess instead of the question on the table, and wrote it as a quoted sentence in the owner's voice. The line on what a notice says now covers intentions and plans, not only actions.
