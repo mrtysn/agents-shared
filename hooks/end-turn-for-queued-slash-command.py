@@ -33,9 +33,30 @@ ASKS_TO_TYPE_SLASH = re.compile(r"\b(?:type|run|enter)s?\s+`?(/[a-z][\w:-]*)(?![
 # used once it exists (an option proposing to build it), not a step asked of the user now
 # (2026-12-09: an option "You'd type /draft-message-for-user in any session" was refused).
 MODAL_BEFORE = re.compile(r"(?:'d|'ll|\b(?:would|will|can|could))\s+$", re.I)
+# "Run /x" with no "you" before it is the agent offering to start x itself, which is fine when x is a skill or
+# command it can call with the Skill tool (2026-12-17: an option "Run /pattern-discovery-agent-fix for this case"
+# was refused, and the agent then handed the user a skill it could have started). "type" and "enter" stay refused.
+AGENT_VERB = re.compile(r"^run", re.I)
+YOU_BEFORE = re.compile(r"\byou\b[\w' ]{0,12}$", re.I)
 
 
-def slash_asked_for(tool_input):
+def agent_can_start(name, cwd):
+    """True when /name is a skill or command the agent can call with the Skill tool: found in the config folder
+    or the session's project .claude/, and not marked disable-model-invocation."""
+    config = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+    roots = [config] + ([os.path.join(cwd, ".claude")] if cwd else [])
+    for root in roots:
+        for path in (os.path.join(root, "skills", name, "SKILL.md"), os.path.join(root, "commands", name + ".md")):
+            try:
+                with open(path, encoding="utf-8") as fh:
+                    head = fh.read(2000)
+            except OSError:
+                continue
+            return not re.search(r"^disable-model-invocation:\s*true\b", head, re.M)
+    return False
+
+
+def slash_asked_for(tool_input, cwd=""):
     """The slash command an AskUserQuestion asks the user to type, or None."""
     texts = []
     for q in (tool_input or {}).get("questions") or []:
@@ -44,8 +65,13 @@ def slash_asked_for(tool_input):
             texts += [str(o.get("label", "")), str(o.get("description", ""))]
     text = "\n".join(texts)
     for m in ASKS_TO_TYPE_SLASH.finditer(text):
-        if not MODAL_BEFORE.search(text[max(0, m.start() - 12):m.start()]):
-            return m.group(1)
+        before = text[max(0, m.start() - 24):m.start()]
+        if MODAL_BEFORE.search(before[-12:]):
+            continue
+        if AGENT_VERB.match(m.group(0)) and not YOU_BEFORE.search(before) \
+                and agent_can_start(m.group(1).lstrip("/"), cwd):
+            continue
+        return m.group(1)
     return None
 
 
@@ -69,9 +95,12 @@ def main():
     data = json.load(sys.stdin)
     path = data.get("transcript_path") or ""
     if data.get("hook_event_name") == "PreToolUse" and data.get("tool_name") == "AskUserQuestion":
-        cmd = slash_asked_for(data.get("tool_input"))
+        cmd = slash_asked_for(data.get("tool_input"), data.get("cwd") or "")
         if cmd:
-            reason = (f"Not as a question: this asks the user to type `{cmd}`. Their answer reaches you before "
+            reason = (f"Not as a question: this asks the user to type `{cmd}`. First check your own skill list: if "
+                      f"`{cmd}` is a skill you can call with the Skill tool, word the option as your own action "
+                      f"(\"I start the {cmd.lstrip('/')} skill\") and ask again. Only the user can type it otherwise, "
+                      f"and their answer reaches you before "
                       f"the command runs, because Claude Code runs a typed slash command only once your turn ends. "
                       f"End the turn in text asking them to type `{cmd}`, and continue when its output appears "
                       f"in the conversation. If `{cmd}` is a file path and not a command, reword the question so the "

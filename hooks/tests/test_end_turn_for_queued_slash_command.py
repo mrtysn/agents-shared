@@ -102,6 +102,32 @@ r = run([], "PreToolUse", "AskUserQuestion",
         {"questions": [{"question": "You'd type /a later, but first type /reload-plugins.\n\nGo on?", "options": []}]})
 check("a modal on one mention does not hide a real ask beside it",
       r and r["permissionDecision"] == "deny" and "/reload-plugins" in r["permissionDecisionReason"])
+# "Run /x" where x is a skill the agent can start itself passes; unknown, user-only, "you run" and "type" stay refused.
+CONFIG, PROJECT = tempfile.mkdtemp(), tempfile.mkdtemp()
+for root, name, extra in ((CONFIG, "fake-skill", ""), (os.path.join(PROJECT, ".claude"), "fake-proj-skill", ""),
+                          (CONFIG, "fake-user-only", "disable-model-invocation: true\n")):
+    os.makedirs(os.path.join(root, "skills", name))
+    with open(os.path.join(root, "skills", name, "SKILL.md"), "w") as fh:
+        fh.write(f"---\nname: {name}\ndescription: x\n{extra}---\nbody\n")
+
+
+def ask(description):
+    payload = {"hook_event_name": "PreToolUse", "tool_name": "AskUserQuestion", "transcript_path": "", "cwd": PROJECT,
+               "tool_input": {"questions": [{"question": "Next?", "options": [
+                   {"label": "Go (Recommended)", "description": description}, {"label": "Stop here", "description": "x"}]}]}}
+    out = subprocess.run([sys.executable, "-I", HOOK], input=json.dumps(payload), text=True, capture_output=True,
+                         env={**os.environ, "XDG_CACHE_HOME": CACHE, "CLAUDE_CONFIG_DIR": CONFIG}).stdout
+    return json.loads(out)["hookSpecificOutput"] if out.strip() else None
+
+
+check("run /x for a skill in the config folder passes", ask("Run /fake-skill for this case.") is None)
+check("run /x for a skill of the project passes", ask("Run /fake-proj-skill now.") is None)
+check("run /x for a user-only skill is refused", (ask("Run /fake-user-only") or {}).get("permissionDecision") == "deny")
+check("run /x for an unknown name is refused", (ask("Run /not-installed") or {}).get("permissionDecision") == "deny")
+check("you run /x is refused", (ask("then you run /fake-skill") or {}).get("permissionDecision") == "deny")
+check("type /x is refused even for an agent skill", (ask("type /fake-skill") or {}).get("permissionDecision") == "deny")
+check("the refusal says to check the skill list first",
+      "First check your own skill list" in (ask("Run /not-installed") or {}).get("permissionDecisionReason", ""))
 check("an unreadable transcript fails open",
       subprocess.run([sys.executable, "-I", HOOK], input="{", text=True, capture_output=True).returncode == 0)
 
