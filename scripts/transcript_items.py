@@ -13,6 +13,8 @@ content block, in transcript order:
   input       the call's input dict, on calls and on sub-agent/question calls
   delivered   on USER(queued) rows: True once Claude Code has folded the message into the turn
               (or run it at the turn's end), False while it still waits in the queue
+  delivered_line  on USER(queued) rows: the transcript line of that delivery (the queue's remove or
+              dequeue record), or None while it waits; rows before it were written before the model saw it
 
 plus entry-level fields every item carries: session, project, time, cwd, line,
 sidechain, meta, origin, api_error, and for user/assistant entries entry_type
@@ -225,7 +227,8 @@ def items(path, project="", session=None, want=None):
                 # `remove` record, so the replay supplies it when the enqueue has none.
                 entry = queue.get(line_no) or {}
                 yield item("user", "USER(queued)", d.get("content") or entry.get("content", ""),
-                           delivered=entry.get("state") in ("removed", "dequeued"))
+                           delivered=entry.get("state") in ("removed", "dequeued"),
+                           delivered_line=entry.get("delivered_line"))
             if t == "attachment" and want is not None and "attachments" in want:
                 yield from attachments(d.get("attachment") or {}, item)
             if t not in ("user", "assistant"):
@@ -316,11 +319,13 @@ def replay_queue(path):
                 if waiting:
                     bare = waiting.pop(0)
                     bare["state"] = "dequeued"
+                    bare["delivered_line"] = line_no
                     if bare["content"]:
                         bare = None
             elif op == "remove":
                 for i, e in enumerate(waiting):
                     if _queue_key(e["content"]) == _queue_key(content):
+                        e["delivered_line"] = line_no
                         waiting.pop(i)["state"] = "removed"
                         break
                 else:
@@ -329,6 +334,7 @@ def replay_queue(path):
                     for i, e in enumerate(waiting):
                         if not e["content"]:
                             e["content"] = content.strip()
+                            e["delivered_line"] = line_no
                             waiting.pop(i)["state"] = "removed"
                             break
     return entries
