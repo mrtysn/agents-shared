@@ -31,6 +31,12 @@ a numbered step. A three-item verified list beats a five-item list that loses tw
 next turn. Retracting a step the user has already started planning against is
 worse than never offering it.
 
+**A remedy that removes, resets or replaces what the user is trying to use is the
+last step, never the first.** "It does nothing" is diagnosed from what can be read
+(the app's presence, its logs, the device) or asked (which device), and the user's
+goal is to make the thing work. Deleting or swapping it is offered only once the
+diagnosis shows it cannot work.
+
 ## Verify before excluding
 
 **"X does not have Y" is a claim, and it needs reading, not a failed lookup.** An
