@@ -148,21 +148,20 @@ Session d1d94b44-5768-4238-a716-8ca446039612.
 - `scripts/extract-session-text.py` does not expose `stop_hook_summary` rows, so hook timings were
   read from the transcripts with grep. The fix belongs in that reader.
 
-## Stop-hook survey of 2026-12-17: still open (pointers, not fixes)
+## Stop-hook survey of 2026-12-17 (pointers, not fixes)
 
 Session feebcbb7-53a4-42db-acc4-b4680e1e43aa surveyed 363 Stop-hook refusals over 30 days and fixed
-the defects in 98599d8, 440eece, 2f30518, bbef2de and e135e18. The owner kept the
-"Nothing left" line required and shelved a model-judged Stop check (result in the header of
-`scripts/trial-stop-judge.py`). Left open; none of these was picked for work, so each waits on the owner
-choosing to take it up, and a fix is proposed before it is built:
+the defects it found (98599d8, 440eece, 2f30518, bbef2de, e135e18, af90a23, 6992006, 5081ed8). The owner
+kept the "Nothing left" line required and shelved a model-judged Stop check (result in the header of
+`scripts/trial-stop-judge.py`). Trigger 4 now lets the first work call after a mid-turn message pass when
+it cannot see the call's own message (6992006). Still open, each waiting on the owner choosing to take it
+up:
 
-- Trigger 4 of `hooks/refuse-requested-content-before-tool-call.sh` cannot see a reply written in the
-  same message as the tool call: 23 of its 91 refusals in 30 days came after such a reply, and the
-  three one-second re-reads did not catch it. The fix belongs in that trigger (a PreToolUse hook sees
-  no text of the message it runs in), or in its refusal text, which could say the retry will pass.
-- The prose-offer refusal of `hooks/refuse-idle-end-of-turn.sh`: a blind review counted 36 of 88
-  ending in a hollow line. Not looked at in context; `scripts/replay-stop-hook-refusals.zsh --match
-  'offering work'` gives the current set.
+- The prose-offer refusal of `hooks/refuse-idle-end-of-turn.sh` still refuses 65 of 85 past cases; about
+  41 of 48 read were right. The class it leaves alone: 27 refusals that ended in text only (a wait the
+  user set, an offer the agent then dropped). Not yet read as a group.
+- One prose-offer refusal fired after the user's typed reply was itself a question, a case the hook's
+  header says passes (investigator's row 41 of the 2026-12-17 replay; not reproduced yet).
 - A `git push` (or commit) run in this repo from a session launched in another repo is refused once by
   Claude Code's auto-mode check ("was not told about that repository"): it reviews a command with the
   session's own repository. The refusal text says to repeat the call, `hooks/allow-retry-after-classifier-denial.py`
