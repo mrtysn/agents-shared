@@ -135,8 +135,7 @@ Counts cover two weeks and were judged from short excerpts. Session
 d1d94b44-5768-4238-a716-8ca446039612.
 
 - `hooks/note-unrecorded-setting-fix.sh`: 2 of 3 refusals judged wrong (no setting had changed).
-- `hooks/refuse-idle-end-of-turn.sh`, the unretried auto-mode denial refusal (3 of 3 judged wrong)
-  and the drafts-named closing line refusal (3 of 4). Not re-run against the current code.
+- `hooks/refuse-idle-end-of-turn.sh`, the drafts-named closing line refusal (3 of 4). Not re-run against the current code.
 
 ## Trips met in a work session on 2026-12-16 (pointers, not fixes)
 

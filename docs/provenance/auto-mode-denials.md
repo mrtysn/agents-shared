@@ -14,3 +14,10 @@ agent", a mechanism it had never seen. A plain push then passed on the first try
 A blind review found no rule, doc or hook that mentioned auto-mode denials, and judged a
 Stop-hook guard on `Your steps:` lists the wrong layer: it would fire after the false belief
 had formed, and would not have stopped the invented explanation.
+
+2026-12-18: a session bundled a tool install and a probe, neither asked for, into one command,
+and auto mode denied it. A Stop-hook check added on 2026-12-07 told it to run the command again,
+while the denial text said not to get the action done in smaller steps. A blind review read all
+four refusals that check had made: three were for calls nobody had asked for, one had already
+been retried under another tool name. The check was removed, since it cannot tell a needed
+command from an unneeded one, and the rule now asks that first.

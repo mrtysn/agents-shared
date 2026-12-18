@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-# DESC: PermissionDenied hook — lets the agent retry an auto-mode denial once, so it splits the command instead of handing the step to the user
+# DESC: PermissionDenied hook — lets the agent retry an auto-mode denial once; claude/rules/auto-mode-denials.md says when to
 """Let an auto-mode denial be retried once.
 
 A denial from the auto-mode classifier judges one command for the reason it states
-(claude/rules/auto-mode-denials.md). An agent that reads it as "agents may not do this" hands the
-step to the user instead: it bundled two steps, one of them was refused, and neither was tried
-again. This hook answers the first denial of each distinct command in a session with
-`retry: true`, so Claude Code tells the model it may retry: it removes what the reason names (a
-bundled step, a dropped quote) and runs the rest on its own. The classifier judges the retry
-again; nothing is reversed here. The same command denied again gets no retry: that one goes to
-the user, with the denial quoted.
+(claude/rules/auto-mode-denials.md). An agent that reads it as "agents may not do this" hands a
+step the task needs to the user instead. This hook answers the first denial of each distinct
+command in a session with `retry: true`, so Claude Code tells the model it may retry. The rule
+says when to: only a command the task needs, without what the user did not ask for, never the
+refused part done another way. The classifier judges the retry again; nothing is reversed here.
+The same command denied again gets no retry.
 
 Once per command per session, marked by a hash under
 ${XDG_CACHE_HOME:-~/.cache}/agents-shared/allow-retry-after-classifier-denial/. Fails open: any
