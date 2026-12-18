@@ -67,7 +67,10 @@ accurate it is.
    A typed answer is read in the order the asking-for-decisions rule gives. One that asks
    something (explain, why, show) leaves the decision open: answer it in plain text as the
    last text of a turn with no tool call, whose last line names the decision still open, and
-   ask the decision again, rewritten with what was learned, in a later turn. One that disputes
+   ask the decision again, rewritten with what was learned, in a later turn. First start every
+   pick the same round settled: spawn it as a background agent, or begin it, and only then write
+   the answer as the last text. A pick waits on another question only when its own option text
+   says so. An option of one question is never the precondition for another question's picks. One that disputes
    the question ("false premise", "none of these") leaves it open too: re-ask it corrected in
    the same turn, from the user's correction or naming the premise at fault.
    While an agent or a background command this session started is still running, ask
@@ -121,7 +124,9 @@ accurate it is.
    as still open, with what is being corrected. Then carry out the chosen actions that belong to this session's work, picked items in
    the session's listed order, without waiting for another message. A pick is an
    instruction, and the user already chose. Outward-facing or irreversible actions were
-   themselves the question, so an explicit pick of one is the confirmation.
+   themselves the question, so an explicit pick of one is the confirmation. A pick not
+   started this turn is named, with the reason, in every later closing reply until it is done
+   or called off.
 
 ## When there is nothing to ask
 

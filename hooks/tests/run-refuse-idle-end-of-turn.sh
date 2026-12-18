@@ -154,6 +154,11 @@ fi
 check "Nothing left, picked work never started"       block false "$(prompt 'what next?')" "$(ask)" "$(answered 'Build it')" "$(say 'Starting.')" "$(prompt 'why that way?')" "$(say 'Because.')" "$(prompt 'and the reply')" "$(bash_call 1)" "$(say 'Nothing left: the reply is drafted.')"
 check "same, the last prompt a plain question"        block false "$(prompt 'what next?')" "$(ask)" "$(answered 'Build it')" "$(say 'Starting.')" "$(prompt 'the comments go to linear maybe?')" "$(bash_call 1)" "$(say $'Yes, the comments belong on the issue, next to the table they discuss.\n\nNothing left: the comment is drafted.')"
 check "Nothing left, picked work edited, not named"   block false "$(prompt 'what next?')" "$(ask)" "$(answered 'Build it')" "$(call toolu_e Edit '{"file_path":"/tmp/x","old_string":"a","new_string":"b"}')" "$(result toolu_e ok)" "$(prompt 'and the reply')" "$(bash_call 1)" "$(say 'Nothing left: built, and the reply is drafted.')"
+# Steps for the user, or an answered question, after a pick that the reply never mentions (2026-12-18: three picks
+# sat unstarted while later turns answered a question and handed over merge steps).
+check "Your steps after a pick, pick not named"       block false "$(prompt 'what next?')" "$(ask)" "$(answered 'Build it')" "$(say 'Noted.')" "$(prompt 'walk me through the merge')" "$(bash_call 1)" "$(say $'Ready.\n\nYour steps:\n1. Open the PR.\n2. Click merge.')"
+check "Your steps after a pick, pick named"           pass  false "$(prompt 'what next?')" "$(ask)" "$(answered 'Build it')" "$(say 'Noted.')" "$(prompt 'walk me through the merge')" "$(bash_call 1)" "$(say $'Build it: running in a background agent.\n\nYour steps:\n1. Open the PR.\n2. Click merge.')"
+check "Your steps with no pick before"                pass  false "$(prompt 'walk me through the merge')" "$(bash_call 1)" "$(say $'Ready.\n\nYour steps:\n1. Open the PR.\n2. Click merge.')"
 check "Nothing left after the user picked Stop here"  pass  false "$(prompt 'what next?')" "$(ask)" "$(answered 'Stop here')" "$(prompt 'and the reply')" "$(bash_call 1)" "$(say 'Nothing left: the reply is drafted.')"
 check "Nothing left, pick four prompts back"          pass  false "$(prompt 'what next?')" "$(ask)" "$(answered 'Build it')" "$(prompt 'a')" "$(say 'A.')" "$(prompt 'b')" "$(say 'B.')" "$(prompt 'c')" "$(bash_call 1)" "$(say 'Nothing left: c is answered.')"
 check "Nothing left, typed answer, not a pick"        pass  false "$(prompt 'what next?')" "$(ask)" "$(answered 'what does this ask')" "$(prompt 'and the reply')" "$(bash_call 1)" "$(say 'Nothing left: the reply is drafted.')"
@@ -172,7 +177,9 @@ check "two picks, both named"                              pass  false $BOTH "$(
 check "two picks, one named"                               block false $BOTH "$(bash_call 1)" "$(say $'Write the changelog: done.\n\n'$DONE_LINE)"
 check "a close straight after the answer, pick not named" block false $PICKED "$(say $DONE_LINE)"
 check "a close straight after the answer, pick named"     pass  false $PICKED "$(say $'Build it: done.\n\n'$DONE_LINE)"
-check "a plain reply straight after the answer"            pass  false $PICKED "$(say 'Starting on it.')"
+# Saying a pick is started, with no call that starts it and without naming it, is the 2026-12-18 failure.
+check "a plain reply straight after the answer"            block false $PICKED "$(say 'Starting on it.')"
+check "a plain reply straight after the answer, pick named" pass false $PICKED "$(say 'Build it: starting on it next.')"
 check "pick named only before a tool call"                 block false $PICKED "$(say 'Build it: done.')" "$(bash_call 1)" "$(say $DONE_LINE)"
 check "pick done through an agent, not named"              block false $PICKED "$(spawn 1)" "$(agent_notify 1)" "$(say $DONE_LINE)"
 check "pick done through a command, not named"             block false $PICKED "$(call toolu_h Bash '{"command":"cat > notes.md <<EOF\nhi\nEOF"}')" "$(result toolu_h ok)" "$(say $DONE_LINE)"

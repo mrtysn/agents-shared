@@ -259,8 +259,10 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
       # that line still has to account for what was just picked.
       elif $a >= 0 and $workAfterAsk == 0 then
         # The "Nothing left" line is cut from $scan, so a waiting line written as that line is read here.
-        if ($lastLine | test("(waits?|waiting) (for|on) your (word|go|call|ok)|on your (word|go-ahead|say-so)"; "i")) then "pass" else $closing end
-      elif ($text | test("(^|\\n)[ \\t*_>#-]*your steps\\b[^\\n]*\\n(\\s*\\n)*[ \\t]*1[.)][ \\t]+\\S"; "i")) then "pass"
+        if ($lastLine | test("(waits?|waiting) (for|on) your (word|go|call|ok)|on your (word|go-ahead|say-so)"; "i")) then "pass"
+        elif $closing == "pass" then "pickcheck" else $closing end
+      # Steps for the user end the turn, but options the user picked still have to be accounted for in that reply.
+      elif ($text | test("(^|\\n)[ \\t*_>#-]*your steps\\b[^\\n]*\\n(\\s*\\n)*[ \\t]*1[.)][ \\t]+\\S"; "i")) then "pickcheck"
       # Drafts for the user, written as the last text on purpose: the turn ends on them.
       elif $skill and ($lastLine | test("^\\s*```\\s*$")) and ($text | [ scan("(?:^|\\n)[ \\t]*```") ] | length % 2 == 0)
            and ($text | fences | last // null | . != null and draftblock($skill)) then "pass"
@@ -301,6 +303,11 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
 DRAFTS=0
 if [[ $VERDICT == *$'\001drafts' ]]; then DRAFTS=1; VERDICT=${VERDICT%$'\001drafts'}; fi
 [[ -n $VERDICT && $VERDICT != pass ]] || exit 0
+# A reply that answers a question with no work after it, or ends on steps under "Your steps:", is judged against the
+# picks the same way (2026-12-18: three picks from one round sat unstarted while later turns answered a question and
+# handed over merge steps; every one of those turns passed, since only a "Nothing left" line was checked).
+PICKCHECK=0
+if [[ $VERDICT == pickcheck ]]; then PICKCHECK=1; VERDICT=nothingLeft; fi
 # A "Nothing left" line is judged against what the user picked: every option chosen in a question answered within the
 # last three typed prompts has to be named in the closing reply (the text after the turn's last tool call), so the reply
 # says what became of it. Named means the option's label is in the reply, or at least 0.6 of the label's words of three
@@ -352,7 +359,8 @@ elif [[ $VERDICT == closed* ]]; then
   REASON="The user just answered a question, and your reply poses another choice in prose (\"$PHRASE\"). That decision is closed: do not ask it again, reworded or not. Reword the line as a plain statement and end the turn in text, or, if something different is genuinely open, ask only that with AskUserQuestion (claude/rules/end-every-turn-with-a-next-step.md)."
 elif [[ $VERDICT == picked* ]]; then
   IFS=$'\t' read -r _ WHEN LABELS <<< "$VERDICT"
-  REASON="Your closing 'Nothing left' line says nothing is left, but at ${WHEN:-an earlier turn} the user picked \"$LABELS\" and this reply does not say what became of it (claude/rules/end-every-turn-with-a-next-step.md). A close after a pick lists each picked option with its state: done, or not done and why. If that work is still open and you can do it, do it now, or start it in the background and say so. Otherwise add only the missing list and the closing line: this pick is not refused again."
+  if (( PICKCHECK )); then OPENER="Your reply ends the turn"; else OPENER="Your closing 'Nothing left' line says nothing is left"; fi
+  REASON="$OPENER, but at ${WHEN:-an earlier turn} the user picked \"$LABELS\" and this reply does not say what became of it (claude/rules/end-every-turn-with-a-next-step.md). A close after a pick lists each picked option with its state: done, or not done and why. If that work is still open and you can do it, do it now, or start it in the background and say so. Otherwise add only the missing list and the closing line: this pick is not refused again."
 elif [[ $VERDICT == undone ]]; then
   REASON="Your closing 'Nothing left' line itself names something undone, blocked or refused, so it is not a closing line (claude/rules/end-every-turn-with-a-next-step.md). Do the undone part now if you can; if a hook or the user's own step blocks it, say that in one plain line without 'Nothing left', and ask with AskUserQuestion only if a decision is open."
 elif [[ $VERDICT == offerRejected* ]]; then
