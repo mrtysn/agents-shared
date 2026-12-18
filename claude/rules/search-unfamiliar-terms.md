@@ -15,6 +15,10 @@ result there is not an answer.
 3. Then answer the user's actual question, with what the term means stated in a clause.
 4. Ask the user only if two searches still leave the term unresolved, and say what
    the searches returned.
+5. A name on something in front of the user (an icon, a window, a menu, a file on
+   their machine or device) is looked up where it lives first: read the screen or
+   folder, and ask which device it is on. A web query for it never adds a platform
+   or product type the user did not state ("app", "iPhone").
 
 Searching is read-only and this rule overrides the habit of stopping at "I don't
 know what X is". Third-party blogs are often affiliated with what they describe;
