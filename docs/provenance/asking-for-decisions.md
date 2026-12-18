@@ -16,3 +16,11 @@ walk-me-through skill had been invoked earlier in the session and was in context
 here to the end" and "give the remaining steps" were too vague to stop the patch. A review found the
 loaded rule silent on it, so the rule now says anything the user is to act on stands alone and is
 reissued whole from where the user is, and the skill's step 7 says the same in specific words.
+
+## A step that only needed a yes
+
+Dec 18 2026: an agent needed a picture from a page behind the user's login. The account-traffic rule
+says never to open such a page unprompted, so it wrote the save out under `Your steps:` and, asked
+what blocked it, named the words the user could type to allow it. It never asked. The steps
+paragraph gave "a click" as an example and forbade a question, and nothing said that a missing
+permission is not a missing ability. The rule now says to ask for the yes.
