@@ -67,6 +67,37 @@ check block "$CLEAN" "git checkout ."
 
 # A tree the hook cannot see.
 check block "$CLEAN" "git -C $DIRTY switch other"
+
+# A literal -C path is followed like a cd: the switch is judged in that tree.
+check pass  "$ELSEWHERE" "git -C $CLEAN switch other"
+check pass  "$TMP" "git -C clean switch other"
+check pass  "$ELSEWHERE" "git -C $TMP -C clean switch other"
+check block "$ELSEWHERE" "git -C $CLEAN switch -q other"
+check block "$ELSEWHERE" "git -C $CLEAN switch nosuch"
+check block "$ELSEWHERE" "git -C $UNTRACKED switch other"
+check block "$ELSEWHERE" "git -C \$REPO switch other"
+check block "$ELSEWHERE" "git -C $TMP/does-not-exist switch other"
+check block "$ELSEWHERE" "git --git-dir=$CLEAN/.git switch other"
+check block "$ELSEWHERE" "git -C $CLEAN --work-tree=$CLEAN switch other"
+
+# A refusal names what it found, and says nothing about discarding work.
+reason_of() {
+    jq -n --arg c "$2" --arg cwd "$1" '{tool_name: "Bash", cwd: $cwd, tool_input: {command: $c}}' \
+        | "$HOOK" 2>&1 >/dev/null || true
+}
+reason_has() {
+    local text
+    text=$(reason_of "$1" "$2")
+    total=$((total + 1))
+    if [[ "$text" != *"$3"* || "$text" == *"discards uncommitted work"* ]]; then
+        failed=$((failed + 1))
+        printf 'FAIL  reason for [%s] lacks "%s" or says it discards work: %s\n' "$2" "$3" "$(printf '%s' "$text" | head -1)"
+    fi
+}
+reason_has "$ELSEWHERE" "git -C $DIRTY switch other" "uncommitted changes"
+reason_has "$ELSEWHERE" "git -C $CLEAN switch -q other" "no flags"
+reason_has "$ELSEWHERE" "git -C $CLEAN switch nosuch" "nosuch is not a local branch"
+reason_has "$ELSEWHERE" "git -C \$REPO switch other" "cannot resolve"
 check block "$ELSEWHERE" "cd \$REPO && git switch other"
 check block "$ELSEWHERE" "git switch other"
 

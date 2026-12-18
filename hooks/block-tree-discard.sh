@@ -79,20 +79,57 @@ is_single_tracked_file() {
 CWD_KNOWN=1
 
 # A switch is safe when it can neither lose work nor move anyone else's: one
-# argument naming an existing local branch, no flags, a clean tree.
+# argument naming an existing local branch, no flags, a clean tree. It is judged
+# in the tree it runs in: the current directory, or a literal `git -C <dir>`
+# (REL_DIR). Why it was refused is left in SWITCH_REASON for the message.
+SWITCH_REASON=""
 switch_is_safe() {
     local relocated=$1
     shift
-    [ "$relocated" = "0" ] && [ "$CWD_KNOWN" = "1" ] || return 1
-    [ $# -eq 1 ] || return 1
+    if [ "$CWD_KNOWN" != "1" ]; then
+        SWITCH_REASON="a cd earlier in the command goes somewhere the hook cannot follow"; return 1
+    fi
+    local dir=.
+    if [ "$relocated" = "1" ]; then
+        if [ -z "$REL_DIR" ]; then
+            SWITCH_REASON="git -C, --git-dir or --work-tree with a path the hook cannot resolve; cd into the repo and switch there"; return 1
+        fi
+        dir=$REL_DIR
+    fi
+    local arg
+    for arg in "$@"; do
+        case "$(unquote "$arg")" in
+            -*) SWITCH_REASON="it takes no flags (got $(unquote "$arg"))"; return 1 ;;
+        esac
+    done
+    if [ $# -ne 1 ]; then
+        SWITCH_REASON="it takes exactly one argument, the branch (got: ${*:-none})"; return 1
+    fi
     local target
     target=$(unquote "$1")
     case "$target" in
-        ""|-*) return 1 ;;
+        "") SWITCH_REASON="no branch named"; return 1 ;;
+        -*) SWITCH_REASON="it takes no flags (got $target)"; return 1 ;;
     esac
-    git rev-parse --git-dir >/dev/null 2>&1 || return 1
-    git show-ref --verify --quiet "refs/heads/$target" || return 1
-    [ -z "$(git status --porcelain 2>/dev/null)" ]
+    if ! git -C "$dir" rev-parse --git-dir >/dev/null 2>&1; then
+        SWITCH_REASON="$dir is not a git repository"; return 1
+    fi
+    if ! git -C "$dir" show-ref --verify --quiet "refs/heads/$target"; then
+        SWITCH_REASON="$target is not a local branch there"; return 1
+    fi
+    local dirty
+    dirty=$(git -C "$dir" status --porcelain 2>/dev/null | head -3 | sed 's/^...//' | paste -sd, -)
+    if [ -n "$dirty" ]; then
+        SWITCH_REASON="the tree has uncommitted changes, other sessions' possibly ($dirty)"; return 1
+    fi
+    return 0
+}
+
+# A switch refused: the reason is what the check found, and nothing is said about
+# discarding work, since a switch refused here would have discarded nothing.
+deny_switch() {
+    echo "BLOCKED: git $1 refused: $SWITCH_REASON. To build or test another commit, use git worktree add --detach <dir> <commit>." >&2
+    exit 2
 }
 
 check_segment() {
@@ -142,15 +179,34 @@ check_segment() {
 
     # Skip git-level options. A -C/--git-dir/--work-tree relocation means path
     # arguments cannot be resolved from here, so remember it and fail closed.
+    # A literal -C path (no variable, substitution or glob) is resolved like a
+    # cd, chained when repeated, so a switch there is judged in that tree.
     local relocated=0
+    REL_DIR=""
+    local rel_ok=1 rel_base=$PWD
     while [ $i -lt ${#tok[@]} ]; do
         case "${tok[$i]}" in
-            -C|--git-dir|--work-tree)
+            -C)
                 relocated=1
+                local cdir
+                cdir=$(unquote "${tok[$((i + 1))]-}")
+                case "$cdir" in "~") cdir=$HOME ;; "~/"*) cdir="$HOME/${cdir#\~/}" ;; esac
+                case "$cdir" in /*) ;; *) cdir="$rel_base/$cdir" ;; esac
+                if [ "$rel_ok" = "1" ] && [ -n "${tok[$((i + 1))]-}" ] \
+                   && [[ "$cdir" != *[\$\`\*\?\[]* ]] && [ -d "$cdir" ]; then
+                    rel_base=$(cd "$cdir" && pwd)
+                    REL_DIR=$rel_base
+                else
+                    rel_ok=0; REL_DIR=""
+                fi
+                i=$((i + 2))
+                ;;
+            --git-dir|--work-tree)
+                relocated=1; rel_ok=0; REL_DIR=""
                 i=$((i + 2))
                 ;;
             --git-dir=*|--work-tree=*)
-                relocated=1
+                relocated=1; rel_ok=0; REL_DIR=""
                 i=$((i + 1))
                 ;;
             -c)
@@ -181,8 +237,7 @@ check_segment() {
     local a
     case "$sub" in
         switch)
-            switch_is_safe "$relocated" ${rest[@]+"${rest[@]}"} \
-                || deny "git switch — allowed only to an existing local branch, with no flags, from a clean tree (git status --porcelain empty); to build or test another commit, use git worktree add --detach <dir> <commit>"
+            switch_is_safe "$relocated" ${rest[@]+"${rest[@]}"} || deny_switch switch
             ;;
         reset)
             for a in ${rest[@]+"${rest[@]}"}; do
