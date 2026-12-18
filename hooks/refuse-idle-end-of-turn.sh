@@ -142,7 +142,7 @@ ROWS=$(python3 "$READER" "$TRANSCRIPT" --kinds user,assistant,agents,calls,tools
 VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATTERN" --arg either "$EITHER_PATTERN" --arg cont "$CONTINUE_PATTERN" --arg question "$QUESTION_PATTERN" --arg ownwork "$OWN_WORK_PATTERN" --arg walk "$WALK_PATTERN" '
   # "tell me when/if something happens", "your call" as a meeting or an owner ("on your call") and "which one" outside
   # a question offer nothing (2026-12-16: they made many of the needless refusals in two weeks).
-  def offer: "say the word|say go ahead|(do you |would you )?want me to|would you like me to|shall i |should i (go|proceed|build|run|start|do|edit|add|make|commit|fix|wire|set)|let me know (if|when|whether|which)|(?<!will )(?<!ll )(?<!to )(?<!would )(?<!can )(?<!could )(?<!it )(?<!that )tell me (to|which)|tell me (if|when) (you want|you.d like|you.d rather|you prefer|you.re ready|i should)|ready (to (go|proceed) )?when you are|(?<!in )(?<!on )(?<!as )(?<!after )(?<!before )(?<!for )(?<!from )(?<!of )(?<!see )your call(?![a-z])|up to you|(waits?|waiting) (for|on) your (word|go|call|ok)|on your (word|go-ahead|say-so)|the (choice|decision|question)( that [a-z ]+)? (is(?! in )|here is)|which one(?=[^.:\\n]*\\?)|which (would you|do you)|(in|with|on) (my|the|your) next (message|reply|turn|response)";
+  def offer: "say the word|say go ahead|(do you |would you )?want me to|would you like me to|shall i |should i (go|proceed|build|run|start|do|edit|add|make|commit|fix|wire|set)|let me know (if|when|whether|which)|(?<!will )(?<!ll )(?<!to )(?<!would )(?<!can )(?<!could )(?<!it )(?<!that )tell me (to|which)|tell me (if|when) (you want|you.d like|you.d rather|you prefer|you.re ready|i should)|ready (to (go|proceed) )?when you are|(?<!in )(?<!on )(?<!as )(?<!after )(?<!before )(?<!for )(?<!from )(?<!of )(?<!see )your call(?![a-z])|up to you|(waits?|waiting) (for|on) your (word|go|call|ok)|(?<!ends )(?<!ends only )on your (word|go-ahead|say-so)|(?:(?<![a-z] )|(?<=so ))the (choice|decision|question)( that [a-z ]+)? (is(?! in )|here is)|which one(?=[^.:\\n]*\\?)|which (would you|do you)|(in|with|on) (my|the|your) next (message|reply|turn|response)";
   # A message draft for the user: a fenced block opening like a message, or (with the drafting skill) an untagged,
   # text, markdown or md block holding a line of 4+ words with no code punctuation, not starting like a shell command.
   def draftblock($skill): (.[0] | ascii_downcase | test("^\\s*(text|markdown|md)?\\s*$")) as $plain
@@ -183,7 +183,7 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
     | ($tail | gsub("(^|\\n)[ \\t*_>#-]*nothing (else |more )?(is )?left\\b[^\\n]*"; ""; "i")
        | if test("(^|\\n)[ \\t*_]*your steps:"; "i") then gsub("(^|\\n)[ \\t]*[0-9]+[.)][^\\n]*"; "") else . end) as $scan
     | ([ $scan | match(offer; "gi") | .string ] | last
-       // ([ $scan | splits("(?<=[.!?])\\s+|\\n") | select(test("\\b(I|I.(ll|d|m)|me|my)\\b"))
+       // ([ $scan | splits("(?<=[.!?])\\s+|\\n") | select(test("\\b(I|I.(ll|d|m)|me)\\b"))
              | match("if you.?d like|if you want|if you prefer"; "gi") | .string ] | last)
        // "") as $phrase
     # A question promised for later ("Next I will ask that", "I will ask whether"): the agent writes only after the user
