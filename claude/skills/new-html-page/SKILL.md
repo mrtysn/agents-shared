@@ -157,25 +157,32 @@ When a decision turns on something seen, or on more context than a terminal prom
 (see the asking-for-decisions rule), the questions go on a page instead of AskUserQuestion.
 
 1. **Write the spec** as JSON where the form goes (the repo the decision is about, or the
-   notebook; never the scratchpad): per question an `id`, a `heading`, `context_html` with the
-   facts the choice turns on, `images` (`src` relative to the form, `caption`), and `options`
-   (`id`, `label`, `consequence`, `recommended` on one). **Set `multi` on every question**; the
+   notebook; never the scratchpad): per question an `id`, a `heading`, a `summary` (the choice in
+   two or three plain sentences, no code, no `file:line`, no code names; shown as "In short"),
+   `context_html` with the facts the choice turns on (shown as "In detail"), `images` (`src`
+   relative to the form, `caption`), and `options` (`id`, `label`, `what` (what the option is, in
+   plain words), `impact` (what picking it changes for the user, the product or the work),
+   `recommended` on one). The reader takes in the short layer first and opens the detail only when
+   needed, so every fact the choice turns on is in the detail and the summary stands alone. **Set `multi` on every question**; the
    scaffold refuses a question with options and no `multi`. `true` for options that can be
    combined (several features to keep, a "both" answer would make sense), `false` only when
    exactly one must win (a font, one layout). When unsure, ask whether the user could want two:
    if yes, `true`. A long list the user prunes (items scored keep, to untick) gets `"checked": true`
    on each option that starts ticked; a "Recommended" badge alone leaves the box empty.
    `allow_other` and `skippable` default to true. Full format: `project_lifecycle/decision.py`. Screenshots go
-   in the same folder. The scaffold also refuses a question with under 80 characters of context, an option
-   with no `consequence`, and a question with no recommended option. The form lists the recommended
+   in the same folder. The scaffold also refuses a question with under 80 characters of context, one with no
+   plain `summary`, an option with no `what` or no `impact` (and the older single `consequence`), and a
+   question with no recommended option. The form lists the recommended
    option first, so a scale (levels, sizes, ranks) carries its rank in every label ("4 of 4 · Decisive"):
    its order differs from question to question.
 
    **Several questions on one subject are one topic with `parts`**, not several forms or one
    question with a long note. Give the topic its `id`, `heading`, `context_html` (at least 80
-   characters: the subject, said once) and `images`, then `"parts": [{"id", "prompt", "multi",
-   "options", "allow_other"}]` in place of `options`. Each part is a short question with its own
-   options, its own `multi` and its own `consequence` on every option, and it recommends an option
+   characters: the subject, said once), its `summary` and `images`, then `"parts": [{"id", "prompt",
+   "detail_html", "multi", "options", "allow_other"}]` in place of `options`. Each part is one short
+   plain question (at most 160 characters, no code or `file:line`), with the facts behind it in its
+   own `detail_html` (shown as "In detail" under it), its own options, its own `multi` and a `what`
+   and an `impact` on every option, and it recommends an option
    itself (each part is read alone). The parts render as one card, the prompt above its options.
    `allow_other` on the topic is a note on the whole topic (default true); on a part it adds a note
    for that part (default false). A topic holds `parts` or `options`, never both, and parts do not
