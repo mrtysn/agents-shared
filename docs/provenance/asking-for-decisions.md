@@ -24,3 +24,9 @@ says never to open such a page unprompted, so it wrote the save out under `Your 
 what blocked it, named the words the user could type to allow it. It never asked. The steps
 paragraph gave "a click" as an example and forbade a question, and nothing said that a missing
 permission is not a missing ability. The rule now says to ask for the yes.
+
+## A limit built into someone else's tool
+
+Dec 18 2026: the Nov 13 paragraph told agents to add no timer of their own. An approval window still
+expired on a busy user, because the limit came with the tool. The rule now forbids opening any
+prompt with a limit, and `docs/on-demand/never-open-timed-prompts.md` repeats it at the login command.

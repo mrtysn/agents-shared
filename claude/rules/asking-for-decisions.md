@@ -67,10 +67,12 @@ wording, a diff or a layout go in `preview` (single-choice questions only).
 3. **It gives its own answer** (a typed name, a value, a need that settles it): that is the pick.
 4. **Its meaning is unclear:** ask what was meant.
 
-**An agent adds no timer of its own to a prompt, dialog or wait it opens** (`giving up after N`,
-`--timeout`): the user answers when they return. A prompt that needs something from them (a
-pasted token, a device Allow) opens only after they said they have it ready. Timers a device
-or Claude Code sets are not the agent's to remove.
+**Never open a prompt with a time limit.** Take the limit out first, including one built into a
+tool, and add none of your own (`giving up after N`, `--timeout`, a foreground command's timeout).
+Where the other side enforces it (a texted code that expires), open or send nothing until the user
+says they are ready for that prompt. Any prompt that needs something from them (a pasted token, a
+device Allow, an approval window) waits for the same word; "done" or "saved" about an earlier step
+is not it. The full text appears the first time a session runs a login or opens a dialog.
 
 **An answer that names the user's own candidates is not a pick.** "A? or B." leaves the
 choice open: ask again with exactly those candidates as the options, and never choose

@@ -196,3 +196,12 @@ pass	Bash	{"command":"echo until grep -q x"}
 note	Bash	{"command":"defaults read com.googlecode.iterm2 AddNewTabAtEndOfTabs"}
 each-agent	Bash	{"command":"cd x && defaults -currentHost write com.apple.controlcenter ScreenMirroring -int 2"}
 pass	Bash	{"command":"grep -n defaults import.sh"}
+# --- never-open-timed-prompts: logins and dialogs that wait for the user
+block	Bash	{"command":"cd /opt/tool && node src/cli.js login"}
+block	Bash	{"command":"gh auth login --web"}
+block	Bash	{"command":"aws sso login --profile x"}
+pass	Bash	{"command":"tool login --help"}
+pass	Bash	{"command":"tool login status"}
+pass	Bash	{"command":"echo --- login"}
+pass	Bash	{"command":"grep -rn login src"}
+pass	Bash	{"command":"git commit -m \"fix the login page\" -- a.txt"}
