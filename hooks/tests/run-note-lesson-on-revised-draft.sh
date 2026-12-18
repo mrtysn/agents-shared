@@ -92,7 +92,7 @@ PROSE=$'```\nSounds good, Tuesday morning works better for me.\n```'
 ALEX=$'```\nHi Alex,\n\nThursday works.\n```'
 SAM=$'```\nHi Sam,\n\nFriday is better for the review.\n```'
 BOTH="$ALEX"$'\n\n'"$SAM"
-check "draft, offer-style feedback, status text after"          block true  "$(prompt 'draft two replies')" "$(say $EMAIL)" "$(feedback $OFFER)" "$(say 'Both drafts are written.')"
+check "draft, offer-style feedback, status text after, no call" pass  true  "$(prompt 'draft two replies')" "$(say $EMAIL)" "$(feedback $OFFER)" "$(say 'Both drafts are written.')"
 check "drafts, feedback, empty queued row, calls, one of two"   block true  "$(prompt 'draft two replies')" "$(say $ALEX)" "$(say $SAM)" "$(feedback $OFFER)" "$(queued '')" "$(call t1 Bash)" "$(say "Here is the first:"$'\n\n'"$ALEX"$'\n\nThe second waits.')"
 check "drafts, feedback, task notice row, calls, status only"   block true  "$(prompt 'draft two replies')" "$(say $ALEX)" "$(feedback $OFFER)" "$(queued '<task-notification>done</task-notification>')" "$(call t1 Bash)" "$(say 'Filed.')"
 check "typed queued row after the draft resets what was seen"   pass  true  "$(prompt 'draft two replies')" "$(say $ALEX)" "$(feedback $OFFER)" "$(queued 'where is it?')" "$(call t1 Bash)" "$(say 'Filed.')"
@@ -104,8 +104,8 @@ check "shell command block is not a draft, skill loaded"        pass  true  "$(p
 check "all drafts repeated together as the last text, after calls" pass true "$(prompt 'draft two replies')" "$(say $ALEX)" "$(say $SAM)" "$(feedback $OFFER)" "$(call t1 Bash)" "$(say "Both:"$'\n\n'"$BOTH")"
 check "all drafts as the last text, no call between"            pass  true  "$(prompt 'draft two replies')" "$(say $ALEX)" "$(say $SAM)" "$(feedback $OFFER)" "$(say "Both:"$'\n\n'"$BOTH")"
 check "all drafts last, then a Nothing left line"               pass  true  "$(prompt 'draft two replies')" "$(say $ALEX)" "$(say $SAM)" "$(feedback $OFFER)" "$(say "$BOTH"$'\n\nNothing left: both replies are drafted above.')"
-check "all drafts last, then a Nothing left line and a status"  block true  "$(prompt 'draft two replies')" "$(say $ALEX)" "$(say $SAM)" "$(feedback $OFFER)" "$(say "$BOTH"$'\n\nNothing left: both drafted.\n\nThe price check is still running.')"
-check "final holds all drafts but ends on a status line"        block true "$(prompt 'draft two replies')" "$(say $ALEX)" "$(say $SAM)" "$(feedback $OFFER)" "$(call t1 Bash)" "$(say "$BOTH"$'\n\nFiled.')"
+check "all drafts last, then a Nothing left line and a status"  pass  true  "$(prompt 'draft two replies')" "$(say $ALEX)" "$(say $SAM)" "$(feedback $OFFER)" "$(say "$BOTH"$'\n\nNothing left: both drafted.\n\nThe price check is still running.')"
+check "final holds all drafts but ends on a status line"        pass  true "$(prompt 'draft two replies')" "$(say $ALEX)" "$(say $SAM)" "$(feedback $OFFER)" "$(call t1 Bash)" "$(say "$BOTH"$'\n\nFiled.')"
 # The payload's last_assistant_message is the final text when the transcript lags.
 payload_case() {  # name want last-assistant-message transcript-lines...
   local name=$1 want=$2 last=$3; shift 3
@@ -128,12 +128,17 @@ reason_has() {  # name phrase transcript-lines...
   then (( verbose )) && print "ok    $name"
   else fail=$(( fail + 1 )); print "FAIL  $name: reason lacks \"$phrase\""; fi
 }
-reason_has "lesson reason says to repeat the draft last"  "repeating the revised draft in full" "$(prompt 'draft it')" "$(say $EMAIL)" "$(prompt 'shorter')" "$(say $EMAIL2)"
-reason_has "lesson reason says not to re-send when no lesson" "so do not send it again" "$(prompt 'draft it')" "$(say $EMAIL)" "$(prompt 'shorter')" "$(say $EMAIL2)"
+reason_has "lesson reason ties the repeat to tool calls"  "If recording the lesson took tool calls, the draft is now collapsed above them: end the turn by repeating the revised draft in full" "$(prompt 'draft it')" "$(say $EMAIL)" "$(prompt 'shorter')" "$(say $EMAIL2)"
+reason_has "lesson reason says not to re-send when no lesson" "it is still on screen; do not send it again" "$(prompt 'draft it')" "$(say $EMAIL)" "$(prompt 'shorter')" "$(say $EMAIL2)"
 reason_has "lesson reason covers a correction with nowhere to record it" "nothing listed holds lessons for this reader" "$(prompt 'draft it')" "$(say $EMAIL)" "$(prompt 'shorter')" "$(say $EMAIL2)"
 check "no lesson: one line after the lesson refusal"     pass  true  "$(prompt 'draft it')" "$(say $EMAIL)" "$(prompt 'add a wave')" "$(say $EMAIL2)" "$(feedback $LESSON)" "$(say 'No lesson applies: that was a style choice for this message.')"
-reason_has "buried reason says to repeat every draft together" "Repeat every draft of this turn, in full, each in its own fenced block, together as the last text." "$(prompt 'draft it')" "$(say $ALEX)" "$(feedback $OFFER)" "$(say 'Filed.')"
-reason_has "buried reason says open work resumes before the drafts" "first start it in the background or arm a ScheduleWakeup so it resumes, and end on the drafts' closing fence" "$(prompt 'draft it')" "$(say $ALEX)" "$(feedback $OFFER)" "$(say 'Filed.')"
+reason_has "buried reason says to repeat the drafts above calls" "Repeat every draft that has a tool call after it, in full, each in its own fenced block, in your final reply" "$(prompt 'draft it')" "$(say $ALEX)" "$(feedback $OFFER)" "$(call t1 Bash)" "$(say 'Filed.')"
+reason_has "buried reason says open work resumes before the drafts" "first start it in the background or arm a ScheduleWakeup so it resumes, then write the final reply" "$(prompt 'draft it')" "$(say $ALEX)" "$(feedback $OFFER)" "$(call t1 Bash)" "$(say 'Filed.')"
+# 2026-12-19: a draft is hidden only by a tool call after it; text after it with no call between leaves it on screen.
+check "draft, feedback, a short note, no tool call"             pass  true  "$(prompt 'draft it')" "$(say $ALEX)" "$(feedback $OFFER)" "$(say 'I kept it to two lines.')"
+check "draft, feedback, a tool call, final text without it"     block true  "$(prompt 'draft it')" "$(say $ALEX)" "$(feedback $OFFER)" "$(call t1 Bash)" "$(say 'I kept it to two lines.')"
+check "draft as the last block after feedback, no call"         pass  true  "$(prompt 'draft it')" "$(say $ALEX)" "$(feedback $OFFER)" "$(say $ALEX)"
+check "draft repeated after the last call, then a note"         pass  true  "$(prompt 'draft it')" "$(say $ALEX)" "$(feedback $OFFER)" "$(call t1 Bash)" "$(say $ALEX)" "$(say 'That is the reply.')"
 
 (( verbose || fail )) && print
 print "$(( total - fail ))/$total passed"

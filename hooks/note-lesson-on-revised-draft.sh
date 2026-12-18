@@ -3,6 +3,12 @@
 # that the correction be recorded as a lesson before the turn ends; and refuse, once, a turn whose message draft was
 # buried under tool calls that a Stop hook sent it on to make.
 #
+# Text written before a tool call is collapsed on the user's screen; text with no tool call after it is not. So neither
+# check asks for a draft to be repeated unless a tool call follows it. Provenance, 2026-12-19: both checks asked for the
+# repeat whenever the final text was not the draft's closing fence; over 32 firings (with refuse-idle-end-of-turn.sh's
+# draft prefix) in 11 sessions the draft was always already in the final reply with no tool call after it, and about 22
+# of them put a second copy of it on the user's screen for nothing.
+#
 # The failure the lesson check prevents: the user corrects a drafted message, the agent fixes that draft, and the
 # lesson is lost; the next draft in another session makes the same mistake. A shell hook cannot tell whether a
 # prompt is a correction, but a revision has a shape: a message draft, then a typed prompt, then another message draft.
@@ -14,14 +20,14 @@
 #   - stop_hook_active is false (the session is not already continuing because of a Stop hook),
 #   - the last assistant text since the user's last typed prompt holds a message-shaped fenced block,
 #   - the assistant text just before that prompt (after the prompt before it) also held one.
-# Its reason ends by telling the agent to repeat the draft as the last text: the lesson is recorded with tool calls,
-# and text written before tool calls is collapsed on the user's screen.
+# Its reason asks for the draft to be repeated only if recording the lesson took tool calls, which collapse the draft
+# above them; with no lesson recorded the draft is still on screen and is not sent again.
 #
 # The buried-draft check runs whatever stop_hook_active says, since it exists to catch the end of a turn a Stop hook
 # continued. It fires when, since the user's last typed prompt, an assistant text held a message-shaped fenced block,
-# a "Stop hook feedback:" row followed it, a tool call followed that, and the last assistant text holds no
-# message-shaped block (or comes before that call). It blocks once per turn: a feedback row carrying its own reason
-# after the draft lets the stop through.
+# a "Stop hook feedback:" row followed it, a tool call sits between that draft and the turn's final text, and the final
+# text does not hold every draft that has a tool call after it (or comes before that call). It blocks once per turn: a
+# feedback row carrying its own reason after the draft lets the stop through.
 # Incident (2026-11-16): asked to finish a sentence in a message, the agent wrote the finished message as the last
 # text; the lesson check then blocked the stop, the agent recorded the lesson with Read, Edit and a commit, and
 # closed on a one-line report. The user: "I asked you to finish the sentence and you did not send the finished
@@ -39,13 +45,12 @@
 # Buried-draft details (2026-12-06):
 #   - A queued row counts as the user having read the screen only when it is a message they typed: an empty row, an
 #     agent message, a task notification or a "[SYSTEM NOTIFICATION" row (a sub-agent's completion) does not reset it.
-#   - A draft followed by a Stop-hook feedback row is buried when the turn's final text comes after that feedback,
-#     with or without a tool call between: a status line after the drafts hides them. The final text is the payload's
-#     last_assistant_message when present (the transcript lags), else the last assistant row. It passes only when its
-#     last non-empty line is a closing fence and it holds the body of every draft block written since the user last
-#     read the screen (whitespace-normalized). A lesson-check feedback with no tool call after it is exempt: its own
-#     reason tells the agent to end with no further text when the answer was not a correction.
-#   - The reason says to repeat every draft of the turn, each in its own fenced block, together as the last text.
+#   - A draft followed by a Stop-hook feedback row is buried only when a tool call comes after the draft and before the
+#     turn's final text; a status line or note after the drafts with no tool call between does not hide them
+#     (2026-12-19). The final text is the payload's last_assistant_message when present (the transcript lags), else the
+#     last assistant row. It passes when it holds the body of every draft block written since the user last read the
+#     screen that has a tool call after it (whitespace-normalized), whatever text follows the fences.
+#   - The reason says to repeat every such draft, each in its own fenced block, in the final reply.
 # Provenance, 2026-12-06: three message drafts written across turns ended up above a Stop-hook status line and behind
 # closing lines that named them; the user: "well when i will see the drafts?".
 #
@@ -69,7 +74,6 @@ ROWS=$(python3 "$READER" "$TRANSCRIPT" --kinds user,assistant,calls --json --max
 VERDICT=$(print -r -- "$ROWS" | python3 -I -c '
 import json, re, sys
 active, mark, final_msg = sys.argv[1] == "true", sys.argv[2], sys.argv[3]
-LESSON_MARK = "revises a message the user sends"
 rows = []
 for line in sys.stdin:
     line = line.strip()
@@ -151,20 +155,17 @@ if draft is not None:
             final_i, final_t = said[-1]
         else:
             final_i, final_t = -1, ""
-        called = next((i for i in calls if i > fed), None)
-        late = final_i > fed
-        stale = called is not None and final_i < called
-        lesson_only = all(LESSON_MARK in t for i, t in feedback if i > draft)
-        if late and called is None and lesson_only:
-            pass
-        elif late:
-            fb, closed = blocks(final_t)
-            have = {norm(b) for _, b in fb}
-            need = [d for _, t in since for d in drafts_in(t)]
-            if not (closed and all(d in have for d in need)):
-                print("buried"); sys.exit()
-        elif stale:
+        # Only a tool call between a draft and the final text hides the draft; text after it with no call between does not.
+        before_final = [i for i in calls if draft < i < final_i]
+        if any(i > draft for i in calls) and not before_final:
             print("buried"); sys.exit()
+        if before_final:
+            # The final reply is every assistant text after the last tool call, the payload text included.
+            after = [t for i, t in said if i > before_final[-1]] + ([final_msg] if final_msg else [])
+            have = {norm(b) for t in after for _, b in blocks(t)[0]}
+            need = [d for i, t in since if i < before_final[-1] for d in drafts_in(t)]
+            if not all(d in have for d in need):
+                print("buried"); sys.exit()
 if active or len(prompts) < 2:
     print("pass"); sys.exit()
 # The lesson was written in this turn already: an edit of, or a commit to, the file that holds lessons.
@@ -188,8 +189,8 @@ print("lesson" if now and earlier and not all(d in earlier for d in now) else "p
 ' "$ACTIVE" "$BURIED_MARK" "$FINAL" 2>/dev/null) || exit 0
 
 case $VERDICT in
-  buried) REASON="A message draft you wrote earlier in this turn $BURIED_MARK or a status line, where the user does not read it. Repeat every draft of this turn, in full, each in its own fenced block, together as the last text. If work the user approved is still open (an option they picked, a step you said comes next), first start it in the background or arm a ScheduleWakeup so it resumes, and end on the drafts' closing fence. Close with a Nothing left line after them only when nothing else is open." ;;
-  lesson) REASON="This reply revises a message the user sends, after they answered the previous draft. If that answer corrected the draft (its wording, an ask, a tag, the tone, what it reveals), record the lesson before ending: if a message-style-* skill that covers this reader is listed, write it where that skill says corrections go (its Lessons table, or the note it names), sharpening the row or rule that covers this correction or adding one, with the user's words verbatim and today's date; commit it. The user's words never go into a file of agents-shared or of any other public repo: draft-message-for-user there records only a mistake in the procedure, in your own words. If you recorded a lesson, end the turn by repeating the revised draft in full, in a fenced block, as the last text, with no tool call after it: the draft above the tool calls is not read. If you recorded no lesson (the answer was not a correction, or nothing listed holds lessons for this reader), end the turn with one line saying which: the draft is still the last thing on screen, so do not send it again." ;;
+  buried) REASON="A message draft you wrote earlier in this turn $BURIED_MARK, where the user's screen collapses it. Repeat every draft that has a tool call after it, in full, each in its own fenced block, in your final reply, with no tool call after them. If work the user approved is still open (an option they picked, a step you said comes next), first start it in the background or arm a ScheduleWakeup so it resumes, then write the final reply. Close with a Nothing left line after the drafts only when nothing else is open." ;;
+  lesson) REASON="This reply revises a message the user sends, after they answered the previous draft. If that answer corrected the draft (its wording, an ask, a tag, the tone, what it reveals), record the lesson before ending: if a message-style-* skill that covers this reader is listed, write it where that skill says corrections go (its Lessons table, or the note it names), sharpening the row or rule that covers this correction or adding one, with the user's words verbatim and today's date; commit it. The user's words never go into a file of agents-shared or of any other public repo: draft-message-for-user there records only a mistake in the procedure, in your own words. A draft stays on screen until a tool call follows it. If recording the lesson took tool calls, the draft is now collapsed above them: end the turn by repeating the revised draft in full, in a fenced block, in your final reply, with no tool call after it. If you recorded no lesson (the answer was not a correction, or nothing listed holds lessons for this reader), end the turn with one line saying which: no tool call followed the draft, so it is still on screen; do not send it again." ;;
   *) exit 0 ;;
 esac
 jq -cn --arg r "$REASON" '{decision: "block", reason: $r}'

@@ -57,11 +57,16 @@
 #     ("1."), with no prose offer after it. Such steps are text on the user's screen, never a question
 #     (claude/rules/asking-for-decisions.md; 2026-11-27: a refusal here turned a walk-through into "Where are you?"
 #     questions with the steps folded inside). A bulleted report under the same heading is still judged,
-#   - the session loaded the drafting skill (a Skill call whose skill name contains "draft-message" or "message-style") and the reply ends on
-#     a closing fence whose block is a message draft for the user (a greeting opening, or an untagged / text / markdown
-#     block with a line of 4+ words and no code punctuation, not starting like a shell command): drafts are the last text
-#     on purpose, so they end the turn (an offer in the prose before them is still refused). Such a reply that is refused
-#     anyway (offer or idle) carries a first sentence saying to repeat every draft as the last text,
+#   - the session loaded the drafting skill (a Skill call whose skill name contains "draft-message" or "message-style") and the final
+#     reply (the text after the turn's last tool call) holds a fenced block that is a message draft for the user (a greeting
+#     opening, or an untagged / text / markdown block with a line of 4+ words and no code punctuation, not starting like a
+#     shell command), whatever text follows its fence: the draft is on the user's screen, so it ends the turn (an offer in
+#     the prose is still refused, and a closing "Nothing left" line is still judged against the picks). A refused offer or
+#     idle reply gets a first sentence asking to repeat drafts only when a draft written in this turn sits above a tool call
+#     and the final reply does not hold it: text before a tool call is collapsed on the user's screen, text after none is not.
+#     Provenance, 2026-12-19: the repeat was asked whenever a reply held a draft and did not end on its fence; over 32
+#     firings in 11 sessions the draft was always already in the final reply with no tool call after it, and about 22 of
+#     them put a second copy of it on the user's screen for nothing,
 #   - the turn made no tool call and the reply has text and no prose offer: a conversational answer ends with the
 #     answer, even a one-word one the user asked for (survey 2026-11-12, scripts/survey-stop-hook-refusals.py: of 66 idle refusals on such turns,
 #     45 ended in a bare "Nothing left" or text only, 9 forced questions were rejected, 12 were useful),
@@ -263,9 +268,8 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
         elif $closing == "pass" then "pickcheck" else $closing end
       # Steps for the user end the turn, but options the user picked still have to be accounted for in that reply.
       elif ($text | test("(^|\\n)[ \\t*_>#-]*your steps\\b[^\\n]*\\n(\\s*\\n)*[ \\t]*1[.)][ \\t]+\\S"; "i")) then "pickcheck"
-      # Drafts for the user, written as the last text on purpose: the turn ends on them.
-      elif $skill and ($lastLine | test("^\\s*```\\s*$")) and ($text | [ scan("(?:^|\\n)[ \\t]*```") ] | length % 2 == 0)
-           and ($text | fences | last // null | . != null and draftblock($skill)) then "pass"
+      # Drafts for the user in the final reply are on screen: the turn ends on them, whatever note follows the fence.
+      elif $skill and ($text | fences | any(.[]; draftblock($skill))) then $closing
       # A closing line that names drafts over a reply with no fenced block points at text the user cannot see.
       elif $skill and ($lastLine | test("^[\\s*_>#-]*nothing (else |more )?(is )?left\\b"; "i"))
            and ($lastLine | test("\\bdrafts?\\b|\\brepl(y|ies)\\b"; "i"))
@@ -298,7 +302,18 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
         # "Nothing left ... Only the opening of the browser is undone" passed while the link the user asked for was never opened.
         if ($lastLine | test("\\b(undone|not (yet )?(done|opened|deployed|built|delivered|shown)|blocked|refused|could not|couldn.t)\\b"; "i")) then "undone" else "nothingLeft" end
       else "idle" end
-    | if . != "pass" and . != "nothingLeft" and $skill and ($text | fences | any(.[]; draftblock($skill))) then . + "\u0001drafts" else . end
+    # A draft written in this turn and followed by a tool call is collapsed on the screen of the user; unless the final reply
+    # holds it again, the refusal asks for it to be repeated.
+    | ([ range(0; $turn | length) as $i | select($turn[$i].group == "calls" or $turn[$i].label == "AGENT-SPAWN"
+           or $turn[$i].label == "SENDMSG" or $turn[$i].label == "ASK") | $i ] | max // -1) as $lastCall
+    | (([ $turn[$lastCall + 1:][] | select(.group == "assistant") | .text // "" ] + [ $text ]) | join("\n")) as $final
+    | if . != "pass" and . != "nothingLeft" and $skill
+         and any(range(0; $turn | length) as $i | $turn[$i]
+                 | select(.group == "assistant") | (.text // "") | fences[] | select(draftblock($skill))
+                 | select(.[1] as $body | $final | contains($body) | not)
+                 | $i;
+                 . as $d | any($turn[$d + 1:][]; .group == "calls" or .label == "AGENT-SPAWN" or .label == "SENDMSG" or .label == "ASK"))
+      then . + "\u0001drafts" else . end
     end' 2>/dev/null) || exit 0
 DRAFTS=0
 if [[ $VERDICT == *$'\001drafts' ]]; then DRAFTS=1; VERDICT=${VERDICT%$'\001drafts'}; fi
@@ -370,9 +385,11 @@ elif [[ $VERDICT == offer* ]]; then
   PHRASE=${VERDICT#offer$'\t'}
   REASON="Your reply ends by offering work or posing a choice in prose (\"$PHRASE\"), which leaves the user to re-type it (claude/rules/end-every-turn-with-a-next-step.md). Your reply stays on screen as written: do not send it again. Add only what is missing (the question, or one closing line). If the phrase offers nothing (it describes something, or is a step under 'Your steps:'), end with one line saying so. A question promised for a later message never arrives: you write only after the user does. If it is work already authorized or plainly in scope, do it now instead of asking. Otherwise: $ASK"
 else
-  REASON="You are ending the turn idle: nothing was asked since the user's last prompt (or work followed the answer), no background work is pending, and the reply does not end with a 'Nothing left' line (claude/rules/end-every-turn-with-a-next-step.md). The user does not want turns that stop for no reason. Do one of these: (1) if authorized work remains that you can do, including anything you said you would do next, do it now; (2) otherwise $ASK (3) if nothing of what the user asked for is left, end with one line: 'Nothing left: <what was delivered>.' Do not list the user's own use of the deliverable before it."
+  KEEP=""
+  (( DRAFTS )) || KEEP=" Your reply stays on screen as written: do not send it again."
+  REASON="You are ending the turn idle: nothing was asked since the user's last prompt (or work followed the answer), no background work is pending, and the reply does not end with a 'Nothing left' line (claude/rules/end-every-turn-with-a-next-step.md).$KEEP The user does not want turns that stop for no reason. Do one of these: (1) if authorized work remains that you can do, including anything you said you would do next, do it now; (2) otherwise $ASK (3) if nothing of what the user asked for is left, end with one line: 'Nothing left: <what was delivered>.' Do not list the user's own use of the deliverable before it."
 fi
 if (( DRAFTS )) && [[ $VERDICT == idle || $VERDICT == offer* ]]; then
-  REASON="Your reply holds message drafts for the user. Whatever else you do, end the turn by repeating every draft, each in its own fenced block, together as the last text; a question or status line after them hides them. $REASON"
+  REASON="A message draft you wrote earlier in this turn sits above a tool call, where the user's screen collapses it. Whatever else you do, repeat every such draft, each in its own fenced block, in your final reply, with no tool call after them. $REASON"
 fi
 jq -cn --arg r "$REASON" '{decision: "block", reason: $r}'

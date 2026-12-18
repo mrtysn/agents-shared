@@ -29,3 +29,11 @@ readers who run the business, while the same client's developers needed the tech
 The user asked for one general layer across every work folder instead of a per-client rule:
 wording follows each recipient's role, read from the folder's people file, which carries a
 short company-structure section.
+
+2026-12-19. The Stop hooks asked an agent to repeat a draft whenever the final reply did not
+end on the draft's closing fence (`refuse-idle-end-of-turn.sh`'s draft prefix,
+`note-lesson-on-revised-draft.sh`'s lesson and buried checks). A count over 32 firings in 11
+sessions found the draft already in the final reply with no tool call after it every time; about
+22 of them left a second copy on the user's screen. Only a tool call collapses the text above it,
+so a repeat is now asked only for a draft that has a tool call after it and is not in the final
+reply, and a final reply holding a draft ends the turn whatever note follows the fence.

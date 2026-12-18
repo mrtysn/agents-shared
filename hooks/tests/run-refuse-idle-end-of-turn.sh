@@ -350,7 +350,14 @@ check "draft ending on a greeting block, skill loaded"            pass  false "$
 check "prose draft as the last text, no skill, still idle"        block false "$(prompt 'draft the reply')" "$(bash_call 1)" "$(say "$D_SAM")"
 check "last block a shell command, skill loaded: refused as before" block false "$(prompt 'build it')" "$(skill_call)" "$(bash_call 1)" "$(say $'Run this:\n\n```\ncd /x && make\n```')"
 check "last block a git command, skill loaded: refused as before"  block false "$(prompt 'build it')" "$(skill_call)" "$(bash_call 1)" "$(say $'Run this:\n\n```\ngit log --oneline --decorate\n```')"
-check "drafts, then a status line, skill loaded: idle"            block false "$(prompt 'draft the replies')" "$(skill_call)" "$(bash_call 1)" "$(say "$D_ALL"$'\n\nBoth drafts are written.')"
+# 2026-12-19: a draft in the final reply is on screen whatever follows it; a repeat is asked only for a draft above a tool call.
+check "drafts, then a status line, skill loaded: on screen, passes" pass  false "$(prompt 'draft the replies')" "$(skill_call)" "$(bash_call 1)" "$(say "$D_ALL"$'\n\nBoth drafts are written.')"
+check "draft, then a short note, no tool call in the turn"        pass  false "$(prompt 'draft the reply')" "$(skill_call)" "$(say "$D_ALEX"$'\n\nI kept it to two lines.')"
+check "draft, then a Nothing left line, skill loaded"             pass  false "$(prompt 'draft the reply')" "$(skill_call)" "$(bash_call 1)" "$(say "$D_ALEX"$'\n\nNothing left: the reply is drafted above.')"
+check "draft above a tool call, final text without it"            block false "$(prompt 'draft the reply')" "$(skill_call)" "$(say "$D_ALEX")" "$(bash_call 1)" "$(say 'Filed.')"
+check "draft above a tool call, repeated in the final reply"      pass  false "$(prompt 'draft the reply')" "$(skill_call)" "$(say "$D_ALEX")" "$(bash_call 1)" "$(say "Filed."$'\n\n'"$D_ALEX")"
+if reason_of "$(prompt 'draft the reply')" "$(skill_call)" "$(say "$D_ALEX")" "$(bash_call 1)" "$(say "$D_ALEX")" "$(say 'Want me to also file it?')" | grep -qF "sits above a tool call"
+then fail=$(( fail + 1 )); print "FAIL  a draft repeated after the last call, then an offer, asks for no repeat"; fi
 check "offer before the drafts, skill loaded"                     block false "$(prompt 'draft the replies')" "$(skill_call)" "$(bash_call 1)" "$(say $'Want me to also file them?\n\n'"$D_ALL")"
 check "nothing left naming drafts, none shown, skill loaded"      block false "$(prompt 'draft the replies')" "$(skill_call)" "$(bash_call 1)" "$(say 'Nothing left: all three drafts are written.')"
 check "same, no tool call after the skill"                        block false "$(prompt 'draft the replies')" "$(skill_call)" "$(say 'Nothing left: all three drafts are written.')"
@@ -372,8 +379,14 @@ check "the pick is refused before any refusal row"          block false $PICK1
 check "pick refused once, the stop after it passes"         pass  false $PICK1 $FEEDBACK "$(say $DONE_LINE | at 2026-12-10T10:00:08.000Z)"
 check "a second, different pick after the refusal is refused" block false $PICK1 $FEEDBACK "$(say 'Understood.' | at 2026-12-10T10:00:08.000Z)" "$(prompt 'and more' | at 2026-12-10T10:01:00.000Z)" "$(ask2 | at 2026-12-10T10:01:01.000Z)" "$(answered2 | at 2026-12-10T10:01:02.000Z)" "$(say 'Starting.' | at 2026-12-10T10:01:03.000Z)" "$(prompt 'and the reply' | at 2026-12-10T10:02:00.000Z)" "$(bash_call 2 | at 2026-12-10T10:02:01.000Z)" "$(say $DONE_LINE | at 2026-12-10T10:02:02.000Z)"
 reason_has "drafts closing line: reason says to show them"  "Your closing line names drafts, but this message does not show them" "$(prompt 'draft the replies')" "$(skill_call)" "$(bash_call 1)" "$(say 'Nothing left: all three drafts are written.')"
-reason_has "idle reply holding drafts: reason leads with them" "Your reply holds message drafts for the user. Whatever else you do, end the turn by repeating every draft, each in its own fenced block, together as the last text; a question or status line after them hides them." "$(prompt 'draft the replies')" "$(skill_call)" "$(bash_call 1)" "$(say "$D_ALL"$'\n\nBoth drafts are written.')"
-reason_has "offer reply holding drafts: reason leads with them" "Your reply holds message drafts for the user." "$(prompt 'draft the replies')" "$(skill_call)" "$(bash_call 1)" "$(say $'Want me to also file them?\n\n'"$D_ALL")"
+DRAFT_PREFIX="A message draft you wrote earlier in this turn sits above a tool call, where the user's screen collapses it."
+reason_has "draft above a tool call: idle reason asks for the repeat" "$DRAFT_PREFIX" "$(prompt 'draft the replies')" "$(skill_call)" "$(say "$D_ALL")" "$(bash_call 1)" "$(say 'Both drafts are written.')"
+reason_has "draft above a tool call: offer reason asks for the repeat" "$DRAFT_PREFIX" "$(prompt 'draft the replies')" "$(skill_call)" "$(say "$D_ALL")" "$(bash_call 1)" "$(say 'Filed. Want me to also send the summary?')"
+if reason_of "$(prompt 'draft the replies')" "$(skill_call)" "$(bash_call 1)" "$(say $'Want me to also file them?\n\n'"$D_ALL")" | grep -qF "$DRAFT_PREFIX"
+then fail=$(( fail + 1 )); print "FAIL  an offer with the drafts in the final reply asks for no repeat"; fi
+reason_has "plain idle reason says not to send the reply again" "Your reply stays on screen as written: do not send it again." "$(prompt 'build it')" "$(bash_call 1)" "$(say 'Built and installed.')"
+if reason_of "$(prompt 'draft the replies')" "$(skill_call)" "$(say "$D_ALL")" "$(bash_call 1)" "$(say 'Both drafts are written.')" | grep -qF "do not send it again"
+then fail=$(( fail + 1 )); print "FAIL  an idle reason that asks for a repeat does not also say not to send again"; fi
 if reason_of "$(prompt 'build it')" "$(skill_call)" "$(bash_call 1)" "$(say 'Built, want me to run it?')" | grep -qF "message drafts"
 then fail=$(( fail + 1 )); print "FAIL  a reply with no draft block gets no drafts prefix"; fi
 
