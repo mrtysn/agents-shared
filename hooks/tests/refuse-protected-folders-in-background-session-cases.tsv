@@ -1,0 +1,64 @@
+# Cases for refuse-protected-folders-in-background-session.sh: <verdict><TAB><session><TAB><tool><TAB><text>
+#
+# verdict  pass (exit 0) or block (exit 2)
+# session  bg (CLAUDE_JOB_DIR set) or fg (unset)
+# text     the command for Bash and Monitor (\n for a newline); else the path field. Grep and Glob
+#          take <path>|<pattern>. HOME is /Users/example, cwd /Users/example/project.
+
+# --- the same call, background and not
+block	bg	Bash	ls ~/Documents
+pass	fg	Bash	ls ~/Documents
+block	bg	Read	/Users/example/Documents/a.pdf
+pass	fg	Read	/Users/example/Documents/a.pdf
+
+# --- ways a command names the folders
+block	bg	Bash	ls ~/Desktop/
+block	bg	Bash	cp ~/Downloads/a.zip .
+block	bg	Bash	cat "$HOME/Documents/a b.txt"
+block	bg	Bash	cat "$HOME"/Documents/a.txt
+block	bg	Bash	cat ${HOME}/Documents/a.txt
+block	bg	Bash	cat ~/"Documents"/a.txt
+block	bg	Bash	ls /Users/example/Downloads
+block	bg	Bash	ls '/Users/example/Downloads'
+block	bg	Bash	ls ~example/Documents
+block	bg	Bash	ls ~/documents
+block	bg	Bash	ls ~/{Documents,Desktop}
+block	bg	Bash	cd /tmp && find ~/Downloads -name '*.zip'
+block	bg	Bash	echo a\nls ~/Documents; echo b
+block	bg	Bash	DIR=~/Documents; ls $DIR
+block	bg	Bash	git commit -m "read ~/Documents."
+block	bg	Monitor	tail -f ~/Downloads/a.log
+
+# --- other folders and names
+pass	bg	Bash	ls ~/dev
+pass	bg	Bash	ls ~/Documents-old
+pass	bg	Bash	ls ~/Documents.bak
+pass	bg	Bash	ls ~/dev/Documents
+pass	bg	Bash	ls docs/Documents
+pass	bg	Bash	ls /Users/other/Documents
+pass	bg	Bash	ls /Volumes/disk/Users/example/Documents
+pass	bg	Bash	echo Documents Desktop Downloads
+pass	bg	Bash	git commit -F /tmp/message.txt
+
+# --- file tools
+block	bg	Write	/Users/example/Desktop/out.html
+block	bg	Edit	~/Documents/notes.md
+block	bg	NotebookEdit	/Users/example/Documents/a.ipynb
+block	bg	Read	../Documents/a.txt
+block	bg	Read	/Users/example/dev/../Downloads/a.txt
+block	bg	Grep	/Users/example/Documents|word
+block	bg	Glob	/Users/example/Downloads|*.zip
+block	bg	Glob	|/Users/example/Downloads/*.zip
+block	bg	Glob	|~/Downloads/*.zip
+pass	bg	Grep	/Users/example/project|~/Documents
+pass	bg	Grep	|/Users/example/Documents
+pass	bg	Glob	|**/*.md
+pass	bg	Read	/Users/example/project/Documents/a.txt
+pass	bg	Read	/Users/example/Documents-old/a.txt
+pass	bg	Write	/Users/example/project/out.html
+
+# --- known limits, kept here so a change to them is seen
+pass	bg	Bash	ls $DIR
+pass	bg	Bash	zsh read-documents.zsh
+pass	bg	Bash	cd ~ && ls Documents
+pass	bg	Bash	find ~ -name '*.pdf'

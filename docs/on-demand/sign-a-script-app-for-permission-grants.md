@@ -39,6 +39,17 @@ a browser profile, a mail or message store, or another app's container is refuse
 holds Full Disk Access, and the refusal itself adds a switched-off row to the user's privacy list.
 To learn what a privacy list holds, ask the user; to remove a row, use `tccutil reset <Service> <bundle id>`.
 
+**A background session reads nothing in Documents, Desktop or Downloads.** A session started with
+`claude --bg` or from the agents view runs under Claude Code's version-named binary, so macOS asks
+the user whether "2.1.352" may read the folder. (That the title is the binary's file name is
+inferred, not proven.) A tmux session runs under `clo-tmux-host`, where no dialog names a number.
+`hooks/refuse-protected-folders-in-background-session.sh` refuses Bash, Monitor and file-tool calls
+that name one of the three folders while `CLAUDE_JOB_DIR` is set, which only background sessions
+have: say which step needs the folder and that it has to run in a tmux session. The hook reads only
+the call's text, so a folder held in a variable, named inside a script, or reached by searching the
+whole home folder slips through; do not reach it that way either. Never answer the dialog by sending
+the user to allow the number.
+
 When the task ends, remove what it added: `tccutil reset <Service> <bundle id>` for a signed
 app; for a bare binary, name the row in the closing line so the user can delete it. A task
 is not done while a grant it added for testing is still there.
