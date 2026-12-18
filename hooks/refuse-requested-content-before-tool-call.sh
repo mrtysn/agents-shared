@@ -115,7 +115,18 @@ EITHER_FILE="$HERE/either-or-question-pattern.txt"
 if [ "$WORK" = true ]; then
     # The messages queued since the last typed prompt or reply, one per line (cut to 300 characters), or nothing when
     # none is owed a reply yet: a plain message counts once it is delivered, a slash command always.
-    q4_owed() { python3 "$READER" "$TRANSCRIPT" --kinds user,assistant,agents,thinking --json --max-chars 400 2>/dev/null | jq -rs '
+    # The assistant message this call sits in reaches the transcript only once the call resolves, so a reply written
+    # in it is never visible here: when this call's id is not in the file yet, the hook is blind to its own message.
+    # Blind, a plain message is owed a reply only once the agent has done work since it was delivered (the reader's
+    # delivered_line) or since this check last refused, whichever is later: an Edit, Write or NotebookEdit, or a Bash
+    # call the read-only checker does not clear. Reads before a reply are allowed, so they do not count. The first
+    # work call after the message may sit beside the reply, so it passes; the next is refused if no reply came.
+    # A slash command reaches the agent only through this refusal, so it is refused as before.
+    # q4_owed prints "" (pass), "B:<calls json>\n<messages>" (blind: judge the calls), or "W:<messages>" (refuse
+    # after re-reads). 2026-12-17: 52 of 88 refusals in 30 days came after a reply written in the call's own message;
+    # all waited the full re-read and all passed on the repeat. The owner chose to let that first call through.
+    TOOL_ID=$(printf '%s' "$INPUT" | jq -r '.tool_use_id // empty' 2>/dev/null)
+    q4_owed() { python3 "$READER" "$TRANSCRIPT" --kinds user,assistant,agents,thinking,calls,tools --json --max-chars 1200 2>/dev/null | jq -rs --arg tid "$TOOL_ID" '
         def system_row: ((.text // "") | test("^\\s*(<(bash-|local-command|task-notification|agent-message|cross-session-message|system-reminder)|Another Claude session sent a message:|Stop hook feedback:|Base directory for this skill|\\[Request interrupted)"));
         [ .[] | select(type == "object" and (.sidechain | not)) ] as $rows
         | ([ range(0; $rows | length) as $i | $rows[$i]
@@ -123,17 +134,43 @@ if [ "$WORK" = true ]; then
                       or ((.group == "assistant" or .label == "NARRATION") and ((.text // "") | test("\\S")))
                       or (.label == "RESULT AskUserQuestion" and ((.text // "") | test("answered")))) | $i ] | max // -1) as $b
         | [ $rows[$b + 1:][] | select(.group == "user" and .label == "USER(queued)" and (.meta | not) and (system_row | not)) ] as $owed
-        | if (($owed | any((.text // "") | test("^\\s*/"))) or ($owed | any(.delivered == true))) then
-            ($owed | map((.text // "")[0:300]) | join("\n\n  "))
+        | ($owed | map((.text // "")[0:300]) | join("\n\n  ")) as $msg
+        | ($tid != "" and ([ $rows[] | select(.tool_use_id == $tid) ] | length) == 0) as $blind
+        | ([ $owed[] | .delivered_line // empty ] | min) as $dl
+        | ([ $rows[] | select(((.label // "") | test("RESULT")) and ((.text // "") | test("sent a message while you were working")))
+             | .line // empty ] | max) as $refused
+        | ([ $dl, $refused ] | map(select(. != null)) | max) as $start
+        | [ $rows[] | select($start != null and (.line // -1) > $start and .group == "calls")
+            | { tool: (.tool // ""), command: ((.input // {}).command // "") } ] as $calls
+        | if ($owed | any((.text // "") | test("^\\s*/"))) then "W:" + $msg
+          elif ($owed | any(.delivered == true)) then
+            (if $blind then "B:" + ($calls | tojson) + "\n" + $msg else "W:" + $msg end)
           else "" end' 2>/dev/null; }
-    # The transcript lags the conversation: a reply written in the same assistant message as this call may not be
-    # in the file yet. Re-read up to 3 times, 1 second apart, before refusing (as require-question-facts-in-question.sh does; the tests shorten the pause with REFUSE_REREAD_SLEEP).
+    # Blind: refuse only when a work call came since the start point. Prints the messages owed, or nothing.
+    q4_blind() {
+        local calls=$1 msg=$2 tool cmd
+        while IFS= read -r c; do
+            tool=$(printf '%s' "$c" | jq -r '.tool')
+            case $tool in
+                Edit|Write|NotebookEdit) printf '%s' "$msg"; return ;;
+                Bash) cmd=$(printf '%s' "$c" | jq -r '.command')
+                      bash_is_readonly "$cmd" || { printf '%s' "$msg"; return; } ;;
+            esac
+        done < <(printf '%s' "$calls" | jq -c '.[]' 2>/dev/null)
+    }
+    # A payload without the call's id (or a call already in the file) keeps the re-reads: a reply written in the same
+    # message may still arrive (the tests shorten the pause with REFUSE_REREAD_SLEEP).
     Q4_MSG=""
     for attempt in 0 1 2 3; do
         Q4_MSG=$(q4_owed)
-        [ -n "$Q4_MSG" ] && [ "$attempt" != 3 ] || break
+        case $Q4_MSG in
+            "") break ;;
+            B:*) body=${Q4_MSG#B:}; Q4_MSG=$(q4_blind "${body%%$'\n'*}" "${body#*$'\n'}"); break ;;
+        esac
+        [ "$attempt" != 3 ] || break
         sleep "${REFUSE_REREAD_SLEEP:-1}"
     done
+    Q4_MSG=${Q4_MSG#W:}
     if [ -n "$Q4_MSG" ]; then
         # Only a message that starts with / is held as a slash command until the turn ends. A /name inside a
         # sentence reaches the agent now: told to end the turn for it, an agent stopped mid-task (2026-11-24).

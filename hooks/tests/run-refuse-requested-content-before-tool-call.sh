@@ -53,7 +53,7 @@ mk() { local f="$TMP/$1.jsonl"; shift; { for line in "$@"; do printf '%s\n' "$li
 # KIND (show, draft or work) says which refusal message a refusal must carry; COMMAND is a Bash call's command.
 check() {
     local name=$1 want=$2 tool=$3 file=$4 session=${5:-case-$total} kind=${6:-show} cmd=${7:-} payload got=0 err remedy
-    payload=$(jq -cn --arg t "$tool" --arg f "$file" --arg s "$session" --arg c "$cmd" '{tool_name:$t, session_id:$s, transcript_path:$f, tool_input:(if $c == "" then {} else {command:$c} end)}')
+    payload=$(jq -cn --arg t "$tool" --arg f "$file" --arg s "$session" --arg c "$cmd" --arg id "${TID:-}" '{tool_name:$t, session_id:$s, transcript_path:$f, tool_input:(if $c == "" then {} else {command:$c} end)} + (if $id == "" then {} else {tool_use_id:$id} end)')
     err=$(printf '%s' "$payload" | "$HOOK" 2>&1 >/dev/null) || got=$?
     total=$((total + 1))
     if [ "$got" = "$want" ]; then
@@ -344,6 +344,23 @@ f=$(mk q-late-bash "$(prompt 'tidy that')" "$(queued 'why is the page empty?')" 
 ( sleep 0.3; say 'It is empty because nothing is listed yet.' >> "$f" ) &
 check 'the same for a state-changing Bash call' 0 Bash "$f" s-q-late-bash question "git commit -m x"
 wait
+# The call's own message is in the file only once the call resolves (TID names a call not in the file): a reply written
+# in it cannot be seen, so the first message after the delivery passes and the next is refused if it held none
+# (2026-12-17: 52 of 88 refusals came after such a reply).
+f=$(mk q-blind1 "$(prompt 'tidy that')" "$(queued 'why is the page empty?')")
+TID=t9 check 'blind, first message after the delivery allows' 0 Edit "$f" s-q-blind1 question
+f=$(mk q-blind2 "$(prompt 'tidy that')" "$(queued 'why is the page empty?')" "$(call t1 Bash '{"command":"make"}')" "$(result t1 ok)")
+TID=t9 check 'blind, a whole message after the delivery with no reply refuses' 2 Edit "$f" s-q-blind2 question
+f=$(mk q-blind3 "$(prompt 'tidy that')" "$(waiting 'why is the page empty?')" "$(call t1 Bash '{"command":"make"}')" "$(result t1 ok)" "$(folded 'why is the page empty?' 2026-11-10T10:00:20.000Z)")
+TID=t9 check 'blind, a message written before the delivery does not count' 0 Edit "$f" s-q-blind3 question
+f=$(mk q-blind4 "$(prompt 'tidy that')" "$(waiting '/fix-it-at-its-source')")
+TID=t9 check 'blind, a queued slash command still refuses' 2 Edit "$f" s-q-blind4 question
+f=$(mk q-blind6 "$(prompt 'tidy that')" "$(queued 'why is the page empty?')" "$(call t1 Bash '{"command":"git log --oneline -3"}')" "$(result t1 ok)" "$(call t2 Read '{"file_path":"/x"}')" "$(result t2 ok)")
+TID=t9 check 'blind, only reads since the delivery allows' 0 Edit "$f" s-q-blind6 question
+f=$(mk q-blind7 "$(prompt 'tidy that')" "$(queued 'why is the page empty?')" "$(call t1 Bash '{"command":"make"}')" "$(result t1 ok)" "$(call t2 Edit '{"file_path":"/x"}')" "$(result t2 'PreToolUse:Edit hook error: BLOCKED: the user sent a message while you were working, and you have not replied to it')")
+TID=t9 check 'blind, the repeat after this check refused allows' 0 Edit "$f" s-q-blind7 question
+f=$(mk q-blind5 "$(prompt 'tidy that')" "$(queued 'why is the page empty?')" "$(call t9 Edit '{"file_path":"/x"}')")
+TID=t9 check 'the call already in the file is not blind and refuses as before' 2 Edit "$f" s-q-blind5 question
 f=$(mk q-never "$(prompt 'tidy that')" "$(queued 'why is the page empty?')" "$(call t1 Edit '{"file_path":"/x"}')")
 check 'a reply that never arrives still refuses after the re-reads' 2 Edit "$f" s-q-never question
 # Fail open.
