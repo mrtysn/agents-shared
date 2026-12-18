@@ -139,8 +139,8 @@ wording.
 On a yes:
 
 1. **Show the exact wording before writing it**, in a code block in a visible reply: the
-   new or changed lines of the rule, trigger row, hook or skill. A rule says what to do;
-   it does not list what is fine or narrate the incident. The Provenance line carries the
+   new or changed lines of the rule, trigger row, hook or skill. A rule says the one way to
+   do it, as the user said it, and leaves out what is fine and the incident. The Provenance line carries the
    incident in the agent's own words; in a public repo it quotes none of the user's chats.
 2. Write it in the repo that owns it, under that repo's `CLAUDE.md` and tests
    (`project-lifecycle test` in agents-shared), commit it atomically and push.

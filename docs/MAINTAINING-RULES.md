@@ -122,7 +122,8 @@ To add a rule:
    never a line in a session's report — see `claude/rules/leave-other-machines-out-of-reports.md`.
 
 Keep each file short and concrete — under ~200 lines total across all rules is the
-target, since every one of them loads into every session. Cross-reference sibling rules
+target, since every one of them loads into every session. A new line states the one way to
+do the thing, as the owner said it; a ban goes in only when the owner asked for one. Cross-reference sibling rules
 with a relative link rather than repeating their content.
 
 ## When a rule needs editing

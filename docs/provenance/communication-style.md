@@ -12,3 +12,6 @@ explain, always.
 Nov 24 2026, pad-bridge: asked why a setup step had to be repeated, the agent opened its reply with "You're right" and announced running commands and editing files, instead of answering the question. The user pointed out that it was a question.
 
 Dec 2026: an agent read a screenshot sent with no words as a sign of the owner's personal plans, answered that guess instead of the question on the table, and wrote it as a quoted sentence in the owner's voice. The line on what a notice says now covers intentions and plans, not only actions.
+
+Dec 2026: across one long session an agent named pull requests, tickets, repos and documents in its replies as bare names, after the owner had already asked for links in message drafts; the rule then covered drafts only, read just before drafting, so it never applied to a reply. The bullet on links now covers every reply.
+Dec 2026: a rule clause written from the owner's one-line ask came out with a ban beside it ("never as a bare name") that the owner had not asked for; the owner asked for rules in the one way they said them. The rule-writing guidance and this skill's wording step now say so.
