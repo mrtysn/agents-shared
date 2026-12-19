@@ -188,6 +188,12 @@ When a decision turns on more context than a terminal prompt holds
    for that part (default false). A topic holds `parts` or `options`, never both, and parts do not
    nest. A plain question stays as it was.
 
+   **What the user only reads is a reading section, never a question without options.**
+   `{"id", "heading", "reading": true, "context_html", "images"}` among the questions keeps its place in
+   the page and the contents column, has no answer box, and stays out of the answers and of the "N of M
+   answered" count. A question with no options gets a "Your answer" box and counts as unanswered, so it
+   is only for a value the user must type. A form needs at least one real question.
+
    **Write each question from the files and the user's own messages, never from a session summary
    or an earlier spec.** After a compaction, read the current source and the user's words on that
    item again: a summary can invert what they said, and an earlier form's wording goes stale as the
