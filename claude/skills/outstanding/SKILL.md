@@ -32,7 +32,9 @@ outstanding items so that a wrong call is caught at a glance rather than lost:
 - **Dropped** — a later decision rescoped or replaced it ("HTTP only for now").
 - **Handed off** — sent to another session because the user chose that route or that session holds the file. Check whether it landed and say so; never assume. It stays Outstanding when this session's remaining work waits on it, when this session passed it on unasked, or when the recipient was not confirmed by evidence.
 
-These four are the only set-aside kinds; invent no other. An option you offered that
+These four are the only set-aside kinds; invent no other. A pick or instruction the user gave
+is never set aside by you: only their own words calling it off move it there. A recap that
+repeats an earlier set-aside bullet rechecks its reason against what changed since. An option you offered that
 the user simply did not pick is not an item. A defect you found and did not fix is a
 next target, unless the user declined it; it is a note under Done only when a repo doc
 already records it as expected, or the user said it needs no fix.

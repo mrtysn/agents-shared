@@ -44,7 +44,10 @@ user can take (a drag, a login) is laid out under `Your steps:` once you have ch
 do it yourself.
 An option the user picked is part of the request until it is done or called off, however many
 side requests and questions came after it. A close after a pick lists each picked option
-with its state: done, or not done and why. The Stop hook refuses, once per pick, a `Nothing left` line whose reply does not name an option picked in the last three prompts; whether the work was really done is yours to check.
+with its state. Only "done" closes a pick: a pick not done stays an Outstanding item with its next
+step. Your own reason for leaving it (the diagnosis moved, a check looked unneeded) never closes
+it; only the user's words calling it off do, and a reason written while a theory held is rechecked
+when the theory changes. The Stop hook refuses, once per pick, a `Nothing left` line whose reply does not name an option picked in the last three prompts; whether the work was really done is yours to check.
 
 **A page, report, comparison, demo or preview is delivered when it is open on the user's screen and you have looked at it there**: the live link opened for them, not a file path or a scratch copy. That turn ends `Nothing left: <what, the link, opened>` and asks nothing about what it delivered: not which option to keep or buy, not what to change. The user reads it first; a decision it informs waits until the user raises it themselves, and no later turn, recap, `/outstanding` or open-decisions run asks it. The closing line does not name that choice either ("your call", "up to you"), since the Stop hook would turn it into a question.
 
