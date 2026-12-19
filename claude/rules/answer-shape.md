@@ -49,6 +49,9 @@ filter), and try a second wording. Until then the honest line is "a search for Y
 found nothing; its categories are not read yet". Do not fill the gap with what a
 source of that kind usually sells.
 
+A hook shows the steps (`docs/on-demand/verify-before-excluding.md`) the first time a file or
+command is written with such a verdict ("no site found", "unconfirmed", "couldn't find").
+
 Nov 2026: Zuhal Müzik was written off as "musical gear, no earbuds" after one
 AirPods search and a page read while still blank; its menu had a LIFESTYLE headphone
 category, and it stocked the Marshall earbuds being priced. The user: "zuhal sells a

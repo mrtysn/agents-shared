@@ -205,3 +205,10 @@ pass	Bash	{"command":"tool login status"}
 pass	Bash	{"command":"echo --- login"}
 pass	Bash	{"command":"grep -rn login src"}
 pass	Bash	{"command":"git commit -m \"fix the login page\" -- a.txt"}
+# --- verify-before-excluding: a negative verdict written into a file or command
+block	Write	{"file_path":"/x/vendors.md","content":"Cacharel: no official site found"}
+block	Write	{"file_path":"/x/page.md","content":"status: unconfirmed"}
+block	Write	{"file_path":"/x/page.md","content":"the studio couldn't be identified"}
+block	Bash	{"command":"echo 'none found' >> notes.md"}
+pass	Write	{"file_path":"/Users/someone/dev/repo/src/main.py","content":"all five sites loaded in the browser"}
+pass	Bash	{"command":"ls vendors"}
