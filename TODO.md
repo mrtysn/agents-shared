@@ -167,3 +167,13 @@ up:
   session's own repository. The refusal text says to repeat the call, `hooks/allow-retry-after-classifier-denial.py`
   grants the retry, and the retry is reviewed with this repo and passes. Designed behaviour, nothing to
   fix; launching the session in the repo it pushes avoids it.
+
+## Trips met in a work session on 2026-12-19 (pointers, not fixes)
+
+- `scripts/list-session-background-shells.sh --session <id>` printed nothing and exited 0 while a server
+  that session had started in a background shell was alive and listening (up for three days; found by its
+  port with `lsof`, then stopped with `TaskStop`). Its shell was a child of an older `claude` process; the
+  session had since been forked and resumed under a new one, whose command is
+  `…/claude/versions/<version>`, not `claude`. The cause is not settled, since the process is gone. Two
+  places to look: the task file's session id after a fork, and the `isclaude` match, which names only an
+  executable called `claude`. Until then an empty listing does not show that nothing is running.
