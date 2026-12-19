@@ -51,11 +51,14 @@ substance per option reads fine in the terminal.
 
 **A decision goes to an HTML decision form when the terminal would distort it:**
 
-- **It turns on something seen** — screenshots, renders, layouts, colours, two
-  designs side by side. A described image is not the image.
 - **Its context runs past a few sentences.** The question text renders as one bold
   block; a paragraph of findings in bold is not readable, and cutting it to fit
   breaks "each question must stand alone".
+
+**A choice between things seen gets neither** (screenshots, renders, layouts, colours, two
+designs side by side). A described image is not the image: show the options numbered on one
+page, end the turn, and the user picks in the chat. `hooks/require-question-facts-in-question.sh`
+refuses, once, a "which one" question asked beside a picture or a page.
 
 The form carries the same contract as the tool: each question self-contained,
 options explained inside the option, the recommendation first, free text for
@@ -63,8 +66,8 @@ options explained inside the option, the recommendation first, free text for
 `project-lifecycle decision-wait` as a background command, as that skill says;
 never ask the user to transcribe the answers.
 
-Mixed batches split: the short questions go through the tool, the visual or
-long ones through the form, in the same turn.
+Mixed batches split: the short questions go through the tool, the long ones
+through the form, in the same turn.
 
 ## When not to ask
 

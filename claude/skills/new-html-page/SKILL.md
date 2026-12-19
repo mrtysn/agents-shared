@@ -153,7 +153,7 @@ on a phone as much as a desk. The page is built from the files, so it is rebuilt
 
 ## Decision form: asking the user on a page
 
-When a decision turns on something seen, or on more context than a terminal prompt holds
+When a decision turns on more context than a terminal prompt holds
 (see the asking-for-decisions rule), the questions go on a page instead of AskUserQuestion.
 
 1. **Write the spec** as JSON where the form goes (the repo the decision is about, or the

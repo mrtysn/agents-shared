@@ -30,3 +30,11 @@ permission is not a missing ability. The rule now says to ask for the yes.
 Dec 18 2026: the Nov 13 paragraph told agents to add no timer of their own. An approval window still
 expired on a busy user, because the limit came with the tool. The rule now forbids opening any
 prompt with a limit, and `docs/on-demand/never-open-timed-prompts.md` repeats it at the login command.
+
+## Pictures described in a question, and an offer to publish
+
+Dec 19 2026: four banner versions sat on a page, the user said to go ahead with one, and the agent
+asked which by describing each in a sentence, with an offer to put the pick on the user's public
+profile. The rule sent choices about something seen to a form and was read and passed over, so the
+question hook now refuses such a question once. The offer came from the line added the day before,
+which said to ask for a missing yes without saying that publishing the result is not the agent's step.

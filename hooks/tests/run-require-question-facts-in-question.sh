@@ -23,6 +23,7 @@ done
 
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
+export XDG_CACHE_HOME="$TMP/cache"   # the fifth trigger's once-only marker
 
 # Transcript entries, one JSON object per line.
 u()     { jq -cn --arg t "$1" '{type:"user", timestamp:"2026-10-18T10:00:00Z", message:{content:$t}}'; }
@@ -179,6 +180,33 @@ nudge 'description at 200 characters is quiet' 0 "$(jq -cn --arg d "${LONGDESC:0
 got=0; printf '%s' "{\"tool_name\":\"AskUserQuestion\",\"transcript_path\":\"/nonexistent\",\"tool_input\":{\"questions\":[{\"question\":\"Pair B or C?\",\"header\":\"h\",\"options\":[{\"label\":\"a\",\"description\":\"$(printf 'x%.0s' $(seq 1 260))\"}]}]}}" | "$HOOK" >/dev/null 2>&1 || got=$?
 total=$((total + 1))
 if [ "$got" = 2 ]; then [ "$VERBOSE" = 1 ] && echo 'ok    a refusal stays a refusal when the layout also nudges'; else failed=$((failed + 1)); echo "FAIL  refusal with nudge: got $got"; fi
+
+# Fifth trigger: a choice between things seen is refused once, then let through.
+# choose NAME WANT QUESTION TRANSCRIPT-FILE: the same as check, with two options.
+choose() {
+    local name=$1 want=$2 payload got=0
+    payload=$(jq -cn --arg q "$3" --arg f "$4" '{tool_name:"AskUserQuestion", transcript_path:$f,
+        tool_input:{questions:[{question:$q, header:"h", options:[{label:"one", description:"a"}, {label:"two", description:"b"}]}]}}')
+    printf '%s' "$payload" | "$HOOK" >/dev/null 2>&1 || got=$?
+    total=$((total + 1))
+    if [ "$got" = "$want" ]; then
+        if [ "$VERBOSE" = 1 ]; then printf 'ok    %s\n' "$name"; fi
+    else
+        failed=$((failed + 1)); printf 'FAIL  %s: want exit %s, got %s\n' "$name" "$want" "$got"
+    fi
+}
+PIC=/Users/x/repo/captures/banner.png
+f=$(mk seen-prose "$(u 'go')" "$(say "The four are on $PIC")")
+choose 'which one, beside a picture in prose, refuses' 2 'Which one should it be?' "$f"
+choose 'the second try goes through' 0 'Which one should it be?' "$f"
+f=$(mk seen-question "$(u 'go')" "$(say "See $PIC")")
+choose 'what should it be, picture named in the question, refuses' 2 "The banner is $PIC. What should the banner be?" "$f"
+f=$(mk seen-other "$(u 'go')" "$(say "See $PIC")")
+choose 'a yes-or-no question beside a picture allows' 0 'Shall I write the rule?' "$f"
+f=$(mk seen-none "$(u 'go')" "$(say 'Two databases fit.')")
+choose 'which one with nothing seen allows' 0 'Which database should I use?' "$f"
+f=$(mk seen-old "$(u 'go')" "$(say "See $PIC")" "$(u 'now the database')" "$(say 'Two fit.')")
+choose 'a picture from an earlier turn allows' 0 'Which database should I use?' "$f"
 
 # Fail open.
 check 'transcript missing allows' 0 "$ABOVE" "$TMP/nonexistent.jsonl"

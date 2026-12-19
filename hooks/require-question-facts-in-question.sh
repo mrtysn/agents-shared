@@ -43,6 +43,13 @@
 # started after 2026-11-12 (extract-session-text.py --all --kinds calls --json --grep AskUserQuestion) and
 # compare the share of long texts with no blank line against that 51%.
 #
+# A fifth trigger refuses, once, a choice between things the user has to see: a question with two or more
+# options that asks "which …?" or "what should … be / look like?", while a picture or page file (html, png,
+# jpg, gif, svg, webp) is named in it or in visible text since the user last spoke. Options that are seen go
+# numbered on one page and are picked in the chat. Once: a marker per transcript under
+# ${XDG_CACHE_HOME:-$HOME/.cache}/agents-shared/require-question-facts-in-question/ lets the next
+# question through for ten minutes, since a "which" beside a page can be about something else.
+#
 # Bash, not zsh, to match the hooks beside it.
 
 INPUT=$(cat)
@@ -90,6 +97,36 @@ TRANSCRIPT=$(printf '%s' "$INPUT" | jq -r '.transcript_path // empty' 2>/dev/nul
 QUESTIONS=$(printf '%s' "$INPUT" | jq -r '[.tool_input.questions[]?.question // empty] | join("\n")' 2>/dev/null) || exit 0
 [ -n "$QUESTIONS" ] || exit 0
 
+HERE=$(cd "$(dirname "$(readlink "${BASH_SOURCE[0]}" 2>/dev/null || printf '%s' "${BASH_SOURCE[0]}")")" && pwd)   # through a symlink in the config folder too
+READER="$HERE/../scripts/extract-session-text.py"
+
+# The fifth trigger: a choice between things seen. A text block sent in the same message as the question can
+# reach the file a moment late, so the turn is read up to three times before the question is let through.
+SEEN='\.(html?|png|jpe?g|gif|svg|webp)\b'
+CHOICES=$(printf '%s' "$INPUT" | jq -r '.tool_input.questions[]? | select((.options // []) | length >= 2) | .question // empty' 2>/dev/null) || CHOICES=""
+if printf '%s' "$CHOICES" | grep -Eqi '\bwhich\b[^?]*\?|\bwhat should [^?]*\b(be|look like)\?'; then
+    MARKER="${XDG_CACHE_HOME:-$HOME/.cache}/agents-shared/require-question-facts-in-question/$(printf '%s' "$TRANSCRIPT" | cksum | cut -d' ' -f1)"
+    if [ -z "$(find "$MARKER" -mmin -10 2>/dev/null)" ]; then
+        NAMED=0
+        printf '%s' "$CHOICES" | grep -Eqi "$SEEN" && NAMED=1
+        for _ in 1 2 3; do
+            [ "$NAMED" = 1 ] && break
+            [ -r "$READER" ] || break
+            python3 "$READER" "$TRANSCRIPT" --kinds assistant --since-last-user --json 2>/dev/null \
+                | jq -r -s '.[] | .text // empty' 2>/dev/null | grep -Eqi "$SEEN" && NAMED=1 && break
+            sleep "${QUESTION_FACTS_REREAD_SLEEP:-1}"
+        done
+        if [ "$NAMED" = 1 ] && mkdir -p "$(dirname "$MARKER")" 2>/dev/null && touch "$MARKER" 2>/dev/null; then
+            cat >&2 <<'MSG'
+BLOCKED: this question asks the user to choose while a picture or page is in play. Options the user has to see are never described in a question, even when they are ready to choose (claude/rules/asking-for-decisions.md). Put them numbered on one page, open it, and end the turn in text: the user picks in the chat.
+
+If the choice is not about how something looks, re-issue the same call; it goes through.
+MSG
+            exit 2
+        fi
+    fi
+fi
+
 POINTER='\b(above|the table|as listed|listed above|shown above|see above)\b'
 EXT='html|htm|png|jpg|jpeg|gif|svg|mp4|mov|webm|pdf|md|csv|json|txt|zip'
 PATHRE='[^[:space:]"'"'"'`()<>,;]*/[^[:space:]"'"'"'`()<>,;]*\.('"$EXT"')\b'
@@ -120,8 +157,6 @@ for line in sys.stdin.read().split("\n"):
 ' "$EXT" 2>/dev/null) || SPACED=""
 [ "$HAS_POINTER" = 1 ] || [ -n "$PATHS" ] || [ -n "$SPACED" ] || exit 0
 
-HERE=$(cd "$(dirname "$(readlink "${BASH_SOURCE[0]}" 2>/dev/null || printf '%s' "${BASH_SOURCE[0]}")")" && pwd)   # through a symlink in the config folder too
-READER="$HERE/../scripts/extract-session-text.py"
 [ -r "$READER" ] || exit 0
 
 read_visible() {
@@ -222,7 +257,7 @@ BLOCKED: this question points at "$WORD", but you have sent no visible text sinc
 Each question stands alone (docs/on-demand/asking-for-decisions.md). Do one of:
   - put the facts inside the question text itself (the list, the table's rows, what is at stake), then re-issue the call
   - write them as visible plain text (no code block) first, then re-issue the call
-  - for a long or visual decision, use an HTML decision form (/new-html-page, decision-form mode)
+  - for a long decision, use an HTML decision form (/new-html-page, decision-form mode)
 If the user's last answer asked for output ("list me them in a table"), send that output in a reply before asking anything.
 MSG
 exit 2

@@ -12,8 +12,10 @@ Each question stands alone: it carries the facts the decision turns on (a fact a
 settle is checked before it is asked on; one that cannot is marked unverified in the question), explains
 each option inside the option, puts the recommended option first marked
 `(Recommended)`, and offers at most four options. A decision that turns on
-something seen, or on more context than a few sentences, goes to an HTML decision
-form instead (`/new-html-page`, decision-form mode). Routine judgment calls are
+more context than a few sentences goes to an HTML decision
+form instead (`/new-html-page`, decision-form mode). Options the user has to see are never
+described in a question, even when they are ready to choose. Show them numbered on one page,
+and they pick in the chat. Routine judgment calls are
 decided and stated, not asked. A flaw you find in your own output (a frozen frame,
 overlapping text, a broken layout) is fixed and reported, never offered as "fix it
 or leave it"; only a fix that changes the content the user chose, or costs money, is
@@ -29,7 +31,8 @@ action for it, having been told what it holds.** The Trash counts. An order that
 **When all you need is the user's yes, ask for it.** Some steps wait on their permission, like
 opening a page in their logged-in account. Ask with this tool: say what you would open and what
 you would take from it. Hand a step over only when it would still need their hands after a yes.
-What a rule forbids outright stays forbidden.
+This is for steps your own work needs. Uploading, posting or sending the result is the user's,
+so never offer it. What a rule forbids outright stays forbidden.
 
 **Steps only the user can take are laid out, never asked about.** A password, a reinstall, a
 restart, a click you cannot make: all of them, numbered under a line `Your steps:`, are the last text of the
