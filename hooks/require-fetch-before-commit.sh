@@ -132,11 +132,13 @@ AHEAD=$(g rev-list --count '@{u}..HEAD' 2>/dev/null || echo 0)
     if [ "$AHEAD" -eq 0 ]; then
         echo "Run \`git -C $TOP pull --ff-only\`, then commit, so the new work builds on theirs."
     else
-        echo "This branch also has $AHEAD unpushed commit(s). Run \`git -C $TOP pull --rebase\` to replay them on the remote,"
-        echo "run the repo's tests, then commit and push. A conflict, a branch others share, or a failing test goes to the owner;"
-        echo "never force-push. A pull that refuses on uncommitted changes: repeat this commit, then rebase before pushing."
+        echo "This branch also has $AHEAD unpushed commit(s). Run \`git -C $TOP pull --rebase || git -C $TOP rebase --abort\` to replay them on the remote"
+        echo "(the abort cancels a conflict, so the repo is never left mid-rebase), run the repo's tests, then commit and push."
+        echo "A conflict, a branch others share, or a failing test goes to the owner; never force-push."
+        echo "A pull that refuses on uncommitted changes: repeat this commit, then rebase the same way before pushing."
     fi
     echo
-    echo "To commit as is, repeat the same call: this check refuses once."
+    echo "To commit as is, repeat the same call: this check refuses once. Before pushing, replay it with"
+    echo "\`git -C $TOP pull --rebase || git -C $TOP rebase --abort\`; a conflict that aborts goes to the owner."
 } >&2
 exit 2
