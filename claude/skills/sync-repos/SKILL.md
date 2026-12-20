@@ -31,7 +31,7 @@ Exit 0: nothing needs a decision; go to the report. Exit 1: work through the sec
 Exit 2: the run failed; its `error` says why (a missing tool, no owned repos, no root): fix that cause
 or report it, never fall back to pulling every folder by hand. `sync-repos --help` has what each step
 does; the report's keys are `pulled`, `settled`, `held`, `unpushed`, `stale_installs`, `page_vendor`,
-`settings`, `skill_changed`, `skipped` and `notes`.
+`settings`, `file_copies`, `skill_changed`, `skipped` and `notes`.
 
 When `skill_changed` is true, Read this file again and follow the new text from here on.
 
@@ -85,9 +85,19 @@ settings are built from (dev-env), never in the live file alone, which the next 
 
 A row whose `source` is `live file` has no dev-env: edit the live file, and say so in the report.
 
-## 5. Report
+## 5. Single-file copies
+
+A `file_copies` row is one file of a GitHub repo this machine keeps without a clone, listed in the
+machine's own config (`sync-repos --help` has the format). `state` is `current`, `updated` (with the
+`commit` it now matches) or `failed`. For a `failed` row, `detail` holds the cause: fix what it names
+(gh not logged in, a path the repo no longer has, a config that does not parse) and run `sync-repos`
+again. Never fetch the file by hand in its place, and never clone the repo to get it: that the repo
+is not on this machine is the reason the copy exists. An `updated` row whose `detail` says the note
+could not be stamped is reported with that text.
+
+## 6. Report
 
 One line per repo that changed or needs something: pulled (`from..to`, commit count), settled (how),
 held (why, and what was asked), installed, and unpushed (name and commit count; reported, never pushed
-by this skill). `skipped` repos are listed by name only, with no state and no next step. Repos already
+by this skill). A single-file copy gets a line when it was updated (the commit) or failed (why). `skipped` repos are listed by name only, with no state and no next step. Repos already
 current and clean get no row. End per `end-every-turn-with-a-next-step.md`.
