@@ -24,8 +24,9 @@ the user writes to a person, and are never cited as a description of the user's 
    of them, before anything else. Each says which readers it covers. Say in one line which
    loaded. If none is listed, say so and draft from the rule and the user's own messages in the
    thread.
-2. **Where two layers disagree, the narrower one wins**: a style skill for one workplace or
-   client over a style skill for every reader, and any style skill over this procedure.
+2. **Where two layers disagree on wording, the narrower one wins**: a style skill for one
+   workplace or client over a style skill for every reader, and any style skill over this
+   procedure. No layer overrides what a draft may claim: that stays the always-loaded rule.
 3. **Which case is it?**
    - **Restyle: the user gave the text.** That text is the only source of content. Read no
      thread, task note, document or chat history about its subject. Keep every thing it says,
@@ -42,8 +43,13 @@ the user writes to a person, and are never cited as a description of the user's 
    - **Walk-through: the user says "walk me through" or "step by step".** They build the reply
      themselves. Give one piece at a time (what the reply has to answer, then each point in
      order) and wait for their answer before the next. No finished draft until they ask for one.
-4. **Write one version**, for this reader and this channel, from the samples the style skills
-   hold for that reader.
+4. **Write one version**, for this reader and this channel. The samples give its shape
+   (length, opening, punctuation, how it ends), never its facts: a date, a team, a time
+   ("this month") or an act in a sample is true of that message only. Every slot the shape
+   calls for (how the reader knows the user, what the user did, what they ask) holds only
+   what the user said in this session or the record shows they did; a slot with nothing
+   behind it is left out, or asked with AskUserQuestion. When the user chose the kind of
+   ask but not the ask itself, offer candidates as options; never write one into the draft.
 5. **Run the checks** of every loaded style skill that covers this reader, and fix what fails
    before the draft is shown.
 6. **Show it.** At most three short lines naming what changed, each by the rule behind it. Then
@@ -95,3 +101,4 @@ skill for the context where it happened.
 | 2026-12-09 | Asked to put the user's own text in their style, the agent began searching notes for the thread it belonged to | Step 3, Restyle: the given text is the only source of content |
 | 2026-12-11 | The agent argued that the always-loaded drafting rule already described the user's voice; that rule is what the user tells agents, not how they write to people | The line under the layer table: voice comes only from sent messages and corrections |
 | 2026-12-15 | A counter-offer pasted with no words was met with a recommendation and a question on how to answer it, before the user had taken it in | Step 3, Inbound message pasted with no ask: explain, ask nothing |
+| 2026-12-22 | Three first messages to people the user had no history with each opened with an invented connection (having read the reader's work, which the agent had done) and a joining date copied from a sample, and asked questions the agent had chosen | Step 4: samples give shape, never facts; an empty slot is left out or asked |
