@@ -41,7 +41,8 @@ sessions is three sends, each quoting it (2026-12-22, after the third send of su
 refused and the user had to repeat the instruction). Once the user
 types again, an older quote covers a new first send only where it named the recipient ("message the
 other 3 sessions ... site-work-28 site-work-50 notebook-61", 2026-11-20): a prompt that holds the
-quote and the recipient's name covers that recipient however many sends came between.
+quote and the recipient's name covers that recipient however many sends came between. The end of
+the name counts as the name when it mixes letters and digits ("76e" for site-work-76e, 2026-12-22).
 
   summary: User said "let that session know of what they are causing"
 
@@ -362,8 +363,14 @@ def main():
     name = norm(re.sub(r"\s*\[[0-9a-f]+\]\s*$", "", to))
     # A name that is a plain word ("other", "peer") is in prompts by accident; one with a digit,
     # hyphen or underscore (site-work-28) is there because the user named the session.
-    if len(name) >= MIN_NAME and re.search(r"[\d_-]", name):
-        named = re.compile(r"(?<![\w-])" + re.escape(name) + r"(?![\w-])")
+    names = [name] if len(name) >= MIN_NAME and re.search(r"[\d_-]", name) else []
+    # The user types the end of a name that Claude Code gave ("76e" for site-work-76e). Letters and
+    # digits together only: "28" or "work" alone is in prompts for other reasons.
+    short = name.rpartition("-")[2]
+    if short != name and re.fullmatch(r"(?=.*\d)(?=.*[a-z])[a-z0-9]{3,}", short):
+        names.append(short)
+    if names:
+        named = re.compile(r"(?<![\w-])(?:" + "|".join(map(re.escape, names)) + r")(?![\w-])")
         for q in quotes:
             if any(q in s and named.search(s) for s in said_ever):
                 return

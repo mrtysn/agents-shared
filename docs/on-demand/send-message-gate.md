@@ -30,7 +30,8 @@ words again, however long the exchange runs.
 their next one, to any peer.** One instruction to message three sessions is three sends, each
 quoting that prompt in `summary`, in any order. Once the user types again, an older quote covers a
 new first send to a different peer only if that older prompt named the peer (an instruction naming
-`site-work-28 site-work-50 notebook-61` still covers each of them later). A decision form's answer
+`site-work-28 site-work-50 notebook-61` still covers each of them later). The end of a name counts
+when it mixes letters and digits (`76e` for `site-work-76e`); a bare number or a plain word does not. A decision form's answer
 counts from the earlier of your previous send and the user's latest prompt.
 
 A reply needs no quote. When the session you are sending to wrote to this one first (the
