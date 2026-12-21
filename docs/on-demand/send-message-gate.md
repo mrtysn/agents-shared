@@ -24,10 +24,14 @@ user with AskUserQuestion; their answer is then the quotation.
 
 An instruction covers the conversation with its peer, not one message. Once a send to a
 peer went out quoting the user, every later send to that same peer may quote the same
-words again, however long the exchange runs. A different peer needs its own quote, unless the
-user's prompt names it: an instruction that names several sessions covers a send to each, quoted
-from that same prompt, in any order (2026-11-20: one prompt named three sessions and the third
-send was refused as stale).
+words again, however long the exchange runs.
+
+**The user's latest prompt (or latest AskUserQuestion answer) covers every send you make before
+their next one, to any peer.** One instruction to message three sessions is three sends, each
+quoting that prompt in `summary`, in any order. Once the user types again, an older quote covers a
+new first send to a different peer only if that older prompt named the peer (an instruction naming
+`site-work-28 site-work-50 notebook-61` still covers each of them later). A decision form's answer
+counts from the earlier of your previous send and the user's latest prompt.
 
 A reply needs no quote. When the session you are sending to wrote to this one first (the
 transcript holds its `<cross-session-message>`), address it by that message's `from` and send:
@@ -41,3 +45,7 @@ because the instruction was in the other transcript: "I did ask the agent to sen
 is lying or the rule is broken. fix". 2026-12-02: a peer's question about which files this session held went
 unanswered for want of a quote; the user: "fully answers questions coming from other agent
 sessions. those are also my instructions". Replies now pass with no quote.
+
+2026-12-22: one prompt asked for a request to each of three peers. The third send was refused as older
+than the previous send (the second send had gone out after the prompt), and the user had to repeat the
+instruction for that session, objecting to repeating themselves for no reason. The window is now the user's latest prompt, not the previous send.

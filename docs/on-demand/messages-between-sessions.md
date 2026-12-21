@@ -85,7 +85,7 @@ answered in AskUserQuestion, in the call's `summary` (the recipient never sees i
 (`decisions/*.answers.json` of a `.private` whose `run-active` reads `session=<this id>`, found by walking up from the
 call's cwd, or the `run=` folder of `~/.claude/run-markers/<session-id>`) count as answers: the label and
 consequence text of a picked option (a topic's `parts` included, labels read from the matching `*-spec.json`)
-and any typed note are quotable when submitted after this session started and after your previous send.
+and any typed note are quotable when submitted after this session started and after the earlier of your previous send and the user's latest prompt.
 Another session's run or an older answer is not; a malformed answers file or spec refuses the send. Nothing
 guards these files, so a deliberate agent could fake one. The instruction covers the whole
 conversation with that peer: later sends to it quote the same words again. A reply to a peer that
@@ -164,7 +164,8 @@ lacked, nothing asked of it. The full text had been shown at its first send 15 h
 earlier; deny-once never fired again. Fix: `hooks/require-user-quote-before-session-message.py`
 refuses a send to a peer unless the call's `summary` (never shown to the recipient) quotes
 words the user typed, or answered in an AskUserQuestion, since the previous send; the launch
-rule says a remark about a session is not an order to message it.
+rule says a remark about a session is not an order to message it. (Dec 22 2026: the window became
+the user's latest prompt or answer, see below.)
 
 Oct 29 2026, cc-statusline: CC Sessions' send bar moved from typing into iTerm to a
 Haiku relay session calling SendMessage. The user chose that its messages count as
@@ -185,3 +186,10 @@ contact stays gated, and a consequential request is checked in the sender's tran
 Dec 8 2026, an orchestrated run: after two earlier attempts were reverted, the owner picked "Yes, simple version,
 no guard: a pick or note in this session's own run form counts as your words for a send it names. Malformed files
 are refused. No write guard, so a deliberate agent could fake one."
+
+Dec 22 2026, a fan-out from one prompt: the user asked in one prompt for a review request to each of
+three peer sessions. The first two sends passed, the third was refused because a send to another peer had
+gone out after that prompt; the user had to repeat the instruction for that session and objected to
+repeating themselves for no reason. The gate
+now counts the user's latest prompt (or AskUserQuestion answer) as covering every send before their next
+prompt, so one instruction to several sessions passes for each.

@@ -28,9 +28,8 @@ message a session to learn what the user decided.
 **Starting a conversation is the user's call.** Send a first message only when the user
 told you to, or your own work is stuck until that session acts; a user's question or remark
 about a session is not an instruction to message it. A hook refuses a first send whose
-`summary` does not quote words the user typed, or answered in a question, after your
-previous send, or the label, consequence or typed note of an option picked in a decision form of this session's own orchestrated run, submitted after that send (nothing guards those files: a deliberate agent could fake one); words already quoted to a peer cover the rest of the conversation with it,
-and a prompt naming several sessions covers each. Send only to a session confirmed by
+`summary` does not quote words the user typed, or answered in a question, in their latest prompt or since your
+previous send, or the label, consequence or typed note of an option picked in a decision form of this session's own orchestrated run, submitted after the earlier of that send and the user's latest prompt (nothing guards those files: a deliberate agent could fake one); the user's latest prompt covers every send before their next one, so one instruction to several sessions passes for each, and words already quoted to a peer cover the rest of the conversation with it. Send only to a session confirmed by
 evidence (its cwd, or its transcript holding the commit or file at issue), never by a
 name; unconfirmed, ask the user which.
 

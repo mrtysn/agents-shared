@@ -99,9 +99,34 @@ CASES = [
     ("an AskUserQuestion answer counts", ASK, "x", 'User said "Yes, tell the reviewer"', None, 0),
     ("the question text inside the result does not count", ASK, "x",
      'User said "Send the long question the agent wrote here"', None, 2),
-    ("one instruction covers one message",
+    ("one prompt covers a send to a second peer before the user types again",
      [user("tell the session about the CI"), send("s1", "x", 'User said "tell the session about the CI"'), result("s1", "ok")],
-     "y", 'User said "tell the session about the CI"', None, 2),
+     "y", 'User said "tell the session about the CI"', None, 0),
+    ("one prompt, three sends to three never-contacted peers, all pass (2026-12-22)",
+     [user("please run a review on all of them"),
+      send("s1", "peer-a", 'User said "run a review on all of them"'), result("s1", "ok"),
+      send("s2", "peer-b", 'User said "run a review on all of them"'), result("s2", "ok")],
+     "peer-c", 'User said "run a review on all of them"', None, 0),
+    ("the fan-out's first send passes", [user("please run a review on all of them")],
+     "peer-a", 'User said "run a review on all of them"', None, 0),
+    ("the fan-out's second send passes",
+     [user("please run a review on all of them"),
+      send("s1", "peer-a", 'User said "run a review on all of them"'), result("s1", "ok")],
+     "peer-b", 'User said "run a review on all of them"', None, 0),
+    ("a quote from a prompt older than the user's latest prompt does not cover a new first send",
+     [user("run a review on all of them"), send("s1", "peer-a", 'User said "run a review on all of them"'), result("s1", "ok"),
+      user("what did it find"), send("s2", "peer-b"), result("s2", "ok")],
+     "peer-c", 'User said "run a review on all of them"', None, 2),
+    ("a prompt typed between the sends ends the fan-out for the older quote",
+     [user("run a review on all of them"), send("s1", "peer-a", 'User said "run a review on all of them"'), result("s1", "ok"),
+      user("carry on")],
+     "peer-b", 'User said "run a review on all of them"', None, 2),
+    ("an AskUserQuestion answer covers a send to each of several peers",
+     ASK + [send("s1", "peer-a", 'User said "Yes, tell the reviewer"'), result("s1", "ok")],
+     "peer-b", 'User said "Yes, tell the reviewer"', None, 0),
+    ("a fan-out with no user quote is still refused",
+     [user("run a review on all of them"), send("s1", "peer-a", 'User said "run a review on all of them"'), result("s1", "ok")],
+     "peer-b", "", None, 2),
     ("a new instruction after a send covers the next",
      [user("tell the session about the CI"), send("s1", "x"), result("s1", "ok"), user("now tell the other one too")],
      "y", 'User said "now tell the other one too"', None, 0),
@@ -116,8 +141,12 @@ CASES = [
       send("s1", "peer", 'User said "answer to that other session i sent them"'), result("s1", "ok"),
       user("fix the hook"), send("s2", "peer", 'User said "answer to that other session i sent them"'), result("s2", "ok")],
      "peer", 'User said "answer to that other session i sent them"', None, 0),
-    ("an instruction quoted to one peer does not open another",
+    ("an instruction quoted to one peer opens another until the user types again",
      [user("tell the session about the CI"), send("s1", "peer", 'User said "tell the session about the CI"'), result("s1", "ok")],
+     "other", 'User said "tell the session about the CI"', None, 0),
+    ("an instruction quoted to one peer does not open another once the user has typed again",
+     [user("tell the session about the CI"), send("s1", "peer", 'User said "tell the session about the CI"'), result("s1", "ok"),
+      user("thanks")],
      "other", 'User said "tell the session about the CI"', None, 2),
     ("an instruction naming several peers covers each named peer",
      [user("message the other 3 sessions site-work-28 site-work-50 notebook-61 . and ask what they know"),
@@ -127,15 +156,20 @@ CASES = [
     ("a named peer passes with its [ref] appended",
      [user("message the sessions site-work-28 and notebook-61 about it"), send("s1", "site-work-28"), result("s1", "ok")],
      "notebook-61 [b57453]", 'User said "message the sessions"', None, 0),
-    ("a peer the instruction does not name stays refused",
+    ("a peer the instruction does not name is covered by the latest prompt until the user types again",
      [user("message the sessions site-work-28 and notebook-61 about it"), send("s1", "site-work-28"), result("s1", "ok")],
+     "notebook-6", 'User said "message the sessions"', None, 0),
+    ("a peer the instruction does not name stays refused once the user has typed again",
+     [user("message the sessions site-work-28 and notebook-61 about it"), send("s1", "site-work-28"), result("s1", "ok"),
+      user("carry on")],
      "notebook-6", 'User said "message the sessions"', None, 2),
     ("a name in another prompt than the quoted one does not count",
      [user("tell the session about the CI"), send("s1", "x"), result("s1", "ok"), user("what is notebook-61 doing")],
      "notebook-61", 'User said "tell the session about the CI"', None, 2),
     ("a refused send does not open the conversation",
      [user("tell the session about the CI"), send("s1", "peer", 'User said "tell the session about the CI"'),
-      result("s1", "PreToolUse:SendMessage hook error: BLOCKED"), send("s2", "other", 'User said "x y z w v u"'), result("s2", "ok")],
+      result("s1", "PreToolUse:SendMessage hook error: BLOCKED"), send("s2", "other", 'User said "x y z w v u"'), result("s2", "ok"),
+      user("carry on")],
      "peer", 'User said "tell the session about the CI"', None, 2),
     ("a reply to a peer that wrote first needs no quote, by address",
      [user("carry on"), inbound(SOCK)], SOCK, "", None, 0),
@@ -170,7 +204,7 @@ T0 = "2026-12-08T03:00:00.000Z"
 
 
 def form_case(name, quote, answers=None, spec=SPEC, submitted="2026-12-08T07:33:08+03:00", owner="sess-1",
-              sent_at=None, want=0, run_active=True, raw_answers=None, send_to_peer=False):
+              sent_at=None, want=0, run_active=True, raw_answers=None, send_to_peer=False, typed_at=None):
     """A run folder with one answers file; `owner` is who the run-active marker names."""
     import shutil
     base = tempfile.mkdtemp()
@@ -202,6 +236,10 @@ def form_case(name, quote, answers=None, spec=SPEC, submitted="2026-12-08T07:33:
             snd = send("p2", "peer-q", 'User said "%s"' % quote)
             snd["timestamp"] = sent_at
             rows[-2:] = [snd, result("p2", "ok")]
+        if typed_at:
+            later = user("thanks")
+            later["timestamp"] = typed_at
+            rows.append(later)
         tp = os.path.join(base, "t.jsonl")
         with open(tp, "w") as fh:
             for r in rows:
@@ -218,7 +256,7 @@ def form_case(name, quote, answers=None, spec=SPEC, submitted="2026-12-08T07:33:
         shutil.rmtree(base)
 
 
-FORM_CASE_COUNT = 16
+FORM_CASE_COUNT = 17
 
 
 def form_cases():
@@ -235,7 +273,10 @@ def form_cases():
                      answers={"topic": {"parts": {"p1": {"choice": None}}, "text": "keep it short please"}})
     out += form_case("another session's run counts for nothing", c, owner="sess-2", want=2)
     out += form_case("no run, as before", c, run_active=False, want=2)
-    out += form_case("an answer older than the previous send is refused", c, sent_at="2026-12-08T05:00:00.000Z", want=2)
+    out += form_case("an answer older than the previous send but newer than the user's latest prompt passes (fan-out)", c,
+                     sent_at="2026-12-08T05:00:00.000Z")
+    out += form_case("an answer older than the user's latest prompt is refused", c, sent_at="2026-12-08T05:00:00.000Z",
+                     typed_at="2026-12-08T06:00:00.000Z", want=2)
     out += form_case("a follow-up to the same peer quoting the same pick passes", c, sent_at="2026-12-08T05:00:00.000Z",
                      send_to_peer=True)
     out += form_case("an answer older than the session start is refused", c, submitted="2026-12-08T01:00:00+00:00", want=2)

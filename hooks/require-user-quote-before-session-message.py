@@ -6,7 +6,9 @@ A message to another session lands in a context the user meant to keep, and cann
 taken back (docs/on-demand/messages-between-sessions.md). Starting a conversation with a
 session is the user's call: the call's `summary` (the one field the recipient never sees) must
 contain a quotation, in double quotes, that appears in a prompt the user typed, or in an answer
-they gave to an AskUserQuestion, later than this session's previous message to a peer. A question
+they gave to an AskUserQuestion: the user's latest one, or any later than this session's previous
+message to a peer. The user's latest prompt covers every send made before their next one, so one
+instruction that names three sessions is three sends that each pass (2026-12-22). A question
 or remark about a session ("isn't X working on that?") authorises nothing unless it is quoted as
 the instruction it is not.
 
@@ -14,8 +16,8 @@ A decision form's answer counts too. Where this session owns an orchestrated run
 reading `session=<this id>`, found by walking up from the call's cwd, or the `run=` folder of
 `~/.claude/run-markers/<session-id>`), the label and consequence text of each picked option (a topic's
 `parts` included), and each typed note, in the run's `decisions/*.answers.json` are quotable, labels
-resolved from the matching `*-spec.json`, only for answers submitted after this session started and after
-its previous send to a peer. Nothing guards the file: an agent that wrote one could pass this gate
+resolved from the matching `*-spec.json`, only for answers submitted after this session started and
+after the earlier of its previous send to a peer and the user's latest prompt. Nothing guards the file: an agent that wrote one could pass this gate
 (2026-12-08, owner: "Yes, simple version, no guard"). A malformed answers file or spec in such a run, or
 any error reading it, refuses the send. Another session's run counts for nothing.
 
@@ -33,10 +35,13 @@ transcript); this replaces them.
 
 An instruction covers the conversation with the peer it was first quoted to, not one message:
 a later send to that same peer may quote the same words again ("what if the convo needs to take
-20 turns??", 2026-10-28). Another peer needs a fresh quote, unless the quoted prompt names it: one
-instruction naming three sessions ("message the other 3 sessions ... site-work-28 site-work-50
-notebook-61") is three sends (2026-11-20). A prompt that holds the quote and the recipient's name
-covers that recipient however many sends came between.
+20 turns??", 2026-10-28). The user's latest prompt (or latest AskUserQuestion answer) also covers
+a send to every other peer made before their next prompt: one instruction to message three
+sessions is three sends, each quoting it (2026-12-22, after the third send of such a fan-out was
+refused and the user had to repeat the instruction). Once the user
+types again, an older quote covers a new first send only where it named the recipient ("message the
+other 3 sessions ... site-work-28 site-work-50 notebook-61", 2026-11-20): a prompt that holds the
+quote and the recipient's name covers that recipient however many sends came between.
 
   summary: User said "let that session know of what they are causing"
 
@@ -90,11 +95,11 @@ def refuse(reason, stale=None):
     if stale:
         print(
             "BLOCKED: " + reason + "\n\n"
-            "The quote is in the user's words, only older than your last send to a peer, and this\n"
-            "recipient has not written to this session. If the user's prompt named this recipient, quote\n"
-            "words from that same prompt: a prompt that holds the quote and the recipient's name covers\n"
-            "it. Otherwise this is a first message the user has not asked for: tell the user what you\n"
-            "would send, in your reply, instead of sending it.\n"
+            "The quote is in the user's words, only older than the user's latest prompt, and this\n"
+            "recipient has not written to this session. If the user's older prompt named this recipient,\n"
+            "quote words from that same prompt: a prompt that holds the quote and the recipient's name\n"
+            "covers it. Otherwise this is a first message the user has not asked for since: tell the user\n"
+            "what you would send, in your reply, instead of sending it.\n"
             "Docs: docs/on-demand/messages-between-sessions.md and send-message-gate.md.",
             file=sys.stderr,
         )
@@ -103,7 +108,7 @@ def refuse(reason, stale=None):
         "BLOCKED: " + reason + "\n\n"
         "A first message to another session needs the user's own words behind it. Put them in the\n"
         "call's `summary` (the recipient never sees it) as a quotation from something the user typed,\n"
-        "or answered in an AskUserQuestion, after your previous message to a peer:\n\n"
+        "or answered in an AskUserQuestion, in their latest prompt or since your previous message to a peer:\n\n"
         '    summary: User said "<their words>"\n\n'
         "A reply to a session that wrote to this one first needs no quote: address it by that\n"
         "message's `from` attribute. The quote that opened a conversation with a peer covers every\n"
@@ -309,6 +314,9 @@ def main():
         last = n
         sent.append((target, norm(str(inp.get("summary") or ""))))
 
+    # The user's latest prompt or answer covers every send before their next one: a fan-out from
+    # one instruction to several peers passes for each, not only the first.
+    latest = max((n for n, it in enumerate(rows) if is_typed_prompt(it) or is_reply_boundary(it)), default=-1)
     said, said_ever = [], []
     for n, it in enumerate(rows):
         if is_typed_prompt(it):
@@ -318,16 +326,19 @@ def main():
         else:
             continue
         said_ever.extend(words)
-        if n > last:
+        if n > last or n == latest:
             said.extend(words)
 
-    # Answers of this session's own run: submitted after the session started and after its last send.
+    # Answers of this session's own run: submitted after the session started and after the earlier of
+    # its last send and the user's latest prompt.
     if not session:
         session = os.path.splitext(os.path.basename(path))[0]
     start = parse_time(rows[0].get("time")) if rows else None
     prev = None
     if last >= 0:
         prev = parse_time(rows[last].get("time")) or datetime.now(timezone.utc)
+        if latest >= 0 and latest < last:
+            prev = min(prev, parse_time(rows[latest].get("time")) or prev)
     try:
         # said_ever takes every answer since the session began, so a follow-up to the same peer passes.
         ever = form_answers(session, cwd, start)
@@ -358,10 +369,10 @@ def main():
                 return
     stale = next((q for q in quotes if any(q in s for s in said_ever)), None)
     if stale:
-        refuse("the quotation in `summary` is something the user said, but before your previous "
-               "message to a peer.", stale=stale)
-    refuse("no quotation in `summary` appears in anything the user typed or answered since your "
-           "previous message to a peer (or since the session began).")
+        refuse("the quotation in `summary` is something the user said, but before their latest "
+               "prompt.", stale=stale)
+    refuse("no quotation in `summary` appears in the user's latest prompt or in anything the user "
+           "typed or answered since your previous message to a peer (or since the session began).")
 
 if __name__ == "__main__":
     main()
