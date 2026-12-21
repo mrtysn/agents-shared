@@ -38,3 +38,9 @@ asked which by describing each in a sentence, with an offer to put the pick on t
 profile. The rule sent choices about something seen to a form and was read and passed over, so the
 question hook now refuses such a question once. The offer came from the line added the day before,
 which said to ask for a missing yes without saying that publishing the result is not the agent's step.
+
+## A pick set aside because of a question
+
+Dec 22 2026: a user picked an option, and a question they had typed earlier was delivered after it. The
+agent answered the question, treated it as withdrawing the pick, and stopped, so the picked work waited
+until the user noticed. Nothing said which of the two wins; the rule now says both are carried out.

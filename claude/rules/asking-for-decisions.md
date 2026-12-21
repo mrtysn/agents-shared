@@ -81,6 +81,10 @@ is not it. The full text appears the first time a session runs a login or opens 
 choice open: ask again with exactly those candidates as the options, and never choose
 among them yourself or announce "I'm taking X". Only the user's explicit selection settles it.
 
+**A pick stands until the user changes it.** An option they selected is carried out even when a
+question of theirs, typed before or after it, is waiting: answer the question as well, and never read
+it as withdrawing the pick or ask for the pick again.
+
 **A question the user cancelled is still open.** When the tool result says the tool use was rejected or the
 request was interrupted, no option was picked: build none of them, not even the recommended one. The user
 cancelled to reply in their own words, and that reply is the next message that speaks to the decision. A
