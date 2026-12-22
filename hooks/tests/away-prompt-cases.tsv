@@ -44,3 +44,10 @@ hours and minutes with a space	none	/away for 1h 30m	open	open
 minutes spelled out	none	/away for 90 min keep going	open	open
 a bare hour is not read	none	/away until 23	ask	none
 a four-digit time is not read	none	/away until 2300	ask	none
+a bare time with a comma means until	none	/away 21:00, you proceed with the searches	open	open
+a bare 12-hour time means until	none	/away 11pm	open	open
+a bare spaced 12-hour time means until	none	/away 8:30 am go	open	open
+a bare duration means for	none	/away 2h, carry on	open	open
+bare hours and minutes with a space	none	/away 1h 30m	open	open
+a bare spelled duration means for	none	/away 2 hours	open	open
+a bare number is not read	none	/away 23	ask	none

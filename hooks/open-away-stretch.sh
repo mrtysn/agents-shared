@@ -8,9 +8,11 @@
 #
 #   /away until HH:MM [note]   local time, the next time the clock reads it; 11pm and 8:30 am also read
 #   /away for 2h [note]        2h, 90m, 1h30m; 2hrs, 2 hours and 1h 30m also read
+#   /away HH:MM | 2h [note]    the verb may be left out: a clock time means until, a duration means for
 #   /away off                  closes the stretch
 #   /away                      a span that cannot be read: the prompt goes through and the agent is ordered to
-#                              ask for the span at once with AskUserQuestion, then open the stretch itself
+#                              open the stretch itself when the words make the span plain, and otherwise to
+#                              ask for it at once with AskUserQuestion
 #
 # The verb is case-insensitive. Sentence punctuation after the verb or the value ("/away until 23:00. go",
 # "/away off.") is ignored. A bare hour such as 23 or 2300 is not read: it could be a time or a count.
@@ -43,8 +45,8 @@ USAGE_TEXT="/away needs a span: '/away until HH:MM' (local time, or 11pm), '/awa
 # goes through with an order to ask for the span at once and open the stretch from the answer.
 ask_span() {  # why
   local line=${FIRST_LINE[1,300]}
-  local ctx="The user typed an away command but its span could not be read ($1). They are about to leave. Your first action, before any other work or text, is one AskUserQuestion asking how long they will be away: options such as for 1h, for 2h, until a time of day, and off. Wait for the answer. Then open the stretch yourself: ${OBLIGATION:A} open --session $SESSION --quote '$line' until HH:MM (or for 2h), and follow the stretch rules from then on: arm a waiter before ending any turn, ask no more questions. $USAGE_TEXT"
-  jq -cn --arg m "/away: $1. Asking you for the span." --arg c "$ctx" \
+  local ctx="The user typed an away command but its span could not be read ($1). They are about to leave, and a question left on screen stops all work until they return. Read their words first: if the end of the stretch is plain from them, do not ask. Otherwise your first action, before any other work or text, is one AskUserQuestion asking how long they will be away: options such as for 1h, for 2h, until a time of day, and off; wait for the answer. In both cases open the stretch yourself: ${OBLIGATION:A} open --session $SESSION --quote '$line' until HH:MM (or for 2h), and follow the stretch rules from then on: arm a waiter before ending any turn, ask no more questions. $USAGE_TEXT"
+  jq -cn --arg m "/away: $1. The agent reads the span from your words, or asks." --arg c "$ctx" \
     '{systemMessage: $m, hookSpecificOutput: {hookEventName: "UserPromptSubmit", additionalContext: $c}}'
   exit 0
 }
@@ -52,6 +54,16 @@ ask_span() {  # why
 FIRST_LINE=${TRIMMED%%$'\n'*}
 WORDS=(${=FIRST_LINE})   # WORDS[1] is /away
 strip_punct() { print -rn -- "${1%%[.,;:!?]##}"; }
+# A span given without its verb: a clock time is "until", a duration is "for".
+FIRST=$(strip_punct "${${WORDS[2]:-}:l}")
+SECOND=$(strip_punct "${${WORDS[3]:-}:l}")
+if [[ $FIRST =~ '^([0-9]{1,2}:[0-9]{2}(am|pm)?|[0-9]{1,2}(am|pm))$' ]] ||
+   [[ $FIRST =~ '^[0-9]{1,2}(:[0-9]{2})?$' && $SECOND =~ '^(am|pm)$' ]]; then
+  WORDS=($WORDS[1] until ${WORDS[2,-1]})
+elif [[ $FIRST =~ '^[0-9]+(h|m|hours?|hrs?|minutes?|mins?)([0-9]+(m|minutes?|mins?))?$' ]] ||
+     [[ $FIRST =~ '^[0-9]+$' && $SECOND =~ '^(hours?|hrs?|h|minutes?|mins?|m)$' ]]; then
+  WORDS=($WORDS[1] for ${WORDS[2,-1]})
+fi
 VERB=$(strip_punct "${${WORDS[2]:-}:l}")
 VALUE=$(strip_punct "${${WORDS[3]:-}:l}")
 NEXT=$(strip_punct "${${WORDS[4]:-}:l}")
