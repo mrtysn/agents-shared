@@ -19,8 +19,9 @@
 #            pattern such as `(^|[;&|(`])[[:space:]]*open[[:space:]]` cannot fire on text
 #            that only sits inside a grep pattern or a commit message. Not blanked, since
 #            the shell runs it: a string after `sh -c`, `bash -c`, `zsh -c`... or `eval`,
-#            and `$(...)` or backticks inside a double-quoted string. A command whose
-#            quotes do not balance (a heredoc body with an apostrophe) is matched as it is.
+#            and `$(...)` or backticks inside a double-quoted string. A heredoc body is
+#            blanked line by line too, unless a shell reads it. A command whose quotes do
+#            not balance is matched with its strings as they are.
 #            The exclude column always sees the raw command. Use it only on a row whose
 #            pattern is anchored to a command position: a pattern that looks for text
 #            meant to be quoted (a path, a script body) would never match.
@@ -66,8 +67,27 @@ function shellc(pre) {
     sub(/.*[;&|(`\n]/, "", pre)
     return pre ~ /(^|[[:space:]\/])(eval|(ba|z|da|k|c|fi|a)?sh[[:space:]]+(-[A-Za-z-]+[[:space:]]+)*-[A-Za-z]*c)[[:space:]]*$/
 }
-{ s = s (NR > 1 ? "\n" : "") $0 }
+# The body of a heredoc is text, not commands: each of its lines becomes `_`, unless a shell reads it
+# (bash <<EOF, cat <<EOF | sh, ssh host <<EOF) or the line holds a $(...) or a backtick that the shell expands.
+function heredoc(line,    pre, post, tag) {
+    if (!match(line, /<<-?[ \t]*[\\\047"]?[A-Za-z_][A-Za-z0-9_]*/) || substr(line, RSTART, 3) == "<<<") return
+    pre = substr(line, 1, RSTART - 1); post = substr(line, RSTART + RLENGTH); tag = substr(line, RSTART, RLENGTH)
+    sub(/.*[;&|(`]/, "", pre)
+    hdrun = (pre ~ /(^|[ \t\/])((ba|z|da|k)?sh|ssh)([ \t]|$)/ || post ~ /\|[ \t]*([^ \t|]*\/)?((ba|z|da|k)?sh|ssh)([ \t]|$)/)
+    hdtab = (tag ~ /^<<-/); hdraw = (tag ~ /[\\\047"]/)
+    sub(/^<<-?[ \t]*[\\\047"]?/, "", tag); hd = tag
+}
+{
+    line = $0; whole = whole (NR > 1 ? "\n" : "") line
+    if (hd != "") {
+        end = line; if (hdtab) sub(/^\t+/, "", end)
+        if (end == hd) hd = ""
+        else if (!hdrun && (hdraw || line !~ /\$\(|`/)) line = "_"
+    } else heredoc(line)
+    s = s (NR > 1 ? "\n" : "") line
+}
 END {
+    if (hd != "") s = whole
     q = sprintf("%c", 39); n = length(s); out = ""; i = 1
     while (i <= n) {
         c = substr(s, i, 1)

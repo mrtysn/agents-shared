@@ -255,6 +255,13 @@ pass	Bash	{"command":"tool login status"}
 pass	Bash	{"command":"echo --- login"}
 pass	Bash	{"command":"grep -rn login src"}
 pass	Bash	{"command":"git commit -m \"fix the login page\" -- a.txt"}
+pass	Bash	{"command":"python3 - <<'PY'\n# An iOS sign-in with Apple is the player's own\nPY"}
+pass	Bash	{"command":"cat > notes.md <<EOF\nIt's the second login of the day\nEOF"}
+block	Bash	{"command":"bash <<'EOF'\ngh auth login --web\nEOF"}
+block	Bash	{"command":"cat <<'EOF' | zsh\ngh auth login --web\nEOF"}
+block	Bash	{"command":"cat > notes.md <<EOF\n$(gh auth login --web)\nEOF"}
+block	Bash	{"command":"cat > notes.md <<'EOF'\na line\nEOF\ngh auth login --web"}
+block	Bash	{"command":"grep '<<EOF' x.sh\ngh auth login --web"}
 # --- verify-before-excluding: a negative verdict written into a file or command
 block	Write	{"file_path":"/x/vendors.md","content":"Cacharel: no official site found"}
 block	Write	{"file_path":"/x/page.md","content":"status: unconfirmed"}

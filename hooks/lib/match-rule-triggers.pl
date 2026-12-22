@@ -30,9 +30,13 @@ my $unquoted = $values[5] ne '' ? $values[5] : $value{command};
 
 sub matches {
     my ($pattern, $text) = @_;
-    my $re = eval { no warnings; qr/$pattern/m };
+    my $re = eval { no warnings; qr/$pattern/ };
     return 0 unless defined $re;    # grep failed on a bad pattern too, and the row did not fire
-    return $text =~ $re ? 1 : 0;
+    # Line by line: a negated set such as [^;&|]* would cross a newline in one multi-line match.
+    for my $line (split /\n/, $text, -1) {
+        return 1 if $line =~ $re;
+    }
+    return 0;
 }
 
 open my $fh, '<', $triggers or exit 0;
