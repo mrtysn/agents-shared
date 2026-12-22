@@ -21,3 +21,11 @@ while the denial text said not to get the action done in smaller steps. A blind 
 four refusals that check had made: three were for calls nobody had asked for, one had already
 been retried under another tool name. The check was removed, since it cannot tell a needed
 command from an unneeded one, and the rule now asks that first.
+
+2026-12-22: a session ended its turn on a refused command, as the denial text says, and told
+the user that Claude Code would ask about it. No question appeared: the turn ended on a line
+pointing at `/permissions`, where the user found the call under Recently blocked. A blind
+review found the end-of-turn prompt in the build but could not read what holds it back, and
+noted that a multi-line command can be listed there as one that cannot be approved. The rule
+now has the closing reply name the `/permissions` row in advance and keeps such a command
+to one short line.
