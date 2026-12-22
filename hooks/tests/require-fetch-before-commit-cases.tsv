@@ -24,6 +24,8 @@ block	behind/elsewhere	cd @REPO@ && git commit -m "x"
 block	behind/elsewhere	cd @REPO@ && zsh tests.sh; git commit -q -m "x" -- a.txt
 block	behind/elsewhere	cd "@REPO@"; git commit -m "x"
 pass	uptodate/elsewhere	cd @REPO@ && git commit -m "x"
+pass	behind/elsewhere	cd @REPO@.other && git commit -m "x"; git -C @REPO@ log -1
+block	behind/elsewhere	cd @REPO@ && git commit -m "x"; git -C @REPO@.other log -1
 pass	behind/elsewhere	git commit -m "x"
 block	behind	git -c user.name=a -C @REPO@ commit -m "x"
 block	behind-ahead	git commit -m "x"

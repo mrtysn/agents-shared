@@ -60,7 +60,8 @@ C_RE='git([[:space:]]+-c[[:space:]]+[^[:space:]]+)*[[:space:]]+-C[[:space:]]+([^
 # agents-shared being behind).
 CD_RE='^[[:space:]]*cd[[:space:]]+("[^"]+"|'"'"'[^'"'"']+'"'"'|[^[:space:];&|]+)'
 FOUND=
-if [[ "$COMMAND" =~ $C_RE ]]; then
+# Only the commit's own -C counts: another `git -C OTHER show` in the same command names no commit repo.
+if [[ "$COMMIT_AT" =~ $C_RE ]]; then
     FOUND=${BASH_REMATCH[2]}
 elif [[ "$COMMAND" =~ $CD_RE ]]; then
     FOUND=${BASH_REMATCH[1]}
