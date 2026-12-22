@@ -120,9 +120,38 @@ note	Bash	{"command":"python3 -c \"open(p, 'w').write(open(p).read().upper())\""
 note	Write	{"file_path":"/x/fix.py","content":"open(path, \"w\").write(text)\n"}
 pass	Bash	{"command":"python3 -c \"print(open(p).read())\""}
 # --- verify-visual-ui-against-the-request: a UI file changed through Bash, Write or Edit
-note	Bash	{"command":"cd site && python3 edit.py src/styles/custom.css && pnpm run build"}
+# A Bash command fires only when it writes the file (redirect, tee, sed -i, cp, mv). A file
+# written from inside a script does not: the next case expected `note` before that decision.
+pass	Bash	{"command":"cd site && python3 edit.py src/styles/custom.css && pnpm run build"}
 note	Edit	{"file_path":"/x/src/home/Home.tsx","old_string":"a","new_string":"b"}
 pass	Bash	{"command":"cat notes.md"}
+note	Bash	{"command":"gen-styles > src/site.css"}
+note	Bash	{"command":"echo 'a {}' >> src/theme.scss"}
+note	Bash	{"command":"cat head.txt > \"src/my views/Home.tsx\""}
+note	Bash	{"command":"cat > app/Panel.vue <<'EOF'\n<template></template>\nEOF"}
+note	Bash	{"command":"cat <<EOF > Sources/App/Main.swift\nimport AppKit\nEOF"}
+note	Bash	{"command":"echo \"[node]\">game/main.tscn"}
+note	Bash	{"command":"make-view | tee ui/Main.xib"}
+note	Bash	{"command":"printf x | sudo tee -a 'src/site.css' >/dev/null"}
+note	Bash	{"command":"sed -i '' 's/red/blue/' src/site.css"}
+note	Bash	{"command":"cd app && sed -E -i.bak -e 's/a|b/c/' src/Home.tsx && pnpm run build"}
+note	Bash	{"command":"cp template.txt src/home/Home.tsx"}
+note	Bash	{"command":"mv /tmp/x/draft.txt src/site.css; ls src"}
+note	Bash	{"command":"git mv src/Old.vue src/New.vue"}
+note	Bash	{"command":"LC_ALL=C sed -i '' 's/red/blue/' src/site.css"}
+note	Bash	{"command":"printf '%s\n' '.a {}\n.b {}' > src/site.css"}
+pass	Bash	{"command":"git commit -q -m \"$(cat <<'EOF'\nfix the header of page.html and Home.tsx\nEOF\n)\" -- notes.md"}
+# a UI file name that is only read, listed, searched, excluded or quoted
+pass	Bash	{"command":"cat > /tmp/x/patch.py <<'E'\ntext = '(reusing `shop/_components/ledger.tsx`) where staff enter a total'\nE"}
+pass	Bash	{"command":"cat src/site.css"}
+pass	Bash	{"command":"ls src/home/Home.tsx"}
+pass	Bash	{"command":"grep -n color src/site.css | tee /tmp/x/out.txt"}
+pass	Bash	{"command":"git diff -- src/site.css > /tmp/x/site.diff"}
+pass	Bash	{"command":"git add src/site.css"}
+pass	Bash	{"command":"sed -n '1,5p' src/site.css"}
+pass	Bash	{"command":"cp src/home/Home.tsx /tmp/x/backup.txt"}
+pass	Bash	{"command":"cat src/Home.tsx > /tmp/x/out.txt"}
+pass	Bash	{"command":"echo \"run: cp a.txt Home.tsx\" && echo 'gen > site.css'"}
 # --- run-tests-before-the-commit-command: a commit chained after a piped test run
 block	Bash	{"command":"hooks/tests/run-x.sh 2>&1 | tail -1 && git commit -q -m \"x\" -- hooks/x.sh && git push -q"}
 block	Bash	{"command":"npm test | grep -c passed && git -C /p/app commit -m x -- src/a.ts"}
@@ -149,6 +178,27 @@ note	Write	{"file_path":"/x/scenes/menu.gd","content":"extends Control\n"}
 note	Edit	{"file_path":"/x/web/cards.html","old_string":"a","new_string":"b"}
 note	Bash	{"command":"sed -i '' s/a/b/ src/menu.gd"}
 pass	Edit	{"file_path":"/x/notes.txt","old_string":"a","new_string":"b"}
+# .gd and .html belong to interface-behaviour alone, so these show that its own Bash rows fire
+note	Bash	{"command":"render-page > site/page.html"}
+note	Bash	{"command":"echo 'func _ready(): pass' >> scenes/menu.gd"}
+note	Bash	{"command":"cat header.txt > \"out dir/page.html\""}
+note	Bash	{"command":"cat > web/cards.html <<'E'\n<p>hi</p>\nE"}
+note	Bash	{"command":"make-page | tee web/page.html"}
+note	Bash	{"command":"echo x | sudo tee -a \"web/page.html\" >/dev/null"}
+note	Bash	{"command":"sed -i.bak -e 's/a/b/' web/page.html && ls"}
+note	Bash	{"command":"cp template.txt web/page.html"}
+note	Bash	{"command":"cd web && mv draft.txt page.html; ls"}
+pass	Bash	{"command":"git status --short | grep -v 'minutes/2000-01-02\\|billing-notes.html'"}
+pass	Bash	{"command":"cat web/page.html"}
+pass	Bash	{"command":"ls scenes/menu.gd web/page.html"}
+pass	Bash	{"command":"grep -rn title web/page.html"}
+pass	Bash	{"command":"grep -c '> page.html' notes.md"}
+pass	Bash	{"command":"git diff -- web/page.html"}
+pass	Bash	{"command":"git add web/page.html scenes/menu.gd"}
+pass	Bash	{"command":"git commit -m \"fix the header of page.html\" -- notes.md"}
+pass	Bash	{"command":"wc -l < web/page.html"}
+pass	Bash	{"command":"cp web/page.html /tmp/x/backup.txt"}
+pass	Bash	{"command":"cat > /tmp/x/note.txt <<'E'\nrenamed old.html -> new.html, menu.gd => hud.gd\nE"}
 # --- tools-that-change-the-owners-data: a new tool, a delete call, a port kill
 note	Bash	{"command":"project-lifecycle init mac-app"}
 note	Write	{"file_path":"/x/clean.py","content":"import os\nos.remove(path)\n"}
