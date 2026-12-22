@@ -16,6 +16,11 @@ or /var/folders (iTerm does not Cmd-click it, and it vanishes with the session).
 follows the path is a sentence, and a path the reply already gives an `open -R` line for is reachable:
 neither is refused (2026-12-16: 5 of 14 refusals in two weeks were these).
 
+A path or command an earlier refusal of this hook already named (its "Stop hook feedback:" row in the
+transcript) is not refused again: in a long unattended run the rows that wake the agent (a queued
+sub-agent hand-back, a scheduled prompt) carry no origin, so the checked text reaches back to the
+last typed prompt (2026-12-22: one path refused three times, twice for replies without it).
+
 It never stops a path from being given. It blocks only when stop_hook_active is false, so the
 continuation always passes: an agent whose file cannot move (a system log, a file a tool expects
 where it is, a deep repo path) gives it anyway on the next try, with an `open -R` line to reach it.
@@ -113,6 +118,20 @@ def starts_turn(row):
             and row.get("label") not in ("USER(queued)", "RECAP"))
 
 
+# One phrase from each refusal this hook writes; keep them in step with the reasons in main()
+PATH_MARK = "Your reply hands over a path the user cannot Cmd-click: "
+BANG_MARK = "to type into the Claude Code prompt"
+
+
+def earlier_refusals(rows):
+    """The text of every earlier refusal by this hook in the session."""
+    return "\n".join(
+        r["text"] for r in rows
+        if r.get("group") == "user" and r.get("meta")
+        and (r.get("text") or "").startswith("Stop hook feedback:")
+        and (PATH_MARK in r["text"] or BANG_MARK in r["text"]))
+
+
 def why(path):
     reasons = []
     if len(path) > LIMIT:
@@ -147,20 +166,24 @@ def main():
     text = "\n".join(r.get("text") or "" for r in rows[last + 1:] if r.get("group") == "assistant")
     bad = []
     done = revealed(text)
+    refused = earlier_refusals(rows)
     for path in handed_over_paths(text):
         if os.path.expanduser(path) in done:
+            continue
+        # The refusal lists paths as "<mark>p (why); q (why)"
+        if re.search(rf"(?:{re.escape(PATH_MARK)}|\); ){re.escape(path)} \(", refused):
             continue
         reasons = why(path)
         if reasons and path not in [b[0] for b in bad]:
             bad.append((path, reasons))
-    bangs = bang_commands(text)
+    bangs = [b for b in bang_commands(text) if f"`! {b[:80]}`" not in refused]
     if not bad and not bangs:
         return 0
     reasons = []
     if bangs:
         shown = "; ".join(f"`! {b[:80]}`" for b in bangs[:3])
         reasons.append(
-            f"Your reply hands the user {shown} to type into the Claude Code prompt. The user runs commands in "
+            f"Your reply hands the user {shown} {BANG_MARK}. The user runs commands in "
             "their own terminal, never with ! in this session (claude/rules/absolute-paths-for-handoff.md): rewrite "
             "each as `cd <absolute folder> && <command>` in a code block, with what they should see.")
     if not bad:
@@ -168,7 +191,7 @@ def main():
         return 0
     listed = "; ".join(f"{p} ({', '.join(r)})" for p, r in bad)
     reason = " ".join(reasons + [""]) + (
-        f"Your reply hands over a path the user cannot Cmd-click: {listed}. A path over {LIMIT} characters wraps "
+        f"{PATH_MARK}{listed}. A path over {LIMIT} characters wraps "
         "in the terminal and Cmd-click takes only one row of it; iTerm does not Cmd-click /tmp, /private or "
         "/var/folders, and those files vanish with the session (claude/rules/absolute-paths-for-handoff.md). "
         "If the file is yours to place, move or copy it to the repo's gitignored output folder (or the notebook) "

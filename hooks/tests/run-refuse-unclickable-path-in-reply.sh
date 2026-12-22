@@ -36,6 +36,19 @@ injected() {  # a mid-turn injection: a meta user row with no origin
     version: "2.1.299", type: "user", message: {role: "user", content: "<system-reminder>note</system-reminder>"}}'
 }
 
+meta() {  # a user row with no origin: a Stop hook's feedback, a scheduled prompt
+  row user "$(jq -cn --arg x "$1" '$x')" | jq -c 'del(.origin) + {isMeta: true}'
+}
+handback() {  # a sub-agent's hand-back as the transcript queues it: no origin
+  jq -cn --arg x "Another Claude session sent a message: $1" '{type: "queue-operation", operation: "enqueue",
+    timestamp: "2026-11-30T12:00:00.000Z", sessionId: "00000000-0000-4000-8000-000000000003", content: $x}'
+}
+refusal() {  # reply-text: the feedback row the hook's own refusal of that reply leaves
+  local t=$work/refusal.jsonl
+  print -rl -- "$(prompt go)" "$(say "$1")" > $t
+  meta "Stop hook feedback:"$'\n'"$(jq -cn --arg p $t '{transcript_path: $p, stop_hook_active: false}' | $HOOK | jq -r .reason)"
+}
+
 check() {  # name want active transcript-lines...
   local name=$1 want=$2 active=$3; shift 3
   local t=$work/$total.jsonl
@@ -76,6 +89,19 @@ check "path given before a task notification"   pass  false "$(prompt $P)" "$(sa
 check "path given after a task notification"    block false "$(prompt $P)" "$(say 'Working.')" "$(notify)" "$(say $'\n'"$SCRATCH")"
 check "path before two notifications, clean end" pass false "$(prompt $P)" "$(say $'\n'"$SCRATCH")" "$(notify)" "$(say 'One.')" "$(notify)" "$(say 'Two.')"
 check "path before a mid-turn injection"        block false "$(prompt $P)" "$(say $'\n'"$SCRATCH")" "$(injected)" "$(say 'More.')"
+OLD=$'Here:\n\n'$SCRATCH
+FB=$(refusal $OLD)
+BOTH=$(refusal $OLD$'\n\n'$LONG)
+check "refused path, hand-back, clean reply"    pass  false "$(prompt $P)" "$(say $OLD)" "$FB" "$(handback done)" "$(say 'Recorded.')"
+check "refused path, scheduled prompt, clean"   pass  false "$(prompt $P)" "$(say $OLD)" "$FB" "$(meta 'continue the run')" "$(say 'Recorded.')"
+check "second path of one refusal, clean reply" pass  false "$(prompt $P)" "$(say $OLD$'\n\n'$LONG)" "$BOTH" "$(handback done)" "$(say 'Recorded.')"
+check "new bad path after a refused one"        block false "$(prompt $P)" "$(say $OLD)" "$FB" "$(handback done)" "$(say $'\n'$LONG)"
+check "parent of a refused path is a new path"  block false "$(prompt $P)" "$(say $OLD)" "$FB" "$(handback done)" "$(say $'\n'${SCRATCH:h})"
+check "quoted refusal in a typed prompt"        block false "$(prompt "$(print -r -- $FB | jq -r .message.content)")" "$(say $OLD)"
+BANG=$'Run `! tsh login`.'
+BFB=$(refusal $BANG)
+check "refused bang command, hand-back, clean"  pass  false "$(prompt $P)" "$(say $BANG)" "$BFB" "$(handback done)" "$(say 'Recorded.')"
+check "new bang command after a refused one"    block false "$(prompt $P)" "$(say $BANG)" "$BFB" "$(handback done)" "$(say $'Run `! gcloud auth login`.')"
 check "one-segment path is not a handoff"       pass  false "$(prompt $P)" "$(say $'\n/tmp')"
 B='sign in to the cluster'
 check "bang command inline"                     block false "$(prompt $B)" "$(say $'Run `! tsh login --proxy=x`, then tell me.')"
