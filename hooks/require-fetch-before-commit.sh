@@ -9,8 +9,11 @@
 # Matches `git commit` and `git -C DIR commit` (also with -c options) anywhere in the
 # command; the repo is DIR, else the folder of a leading `cd DIR`, else the call's cwd.
 #
-# Refused (exit 2), once per session, repo and upstream tip:
-#   - the branch has an upstream and `HEAD..@{u}` is not empty after the fetch.
+# Refused (exit 2), once per session, repo and remote tip:
+#   - the branch's copy on its remote holds commits HEAD lacks after the fetch. The copy is
+#     `<remote>/<same branch name>` when that ref exists, else the upstream when it has the
+#     branch's own name. A feature branch tracking `origin/main` is not refused for main having
+#     moved on: only someone pushing to the branch itself counts as another session pushing first.
 #     The same commit repeated passes, so a deliberate commit is never stuck.
 #     The reason lists up to five remote commits and says which pull applies:
 #     `git pull --ff-only` when the branch has no unpushed commits, `git pull --rebase`
@@ -20,7 +23,8 @@
 #     pull ...`, with other options such as -q) in the repository the commit runs in, joined
 #     to the commit by `&&` only, so the commit runs only if the pull succeeded. A pull after
 #     the commit, or joined by `;` or `||`, or aimed at another repository, does not count
-#   - not a git commit, not a repository, a detached HEAD, a branch with no upstream
+#   - not a git commit, not a repository, a detached HEAD, a branch with no upstream, a branch
+#     with no remote copy of its own name whose upstream is a differently named branch
 #   - a fetch that fails or exceeds the time limit (offline, no credentials, a slow
 #     remote): the check fails open and costs at most that limit
 #
@@ -106,11 +110,22 @@ REMOTE=$(g config "branch.$BRANCH.remote" 2>/dev/null) || exit 0
 GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh} -o BatchMode=yes -o ConnectTimeout=$LIMIT" \
     perl -e 'alarm shift; exec @ARGV' "$LIMIT" git -C "$DIR" fetch --quiet "$REMOTE" >/dev/null 2>&1 || exit 0
 
-BEHIND=$(g rev-list --count 'HEAD..@{u}' 2>/dev/null) || exit 0
+# The branch's own copy on the remote: <remote>/<branch> when it exists, else the upstream when
+# that carries the branch's name. A branch cut from origin/main tracks it, and main moving on is
+# not another session pushing to this branch.
+if g rev-parse --verify --quiet "refs/remotes/$REMOTE/$BRANCH" >/dev/null 2>&1; then
+    CMP="$REMOTE/$BRANCH"
+elif [ "${UPSTREAM#"$REMOTE"/}" = "$BRANCH" ]; then
+    CMP=$UPSTREAM
+else
+    exit 0
+fi
+
+BEHIND=$(g rev-list --count "HEAD..$CMP" 2>/dev/null) || exit 0
 [ "${BEHIND:-0}" -gt 0 ] || exit 0
 
-# Once per session, repo and upstream tip: the same commit repeated passes.
-TIP=$(g rev-parse '@{u}')
+# Once per session, repo and remote tip: the same commit repeated passes.
+TIP=$(g rev-parse "$CMP")
 TOP=$(g rev-parse --show-toplevel)
 SESSION=$(printf '%s' "$INPUT" | jq -r '.session_id // "nosession"')
 SEEN_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/agents-shared/fetch-before-commit"
@@ -121,24 +136,27 @@ else
     exit 0
 fi
 
-AHEAD=$(g rev-list --count '@{u}..HEAD' 2>/dev/null || echo 0)
+AHEAD=$(g rev-list --count "$CMP..HEAD" 2>/dev/null || echo 0)
+# A plain `git pull` follows the upstream; when the copy to catch up with is another ref, name it.
+PULL_FROM=
+[ "$CMP" = "$UPSTREAM" ] || PULL_FROM=" $REMOTE $BRANCH"
 {
-    echo "BLOCKED: $BRANCH is $BEHIND commit(s) behind $UPSTREAM; another session or machine pushed first."
+    echo "BLOCKED: $BRANCH is $BEHIND commit(s) behind $CMP; another session or machine pushed first."
     echo
     echo "Remote commits this branch lacks:"
-    g log --format='  %h %s (%an)' -5 'HEAD..@{u}'
+    g log --format='  %h %s (%an)' -5 "HEAD..$CMP"
     [ "$BEHIND" -gt 5 ] && echo "  ... and $((BEHIND - 5)) more"
     echo
     if [ "$AHEAD" -eq 0 ]; then
-        echo "Run \`git -C $TOP pull --ff-only\`, then commit, so the new work builds on theirs."
+        echo "Run \`git -C $TOP pull --ff-only$PULL_FROM\`, then commit, so the new work builds on theirs."
     else
-        echo "This branch also has $AHEAD unpushed commit(s). Run \`git -C $TOP pull --rebase || git -C $TOP rebase --abort\` to replay them on the remote"
+        echo "This branch also has $AHEAD unpushed commit(s). Run \`git -C $TOP pull --rebase$PULL_FROM || git -C $TOP rebase --abort\` to replay them on the remote"
         echo "(the abort cancels a conflict, so the repo is never left mid-rebase), run the repo's tests, then commit and push."
         echo "A conflict, a branch others share, or a failing test goes to the owner; never force-push."
         echo "A pull that refuses on uncommitted changes: repeat this commit, then rebase the same way before pushing."
     fi
     echo
     echo "To commit as is, repeat the same call: this check refuses once. Before pushing, replay it with"
-    echo "\`git -C $TOP pull --rebase || git -C $TOP rebase --abort\`; a conflict that aborts goes to the owner."
+    echo "\`git -C $TOP pull --rebase$PULL_FROM || git -C $TOP rebase --abort\`; a conflict that aborts goes to the owner."
 } >&2
 exit 2

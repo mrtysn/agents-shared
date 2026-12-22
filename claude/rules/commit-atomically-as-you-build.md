@@ -37,7 +37,8 @@ and many parallel sessions, that ask is repeated all day.
   and never leaves the repo stopped mid-rebase; push if it applies with no conflict and the
   repo's tests pass after it. A conflict, a branch others share, or a failing test is
   reported to the owner. `hooks/require-fetch-before-commit.sh` (PreToolUse) fetches before a
-  `git commit` and refuses it once when the branch is behind its upstream.
+  `git commit` and refuses it once when the branch is behind its own copy on the remote
+  (`origin/<same branch name>`); a feature branch that only tracks `origin/main` is not.
 - **Commit on the branch the repo is on**, `main` included. No branch or worktree
   made only in order to commit.
 - **The repo's own gate comes first.** If its `CLAUDE.md` says tests must pass

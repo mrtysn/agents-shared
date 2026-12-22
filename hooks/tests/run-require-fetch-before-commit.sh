@@ -34,10 +34,27 @@ build() {
     echo 1 > "$dir/a.txt"; git -C "$dir" add a.txt; git -C "$dir" commit -q -m first
     [ "$scenario" = no-upstream ] || git -C "$dir" push -q -u origin main
     case "$scenario" in
-        behind|behind-ahead|offline|detached)
+        behind|behind-ahead|offline|detached|feat-*)
             git clone -q "$dir.remote" "$dir.other"
             echo 2 > "$dir.other/b.txt"; git -C "$dir.other" add b.txt; git -C "$dir.other" commit -q -m "other session"
             git -C "$dir.other" push -q origin main ;;
+    esac
+    # feat-*: a feature branch cut from origin/main (so it tracks origin/main) with one commit of
+    # its own, made while main moved on. feat-pushed also pushes it as origin/feat (no -u, so the
+    # upstream stays origin/main); feat-remote-ahead then lets another session push to origin/feat.
+    case "$scenario" in
+        feat-*)
+            git -C "$dir" switch -q -c feat origin/main
+            echo f > "$dir/f.txt"; git -C "$dir" add f.txt; git -C "$dir" commit -q -m "feature work"
+            case "$scenario" in
+                feat-pushed|feat-remote-ahead) git -C "$dir" push -q origin feat ;;
+            esac
+            if [ "$scenario" = feat-remote-ahead ]; then
+                git -C "$dir.other" fetch -q origin feat
+                git -C "$dir.other" switch -q -c feat origin/feat
+                echo g > "$dir.other/g.txt"; git -C "$dir.other" add g.txt; git -C "$dir.other" commit -q -m "other session on feat"
+                git -C "$dir.other" push -q origin feat
+            fi ;;
     esac
     if [ "$scenario" = behind-ahead ]; then
         echo 3 > "$dir/c.txt"; git -C "$dir" add c.txt; git -C "$dir" commit -q -m mine
@@ -76,6 +93,7 @@ while IFS=$'\t' read -r verdict scenario command; do
         case "$scenario" in
             behind-ahead) printf '%s' "$reason" | grep -q 'pull --rebase' || extra_ok=0 ;;
             behind) printf '%s' "$reason" | grep -q 'pull --ff-only' || extra_ok=0 ;;
+            feat-remote-ahead) printf '%s' "$reason" | grep -q 'pull --ff-only origin feat' || extra_ok=0 ;;
         esac
         printf '%s' "$reason" | grep -q 'other session' || extra_ok=0
     fi

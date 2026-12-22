@@ -2,7 +2,8 @@
 #
 # verdict:  pass   the hook exits 0
 #           block  the hook exits 2 on the first call and 0 on the same call repeated
-# scenario: uptodate | behind | behind-ahead | no-upstream | offline | notgit | detached
+# scenario: uptodate | behind | behind-ahead | no-upstream | offline | notgit | detached |
+#           feat-unpushed | feat-pushed | feat-remote-ahead (a feature branch tracking origin/main)
 #           (built by run-require-fetch-before-commit.sh). @REPO@ in a command is the repo folder.
 #           A scenario ending in /elsewhere runs with the session folder outside the repo.
 
@@ -43,3 +44,9 @@ block	behind	git pull origin main && git commit -m "x"
 block	behind	git pull --ff-only & git commit -m "x"
 block	behind/elsewhere	git pull --ff-only && git -C @REPO@ commit -m "x"
 block	behind	git fetch && git commit -m "x"
+
+# A feature branch tracks origin/main, which moves on: that is not another session pushing to the
+# branch. Only its own copy on the remote counts.
+pass	feat-unpushed	git commit -m "x"
+pass	feat-pushed	git commit -m "x"
+block	feat-remote-ahead	git commit -m "x"
