@@ -15,6 +15,8 @@ content block, in transcript order:
               (or run it at the turn's end), False while it still waits in the queue
   delivered_line  on USER(queued) rows: the transcript line of that delivery (the queue's remove or
               dequeue record), or None while it waits; rows before it were written before the model saw it
+              A message enqueued with no text takes text, meta and origin from the user entry that follows
+              its dequeue; its text stays "" when there is none.
 
 plus entry-level fields every item carries: session, project, time, cwd, line,
 sidechain, meta, origin, api_error, and for user/assistant entries entry_type
@@ -228,7 +230,8 @@ def items(path, project="", session=None, want=None):
                 entry = queue.get(line_no) or {}
                 yield item("user", "USER(queued)", d.get("content") or entry.get("content", ""),
                            delivered=entry.get("state") in ("removed", "dequeued"),
-                           delivered_line=entry.get("delivered_line"))
+                           delivered_line=entry.get("delivered_line"),
+                           **{k: entry[k] for k in ("meta", "origin") if k in entry})
             if t == "attachment" and want is not None and "attachments" in want:
                 yield from attachments(d.get("attachment") or {}, item)
             if t not in ("user", "assistant"):
@@ -272,6 +275,8 @@ def replay_queue(path):
     A `dequeue` carries no content, so one enqueue that never gets a `remove` or `dequeue` shifts
     every later dequeue onto the wrong entry. A user entry carrying `<command-name>/NAME</command-name>`
     after a queued command's enqueue shows that command ran, so it ends the wait whatever the replay says.
+    An entry whose text came from the user entry written after its dequeue also has that entry's "meta" and
+    "origin", which the USER(queued) row then carries.
     Returns [{"line", "time", "content", "state"}] in enqueue order; line is the 0-based line of the
     enqueue record (the `line` of the reader's USER(queued) row) and state is "queued" (still
     waiting), "removed" (folded into the turn), "dequeued" (run at the turn's end) or "popped".
@@ -295,6 +300,9 @@ def replay_queue(path):
                         c = "\n".join(x.get("text", "") for x in c if isinstance(x, dict) and x.get("type") == "text")
                     if isinstance(c, str) and not bare["content"]:
                         bare["content"] = c.strip()
+                        # The user entry says who it is from; the queue record does not.
+                        bare["meta"] = bool(d.get("isMeta"))
+                        bare["origin"] = (d.get("origin") or {}).get("kind")
                     bare = None
                 ran = _COMMAND_NAME.search(json.dumps(d.get("message") or {}, ensure_ascii=False))
                 if ran:
@@ -304,7 +312,10 @@ def replay_queue(path):
                             break
                 continue
             if d.get("type") != "queue-operation":
-                bare = None
+                # Bookkeeping entries (last-prompt, mode, attachments) can sit between the dequeue and the
+                # user entry holding its text; only a reply from the model ends the wait.
+                if d.get("type") == "assistant":
+                    bare = None
                 continue
             op, content = d.get("operation"), d.get("content") or ""
             if op == "enqueue":

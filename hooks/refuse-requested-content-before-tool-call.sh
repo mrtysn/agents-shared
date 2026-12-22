@@ -44,7 +44,8 @@
 #      text first and then continue with the work. Reads the transcript once.
 #   4. reply before work: the call is Edit, Write, or a Bash call that is not obviously read-only, and
 #      - a message queued mid-turn (the reader's USER(queued) row; hand-backs from agents, task notifications,
-#        cross-session messages and Stop-hook feedback do not count) came after the last typed prompt and after the
+#        cross-session messages, Stop-hook feedback, entries marked isMeta and queue records whose text is nowhere in
+#        the transcript do not count) came after the last typed prompt and after the
 #        last reply: no assistant text, and no AskUserQuestion the user answered, follows it;
 #      - the model has been shown one of those messages: a plain message is shown once Claude Code folds it into the
 #        turn (the reader's delivered flag, from the queue's `remove` record), so a call written before that moment
@@ -133,7 +134,8 @@ if [ "$WORK" = true ]; then
              | select((.group == "user" and .label == "USER" and (.meta | not) and (system_row | not))
                       or ((.group == "assistant" or .label == "NARRATION") and ((.text // "") | test("\\S")))
                       or (.label == "RESULT AskUserQuestion" and ((.text // "") | test("answered")))) | $i ] | max // -1) as $b
-        | [ $rows[$b + 1:][] | select(.group == "user" and .label == "USER(queued)" and (.meta | not) and (system_row | not)) ] as $owed
+        | [ $rows[$b + 1:][] | select(.group == "user" and .label == "USER(queued)" and (.meta | not) and (system_row | not)
+                                    and ((.text // "") | test("\\S"))) ] as $owed
         | ($owed | map((.text // "")[0:300]) | join("\n\n  ")) as $msg
         | ($tid != "" and ([ $rows[] | select(.tool_use_id == $tid) ] | length) == 0) as $blind
         | ([ $owed[] | .delivered_line // empty ] | min) as $dl

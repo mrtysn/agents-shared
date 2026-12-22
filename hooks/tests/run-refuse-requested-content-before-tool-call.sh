@@ -236,6 +236,18 @@ bare_dequeue() { jq -cn '{type: "queue-operation", operation: "dequeue", timesta
 handback()     { row user "$(jq -cn '"Another Claude session sent a message:\n<agent-message from=\"a1\">\n[Subagent hand-back] The report follows:\n  Done."')" peer; }
 f=$(mk q-handback "$(prompt 'tidy that')" "$(say 'Tidying now.')" "$(bare_enqueue)" "$(bare_dequeue)" "$(handback)" "$(call t1 Bash '{"command":"git commit -m x"}')")
 check 'a hand-back delivered mid-turn then a commit allows' 0 Bash "$f" s-q-handback
+# Claude Code may write its own bookkeeping entries between the dequeue and the user entry that holds the text. Read
+# as a message with no text, the refusal quoted the list of the session's own calls (2026-12-22).
+books() { jq -cn '{type: "last-prompt", lastPrompt: "tidy that", leafUuid: "u"}, {type: "mode", mode: "normal"}, {type: "api-request-route", provider: "anthropic"}'; }
+f=$(mk q-handback-books "$(prompt 'tidy that')" "$(say 'Tidying now.')" "$(bare_enqueue)" "$(bare_dequeue)" "$(books)" "$(handback)" "$(call t1 Bash '{"command":"make widgets"}')" "$(result t1 ok)")
+TID=t9 check 'a hand-back after bookkeeping entries, then a commit allows' 0 Bash "$f" s-q-books question "git commit -m x"
+f=$(mk q-meta "$(prompt 'tidy that')" "$(bare_enqueue)" "$(bare_dequeue)" "$(books)" "$(row user '"Check the widget build."' | jq -c '. + {isMeta: true}')" "$(call t1 Bash '{"command":"make widgets"}')" "$(result t1 ok)")
+TID=t9 check 'a scheduled prompt (isMeta) queued with no text allows' 0 Bash "$f" s-q-meta question "git commit -m x"
+f=$(mk q-lost "$(prompt 'tidy that')" "$(bare_enqueue)" "$(bare_dequeue)" "$(call t1 Bash '{"command":"make widgets"}')" "$(result t1 ok)")
+TID=t9 check 'a queued entry whose text is nowhere allows' 0 Bash "$f" s-q-lost question "git commit -m x"
+f=$(mk q-real-after "$(prompt 'tidy that')" "$(bare_enqueue)" "$(bare_dequeue)" "$(books)" "$(handback)" "$(queued 'why is the page empty?')" "$(call t1 Edit '{"file_path":"/x"}')")
+check 'a message typed mid-turn after such a hand-back still refuses' 2 Edit "$f" s-q-real question
+says 'and the refusal quotes it' has Edit "$f" s-q-real-q 'why is the page empty?'
 f=$(mk q-bash "$(prompt 'tidy that')" "$(say 'Tidying now.')" "$(queued 'what do you mean?')" "$(call t1 Bash '{"command":"git commit -m x"}')")
 check 'a queued question then a commit refuses' 2 Bash "$f" s-q-bash question "git commit -m x"
 f=$(mk q-think "$(prompt 'tidy that')" "$(queued 'what do you mean?')" "$(think 'The tidy step only renames the two helper files; nothing is deleted.')" "$(call t1 Bash '{"command":"git commit -m x"}')")

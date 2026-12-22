@@ -120,6 +120,13 @@ class ItemsTest(unittest.TestCase):
         for path, want in ((folded, "from a peer"), (handed, "Another Claude session sent a message:\nreport")):
             rows = [(i["text"], i["delivered"]) for i in ti.items(str(path)) if i["label"] == "USER(queued)"]
             self.assertEqual(rows, [(want, True)])
+        # Bookkeeping entries between the dequeue and the user entry; the row takes that entry's marking.
+        books = write_session(self.tmp.name, "-q", "s7", [
+            op("enqueue"), op("dequeue"), {"type": "last-prompt"}, {"type": "mode"},
+            user("2026-10-01T10:00:01Z", "report", isMeta=True, origin={"kind": "peer"}),
+        ])
+        row = next(i for i in ti.items(str(books)) if i["label"] == "USER(queued)")
+        self.assertEqual((row["text"], row["meta"], row["origin"]), ("report", True, "peer"))
 
     def test_a_lost_queue_record_does_not_keep_a_command_that_ran_queued(self):
         def op(operation, content=None):
