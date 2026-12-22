@@ -28,6 +28,21 @@ my %value;
 @value{qw(command file_path content url to)} = @values[0 .. 4];
 my $unquoted = $values[5] ne '' ? $values[5] : $value{command};
 
+# The command with each newline inside a quoted string turned into a space: such a newline ends no
+# command, and a row that skips balanced quotes has to see the string whole. Text whose quotes do not
+# balance is returned as it is.
+sub join_quoted {
+    my ($text) = @_;
+    my ($quote, $out) = ('', '');
+    for my $token ($text =~ /\\.|./gs) {
+        if ($quote eq '') { $quote = $token if $token eq '"' || $token eq "'" }
+        elsif ($token eq $quote || ($quote eq "'" && substr($token, -1) eq "'")) { $quote = '' }
+        elsif ($token eq "\n") { $token = ' ' }
+        $out .= $token;
+    }
+    return $quote eq '' ? $out : $text;
+}
+
 sub matches {
     my ($pattern, $text) = @_;
     my $re = eval { no warnings; qr/$pattern/ };
@@ -53,7 +68,7 @@ while (my $line = <$fh>) {
         my $raw = $value{$name} // '';
         next if $raw eq '';
         my $text = $field eq 'command-unquoted' ? $unquoted : $raw;
-        next unless matches($pattern, $text);
+        next unless matches($pattern, $text) || ($name eq 'command' && matches($pattern, join_quoted($text)));
         next if $exclude ne '-' && matches($exclude, $raw);
     }
     print "$id\t$mode\n";
