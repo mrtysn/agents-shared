@@ -14,7 +14,7 @@ the instruction it is not.
 
 A decision form's answer counts too. Where this session owns an orchestrated run (`.private/run-active`
 reading `session=<this id>`, found by walking up from the call's cwd, or the `run=` folder of
-`~/.claude/run-markers/<session-id>`), the label and consequence text of each picked option (a topic's
+`~/.claude/run-markers/<session-id>`), the label, `what` and impact answers (or the older consequence) of each picked option (a topic's
 `parts` included), and each typed note, in the run's `decisions/*.answers.json` are quotable, labels
 resolved from the matching `*-spec.json`, only for answers submitted after this session started and
 after the earlier of its previous send to a peer and the user's latest prompt. Nothing guards the file: an agent that wrote one could pass this gate
@@ -169,8 +169,22 @@ def run_folders(session, cwd):
     return found
 
 
+def option_texts(o):
+    """What an option says on its form: label, `what`, and each impact answer both alone and as
+    "point: answer". An older spec has one `impact` or `consequence` text instead."""
+    texts = [o.get("label"), o.get("what"), o.get("consequence")]
+    impact = o.get("impact")
+    if isinstance(impact, dict):
+        for touch, answer in impact.items():
+            if isinstance(answer, str) and answer.strip():
+                texts += [answer, "%s: %s" % (touch, answer)]
+    else:
+        texts.append(impact)
+    return texts
+
+
 def spec_options(spec, path):
-    """{(question id, part id or None, option id): [label, consequence]} from a spec."""
+    """{(question id, part id or None, option id): its quotable texts} from a spec."""
     out = {}
     if not isinstance(spec, dict) or not isinstance(spec.get("questions"), list):
         raise Malformed("%s has no questions list" % path)
@@ -184,7 +198,7 @@ def spec_options(spec, path):
             for o in u.get("options") or []:
                 if not isinstance(o, dict) or not isinstance(o.get("id"), str):
                     raise Malformed("%s holds a malformed option" % path)
-                out[(q.get("id"), pid, o["id"])] = [o.get("label"), o.get("consequence")]
+                out[(q.get("id"), pid, o["id"])] = option_texts(o)
     return out
 
 

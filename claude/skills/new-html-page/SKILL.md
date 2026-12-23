@@ -159,11 +159,14 @@ When a decision turns on more context than a terminal prompt holds
 1. **Write the spec** as JSON where the form goes (the repo the decision is about, or the
    notebook; never the scratchpad): per question an `id`, a `heading`, a `summary` (the choice in
    two or three plain sentences, no code, no `file:line`, no code names; shown as "In short"),
-   `context_html` with the facts the choice turns on (shown as "In detail"), `images` (`src`
-   relative to the form, `caption`), and `options` (`id`, `label`, `what` (what the option is, in
-   plain words), `impact` (what picking it changes for the user, the product or the work),
-   `recommended` on one). The reader takes in the short layer first and opens the detail only when
-   needed, so every fact the choice turns on is in the detail and the summary stands alone. **Set `multi` on every question**; the
+   `decides` (the one fact or preference that settles it, as a question or a clause), `why` (the
+   recommendation's reason), `touches` (one to five short names of what the choice affects),
+   `options` (`id`, `label`, `what` (what the option is, in plain words), `impact` (an answer to
+   each name in `touches`), `recommended` on one), `context_html` with the facts the choice turns
+   on, and `images` (`src` relative to the form, `caption`). The page shows them in that order:
+   the question and its options fit on the first screen, "In detail" comes below them. So the
+   summary, `decides` and the options must be enough to pick from, and the detail is where the
+   reader checks them. **Set `multi` on every question**; the
    scaffold refuses a question with options and no `multi`. `true` for options that can be
    combined (several features to keep, a "both" answer would make sense), `false` only when
    exactly one must win (a font, one layout). When unsure, ask whether the user could want two:
@@ -171,18 +174,46 @@ When a decision turns on more context than a terminal prompt holds
    on each option that starts ticked; a "Recommended" badge alone leaves the box empty.
    `allow_other` and `skippable` default to true. Full format: `project_lifecycle/decision.py`. Screenshots go
    in the same folder. The scaffold also refuses a question with under 80 characters of context, one with no
-   plain `summary`, an option with no `what` or no `impact` (and the older single `consequence`), and a
+   plain `summary`, `decides`, `why` or `touches`, an option with no `what` or whose `impact` misses a
+   name in `touches` (the older one-text `impact` and `consequence` included), and a
    question with no recommended option. The form lists the recommended
    option first, so a scale (levels, sizes, ranks) carries its rank in every label ("4 of 4 · Decisive"):
    its order differs from question to question.
+
+   **Impact is the same points answered by every option**, so the options compare row by row.
+   Name in `touches` what changes now and what is affected later: who sees something different,
+   a total or report that reads it, work that waits on it, what it costs to undo. Trace those
+   from the code or the plan before writing them; a point nobody traced is left out, or its answer says
+   it was not checked. Each answer states the result, not the action.
+
+   - Good: `touches` "Visitors", "Nightly report", "Undoing it"; one option answers "see a new price
+     within the hour", "counts each price once", "one setting"; the other "can see yesterday's
+     price until midnight", "counts a changed price twice", "needs a cache purge".
+   - Bad: "Your note says how", "Better", "No impact", or a restatement of `what`. The scaffold
+     refuses an answer that only defers, an option whose every answer is "no change", and a row
+     on which all options say the same: that row decides nothing and belongs in the summary.
+
+   **Approve or not is not a question.** "Do it / Not yet" and "Keep / Change" have one real answer
+   and a second that says nothing: show the thing as reading, and the user objects in a note or
+   the chat. Ask only when both options are things a reasonable person would pick.
+
+   **A code change is shown as an approach and evidence, never as the whole diff.** Write each diff
+   with `git diff` to a file beside the spec, name it in the spec's top-level `"diffs": {"api":
+   "api.diff"}`, and give each section or question `approach` (how the change works, in plain words)
+   and `evidence`: per file the `diff`, `file`, the `hunks` it covers, `change` (one plain line) and
+   `read`, the few excerpts to read (`lines`, `side`, `by`: who flagged them, `why`). Excerpts are the
+   lines a review, a check or a test flagged, then your own pick, marked `"by": "agent"`; about 40
+   lines a section. A file with none says why in `folded_because`. Every file becomes one closed row that
+   opens its diff. The scaffold refuses a hunk no section claims, so nothing is left out unseen
+   (format: `project_lifecycle/evidence.py`).
 
    **Several questions on one subject are one topic with `parts`**, not several forms or one
    question with a long note. Give the topic its `id`, `heading`, `context_html` (at least 80
    characters: the subject, said once), its `summary` and `images`, then `"parts": [{"id", "prompt",
    "detail_html", "multi", "options", "allow_other"}]` in place of `options`. Each part is one short
    plain question (at most 160 characters, no code or `file:line`), with the facts behind it in its
-   own `detail_html` (shown as "In detail" under it), its own options, its own `multi` and a `what`
-   and an `impact` on every option, and it recommends an option
+   own `detail_html` (opens under its options as "In detail"), its own `decides`, `why`, `touches`,
+   options and `multi`, and it recommends an option
    itself (each part is read alone). The parts render as one card, the prompt above its options.
    `allow_other` on the topic is a note on the whole topic (default true); on a part it adds a note
    for that part (default false). A topic holds `parts` or `options`, never both, and parts do not
@@ -192,7 +223,8 @@ When a decision turns on more context than a terminal prompt holds
    `{"id", "heading", "reading": true, "context_html", "images"}` among the questions keeps its place in
    the page and the contents column, has no answer box, and stays out of the answers and of the "N of M
    answered" count. A question with no options gets a "Your answer" box and counts as unanswered, so it
-   is only for a value the user must type. A form needs at least one real question.
+   is only for a value the user must type. A form needs at least one real question; a page with none
+   is the same spec built with `--mode report --spec`, which has no answer boxes and no submit.
 
    **Write each question from the files and the user's own messages, never from a session summary
    or an earlier spec.** After a compaction, read the current source and the user's words on that

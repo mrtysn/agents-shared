@@ -212,6 +212,11 @@ SPEC = {"questions": [
         {"id": "other2", "label": "Decline it", "consequence": "Nothing changes in the gate."}]},
     {"id": "topic", "parts": [
         {"id": "p1", "options": [{"id": "yes", "label": "Rename the step", "consequence": "The ledger shows the new name."}]}]}]}
+POINTS = {"questions": [{"id": "gate", "options": [
+    {"id": "accept", "label": "Accept it", "what": "The gate reads the form answers too",
+     "impact": {"Ledger": "shows the new name at once", "Peers": "get one message each"}},
+    {"id": "other2", "label": "Decline it", "what": "The gate stays as it was",
+     "impact": {"Ledger": "keeps the old name for now", "Peers": "hear nothing about it"}}]}]}
 T0 = "2026-12-08T03:00:00.000Z"
 
 
@@ -276,6 +281,10 @@ def form_cases():
     out = []
     out += form_case("a picked option's consequence is quotable", c)
     out += form_case("a picked option's label is quotable", "Accept it")
+    out += form_case("a picked option's what is quotable", "The gate reads the form answers too", spec=POINTS)
+    out += form_case("a picked option's impact answer is quotable", "shows the new name at once", spec=POINTS)
+    out += form_case("an impact answer is quotable with its point", "Ledger: shows the new name at once", spec=POINTS)
+    out += form_case("an unpicked option's impact is not quotable", "hear nothing about it", spec=POINTS, want=2)
     out += form_case("an option not picked is not quotable", "Nothing changes in the gate", want=2)
     out += form_case("a typed note is quotable", "I am usually alone",
                      answers={"gate": {"choice": "accept", "text": "I am usually alone, or two"}})
