@@ -49,6 +49,11 @@ filter), and try a second wording. Until then the honest line is "a search for Y
 found nothing; its categories are not read yet". Do not fill the gap with what a
 source of that kind usually sells.
 
+**A claim about how things stand now needs a read made for that reply.** Before saying
+that nothing was cancelled, nobody answered or nothing arrived in a source that changes
+on its own (mail, calendar, chat, CI, a pull request), run the search again. Quote an
+earlier result only with the time it was read.
+
 A hook shows the steps (`docs/on-demand/verify-before-excluding.md`) the first time a file or
 command is written with such a verdict ("no site found", "unconfirmed", "couldn't find").
 
