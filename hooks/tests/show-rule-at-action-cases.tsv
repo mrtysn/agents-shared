@@ -276,3 +276,15 @@ note	Bash	{"command":"git -C /p/app push -q"}
 pass	Bash	{"command":"grep -n 'git commit' notes.md"}
 pass	Bash	{"command":"git log --oneline -3"}
 each-agent	Bash	{"command":"git push"}
+# --- artifacts: a page made or written
+note	Bash	{"command":"project-lifecycle page-new --title \"Two words\" --out /p/x.html"}
+note	Write	{"file_path":"/p/repo/report.html","content":"<h2>Plan</h2>"}
+pass	Bash	{"command":"ls /p/repo/report.html"}
+# --- rebuild-and-restart-local-tools-after-changes: an install or bundle step; a quoted mention is not one
+note	Bash	{"command":"./bundle.sh"}
+note	Bash	{"command":"cd /p/tool && ./tool.zsh --install"}
+note	Bash	{"command":"project-lifecycle install"}
+pass	Bash	{"command":"grep -n 'make install' README.md"}
+pass	Bash	{"command":"cat bundle.sh"}
+note	Bash	{"command":"zsh /p/tool/scripts/install.sh"}
+pass	Bash	{"command":"cat scripts/install.sh"}

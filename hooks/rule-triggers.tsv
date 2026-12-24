@@ -66,3 +66,6 @@ never-open-timed-prompts	Bash	command-unquoted	(^|[;&|(`])[[:space:]]*([^;&|(`[:
 never-open-timed-prompts	Bash	command	display[[:space:]]+(dialog|alert)[[:space:]]|choose[[:space:]]+(file|folder|from[[:space:]]+list)[[:space:]]	(^|[;&|(`])[[:space:]]*(grep|rg|git)[[:space:]]	deny-once
 verify-before-excluding	Write	content	[Nn]o (official )?(site|website|shop|store|page|price|result)s? found|[Nn]one found|[Nn]ot (reached|confirmed)|[Uu]nconfirmed|[Cc]ould(n.t| not) (be )?(find|confirm|reach|identif)|[Dd]oes(n.t| not) (exist|sell)	-	deny-once
 verify-before-excluding	Bash	command	[Nn]o (official )?(site|website|shop|store|page|price|result)s? found|[Nn]one found|[Nn]ot (reached|confirmed)|[Uu]nconfirmed|[Cc]ould(n.t| not) (be )?(find|confirm|reach|identif)|[Dd]oes(n.t| not) (exist|sell)	-	deny-once
+artifacts	Bash	command	project-lifecycle[[:space:]].*page-(new|head|bundle)	-	note-once
+artifacts	Write	file_path	\.html?$	-	note-once
+rebuild-and-restart-local-tools-after-changes	Bash	command-unquoted	(^|[;&|(`])[[:space:]]*((ba|z)?sh[[:space:]]+)?([^[:space:];&|:]*/)?(bundle|install)\.(sh|zsh)([[:space:]]|$)|\.(sh|zsh)[[:space:]]+--install|(^|[;&|(`])[[:space:]]*(make[[:space:]]+install|project-lifecycle[[:space:]]+(install|bundle))([[:space:]]|$)	-	note-once

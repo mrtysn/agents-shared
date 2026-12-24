@@ -10,7 +10,7 @@ Every word goes out under the user's name. Three layers hold what a draft needs:
 
 | Layer | Holds | Where |
 |---|---|---|
-| The always-loaded rule `drafting-messages-for-the-user.md` | What a draft may claim, ask, promise or reveal | this repo, public |
+| [what-a-draft-may-say.md](what-a-draft-may-say.md), the full list behind the always-loaded rule `drafting-messages-for-the-user.md` | What a draft may claim, ask, promise or reveal | this repo, public |
 | This skill | The procedure: which case it is, what to read, how the draft is shown, where a correction is recorded | this repo, public |
 | `message-style-*` skills | How the user writes: messages they sent, their corrections, the checks for one group of readers | private repos, one skill each |
 
@@ -20,7 +20,7 @@ the user writes to a person, and are never cited as a description of the user's 
 
 ## Steps
 
-1. **Load every listed skill whose name starts with `message-style-`**, with the Skill tool, all
+1. **Read [what-a-draft-may-say.md](what-a-draft-may-say.md) in full, then load every listed skill whose name starts with `message-style-`**, with the Skill tool, all
    of them, before anything else. Each says which readers it covers. Say in one line which
    loaded. If none is listed, say so and draft from the rule and the user's own messages in the
    thread.
@@ -67,7 +67,7 @@ the user writes to a person, and are never cited as a description of the user's 
 |---|---|
 | One reader, channel, company or kind of message | the style skill that covers it, in the place that skill names, with the user's words verbatim and the date |
 | How the user writes to anyone | the style skill that covers every reader, if one is listed; otherwise the covering one |
-| What a draft may claim, ask, promise or reveal, for any user | the rule `drafting-messages-for-the-user.md`, in the agent's own words |
+| What a draft may claim, ask, promise or reveal, for any user | `what-a-draft-may-say.md`, in the agent's own words |
 | A mistake in this procedure | the Lessons table below, in the agent's own words |
 
 Nothing in this repo ever holds the user's words, a recipient's name or a sample of a message:
