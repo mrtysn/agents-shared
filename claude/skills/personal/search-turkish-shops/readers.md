@@ -128,3 +128,13 @@ product page.
 `localStorage` belongs to the origin, not the tab: a result saved from a `fetch` loop is read
 back from any tab on that shop, so navigate one tab to the shop's home page before reading it.
 Close the tabs you opened when the survey is done.
+
+## Trips not yet fixed (pointers, 2026-12-24)
+
+- **Trendyol reader matches nothing.** 11 model searches through the `"products"` array
+  returned 1 to 36 entries each, and no entry's `brand` + `name` matched its model. The entry's current
+  shape was not read. Belongs in *Trendyol* above.
+- **`fetch-anything-agent shops` fails on a machine without the fetch-anything checkout**, and the skill
+  names no other source for the shop list. Belongs in `SKILL.md`, *The shops*.
+- **Repeat listings fill Hepsiburada results.** One product appeared under about 30 product codes, and 13 of
+  14 product pages read were that product. The runner does not group by model. Belongs in *Hepsiburada* above.
