@@ -21,6 +21,9 @@ QUOTES_TO_WORDS='
         "Q$q" . join("", map { " ; $_ ; " } @subs)
     }ge;
     s/\$\(/ ; /g; s/`/ ; /g; s/\)/ ; /g;'
+# Programs of this machine that only run the command after them (a sandbox wrapper): the command behind one is
+# judged, not the wrapper. One program name per line, # for a comment; shape in scripts/command-wrappers.local.example.
+WRAPPERS=" $(grep -vE '^[[:space:]]*(#|$)' "${XDG_CONFIG_HOME:-$HOME/.config}/agents-shared/command-wrappers.local" 2>/dev/null | tr -s '[:space:]' ' ') "
 bash_is_readonly() {
     local cmd=$1 stripped seg w sub
     [ -n "$cmd" ] || return 0
@@ -32,6 +35,7 @@ bash_is_readonly() {
         seg=$(printf '%s' "$seg" | sed -E 's/^[[:space:]]+//; s/^(\(|\{)[[:space:]]*//; s/^([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)+//')
         [ -n "$seg" ] || continue
         set -f; set -- $seg; set +f
+        while [ $# -gt 1 ]; do case "$WRAPPERS" in *" ${1##*/} "*) shift ;; *) break ;; esac; done
         w=${1##*/}; sub=${2:-}
         case "$w" in
             cd|ls|cat|head|tail|grep|egrep|rg|wc|jq|pwd|stat|which|file|tree|du|df|ps|date|echo|printf|sort|uniq|cut|tr|awk|basename|dirname|realpath|readlink|test|\[|true|false|nl|column|lsof|pgrep|uptime|whoami|hostname|uname|env|type|command|fi|then|else|done|do|for|if|while|\)|\}) ;;

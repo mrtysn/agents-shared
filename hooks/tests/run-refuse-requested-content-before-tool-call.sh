@@ -175,6 +175,13 @@ f=$(mk work-readonly "$(prompt 'ok, list me /outstanding and continue')" "$(say 
 check 'show request + read-only Bash (git status) allows' 0 Bash "$f" s-work-ro1 work 'git status --short'
 check 'read-only pipeline (git log | head, grep with a quoted pipe) allows' 0 Bash "$f" s-work-ro2 work "cd /tmp/x && git log --oneline | head -5; grep -n 'a|b' notes.md"
 check 'sed without -i, 2>/dev/null and 2>&1 allow' 0 Bash "$f" s-work-ro3 work 'sed -n 1,5p f.md 2>/dev/null | cat 2>&1'
+mkdir -p "$TMP/conf/agents-shared"; printf '# wrappers\nrun-offline\n' > "$TMP/conf/agents-shared/command-wrappers.local"
+export XDG_CONFIG_HOME="$TMP/conf"
+check 'a read behind a listed wrapper allows' 0 Bash "$f" s-work-wrap1 work 'cd /x && tools/run-offline git log --oneline | run-offline head -3'
+check 'a change behind a listed wrapper refuses' 2 Bash "$f" s-work-wrap2 work 'tools/run-offline git add -A'
+check 'a program that is not listed refuses' 2 Bash "$f" s-work-wrap3 work 'tools/run-other git log'
+unset XDG_CONFIG_HOME
+check 'a read behind an unlisted wrapper refuses' 2 Bash "$f" s-work-wrap4 work 'tools/run-offline git log'
 check 'redirection to a file refuses' 2 Bash "$f" s-work-redir work 'ls > out.txt'
 check 'unknown command refuses' 2 Bash "$f" s-work-unk work 'project-lifecycle install'
 check 'chained git write refuses' 2 Bash "$f" s-work-push work 'git status && git add -A'

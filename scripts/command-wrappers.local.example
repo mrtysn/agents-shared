@@ -1,0 +1,6 @@
+# ~/.config/agents-shared/command-wrappers.local: this machine's own programs that only run the command
+# after them, such as a no-network sandbox wrapper. hooks/lib/bash-is-readonly.sh judges the command
+# behind one, so a wrapped read (`run-offline git status`) counts as a read. One program name per line;
+# list none that does anything itself.
+#
+# run-offline
