@@ -1,7 +1,7 @@
 #!/bin/bash
 # PreToolUse guard for Agent/Task spawns:
-#  - denies spawns coming from inside a subagent (no nesting)
 #  - past BUDGET spawns per session, asks ONCE; after that the rest of the session is allowed
+#    A subagent may start its own: its spawns carry the parent's session id and count toward the same budget
 #    (a hook's "ask" overrides allow rules, so without this the prompt returns on every spawn)
 # BUDGET is 8 unless the machine-local file that scripts/subagent-spawn-budget reads (shape:
 # scripts/subagent-spawn-budget.example) gives this account a number or "unlimited".
@@ -9,12 +9,6 @@
 BUDGET=8
 
 input=$(cat)
-
-transcript=$(echo "$input" | jq -r '.transcript_path // ""')
-if [[ "$transcript" == */subagents/* ]]; then
-  echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Nested subagent spawning is disabled. Do the work yourself and return findings to the main loop."}}'
-  exit 0
-fi
 
 sid=$(echo "$input" | jq -r '.session_id // "unknown"')
 # The count and the "asked" mark live beside the config, not in /tmp: a session outlives a reboot

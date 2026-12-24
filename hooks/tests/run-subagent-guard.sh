@@ -1,5 +1,5 @@
 #!/bin/bash
-# DESC: Run the subagent-guard PreToolUse hook through its budget, nesting and bypass cases
+# DESC: Run the subagent-guard PreToolUse hook through its budget, nested-spawn and bypass cases
 #
 # Bash, not zsh, to match the hook under test.
 
@@ -26,26 +26,27 @@ check() {
     if [ "$got" != "$want" ]; then fail=$((fail + 1)); printf 'FAIL  spawn %s: want %s got %s\n' "$total" "$want" "$got"; fi
 }
 
-# a spawn from inside a subagent is refused whatever the budget or bypass
-check deny /p/x/subagents/agent-1.jsonl
-rm -f "$STATE/$SID.count"
+# a spawn from inside a subagent passes and counts toward the session's budget: the ninth in all asks
+for _ in 1 2 3 4; do check pass /p/x.jsonl; check pass /p/x/subagents/agent-1.jsonl; done
+check ask /p/x/subagents/agent-1.jsonl
+rm -f "$STATE/$SID.count" "$STATE/$SID.asked"
 # the budget passes, the first spawn past it asks, the rest of the session passes
 for _ in 1 2 3 4 5 6 7 8; do check pass /p/x.jsonl; done
 check ask /p/x.jsonl
 check pass /p/x.jsonl
-# with bypass-all-sessions, a fresh session past its budget passes; nesting is still refused
+# with bypass-all-sessions, a fresh session past its budget passes, a nested spawn included
 rm -f "$STATE/$SID.count" "$STATE/$SID.asked"
 mkdir -p "$CFG/subagent-guard" && touch "$CFG/subagent-guard/bypass-all-sessions"
 for _ in 1 2 3 4 5 6 7 8 9 10; do check pass /p/x.jsonl; done
-check deny /p/x/subagents/agent-1.jsonl
+check pass /p/x/subagents/agent-1.jsonl
 # removed, the next spawn past the budget asks again
 rm -f "$CFG/subagent-guard/bypass-all-sessions"
 check ask /p/x.jsonl
-# launched with CLAUDE_SUBAGENT_GUARD_BYPASS=1, a fresh session past its budget passes; nesting is still refused
+# launched with CLAUDE_SUBAGENT_GUARD_BYPASS=1, a fresh session past its budget passes, a nested spawn included
 rm -f "$STATE/$SID.count" "$STATE/$SID.asked"
 export CLAUDE_SUBAGENT_GUARD_BYPASS=1
 for _ in 1 2 3 4 5 6 7 8 9 10; do check pass /p/x.jsonl; done
-check deny /p/x/subagents/agent-1.jsonl
+check pass /p/x/subagents/agent-1.jsonl
 unset CLAUDE_SUBAGENT_GUARD_BYPASS
 # unset again, a fresh session asks past its budget
 rm -f "$STATE/$SID.count" "$STATE/$SID.asked"
@@ -79,10 +80,10 @@ check ask /p/x.jsonl
 fresh; printf '* 3\nacct 5\n' > "$LOCAL/subagent-spawn-budget"
 for _ in 1 2 3 4 5; do check pass /p/x.jsonl; done
 check ask /p/x.jsonl
-# unlimited never asks; nesting is still refused
+# unlimited never asks, a nested spawn included
 fresh; printf '* 3\nacct unlimited\n' > "$LOCAL/subagent-spawn-budget"
 for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do check pass /p/x.jsonl; done
-check deny /p/x/subagents/agent-1.jsonl
+check pass /p/x/subagents/agent-1.jsonl
 # another account's line does not apply
 fresh; printf 'other unlimited\n' > "$LOCAL/subagent-spawn-budget"
 for _ in 1 2 3 4 5 6 7 8; do check pass /p/x.jsonl; done
