@@ -15,11 +15,11 @@ pass	Bash	{"command":"godot --headless --path game"}
 pass	Bash	{"command":"ls open-source"}
 # --- command-unquoted: a separator inside a quoted string is not a command position
 pass	Bash	{"command":"grep -nE \"foo|open the PR\" notes.md"}
-pass	Bash	{"command":"git commit -m \"(open the page) after the fix\" -- notes.md"}
+pass	Bash	{"command":"git tag v1 -m \"(open the page) after the fix\""}
 pass	Bash	{"command":"echo \"x | open y\""}
 pass	Bash	{"command":"grep -n 'a;open b' notes.md"}
 pass	Bash	{"command":"echo \"say \\\"hi\\\" | open y\""}
-pass	Bash	{"command":"git commit -m \"fix (rm foo) and curl | ssh\" -- notes.md"}
+pass	Bash	{"command":"git tag v1 -m \"fix (rm foo) and curl | ssh\""}
 pass	Bash	{"command":"echo 'adb | log show' | cat"}
 block	Bash	{"command":"grep -q x f && open page.html"}
 block	Bash	{"command":"cd /x && open page.html"}
@@ -140,7 +140,7 @@ note	Bash	{"command":"mv /tmp/x/draft.txt src/site.css; ls src"}
 note	Bash	{"command":"git mv src/Old.vue src/New.vue"}
 note	Bash	{"command":"LC_ALL=C sed -i '' 's/red/blue/' src/site.css"}
 note	Bash	{"command":"printf '%s\n' '.a {}\n.b {}' > src/site.css"}
-pass	Bash	{"command":"git commit -q -m \"$(cat <<'EOF'\nfix the header of page.html and Home.tsx\nEOF\n)\" -- notes.md"}
+pass	Bash	{"command":"git tag v1 -m \"$(cat <<'EOF'\nfix the header of page.html and Home.tsx\nEOF\n)\""}
 # a UI file name that is only read, listed, searched, excluded or quoted
 pass	Bash	{"command":"cat > /tmp/x/patch.py <<'E'\ntext = '(reusing `shop/_components/ledger.tsx`) where staff enter a total'\nE"}
 pass	Bash	{"command":"cat src/site.css"}
@@ -195,7 +195,7 @@ pass	Bash	{"command":"grep -rn title web/page.html"}
 pass	Bash	{"command":"grep -c '> page.html' notes.md"}
 pass	Bash	{"command":"git diff -- web/page.html"}
 pass	Bash	{"command":"git add web/page.html scenes/menu.gd"}
-pass	Bash	{"command":"git commit -m \"fix the header of page.html\" -- notes.md"}
+pass	Bash	{"command":"git tag v1 -m \"fix the header of page.html\""}
 pass	Bash	{"command":"wc -l < web/page.html"}
 pass	Bash	{"command":"cp web/page.html /tmp/x/backup.txt"}
 pass	Bash	{"command":"cat > /tmp/x/note.txt <<'E'\nrenamed old.html -> new.html, menu.gd => hud.gd\nE"}
@@ -254,7 +254,7 @@ pass	Bash	{"command":"tool login --help"}
 pass	Bash	{"command":"tool login status"}
 pass	Bash	{"command":"echo --- login"}
 pass	Bash	{"command":"grep -rn login src"}
-pass	Bash	{"command":"git commit -m \"fix the login page\" -- a.txt"}
+pass	Bash	{"command":"git tag v1 -m \"fix the login page\""}
 pass	Bash	{"command":"python3 - <<'PY'\n# An iOS sign-in with Apple is the player's own\nPY"}
 pass	Bash	{"command":"cat > notes.md <<EOF\nIt's the second login of the day\nEOF"}
 block	Bash	{"command":"bash <<'EOF'\ngh auth login --web\nEOF"}
@@ -269,3 +269,10 @@ block	Write	{"file_path":"/x/page.md","content":"the studio couldn't be identifi
 block	Bash	{"command":"echo 'none found' >> notes.md"}
 pass	Write	{"file_path":"/Users/someone/dev/repo/src/main.py","content":"all five sites loaded in the browser"}
 pass	Bash	{"command":"ls vendors"}
+# --- commit-atomically-as-you-build: the first commit or push; a quoted mention is not one
+note	Bash	{"command":"git commit -m \"fix the header\" -- notes.md"}
+note	Bash	{"command":"git push"}
+note	Bash	{"command":"git -C /p/app push -q"}
+pass	Bash	{"command":"grep -n 'git commit' notes.md"}
+pass	Bash	{"command":"git log --oneline -3"}
+each-agent	Bash	{"command":"git push"}
