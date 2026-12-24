@@ -175,6 +175,10 @@ check "pick named without its (Recommended) suffix"        pass  false "$(prompt
 check "pick named loosely, most of its words"              pass  false "$(prompt 'what next?')" "$(ask3)" "$(answered3 'Write the changelog')" "$(say $'The changelog: I did write it, three entries.\n\n'$DONE_LINE)"
 check "two picks, both named"                              pass  false $BOTH "$(say $'Run the test suite: done, all pass. Write the changelog: done.\n\n'$DONE_LINE)"
 check "two picks, one named"                               block false $BOTH "$(bash_call 1)" "$(say $'Write the changelog: done.\n\n'$DONE_LINE)"
+# The transcript lags: the reply that names the pick is only in the payload (2026-12-24, two such closes refused).
+check_last "pick named in a reply the transcript lacks"      pass  $'Build it: done, pushed.\n\n'$DONE_LINE $PICKED "$(bash_call 1)" "$(result toolu_b1 ok)"
+check_last "pick not named in a reply the transcript lacks"  block $DONE_LINE $PICKED "$(bash_call 1)" "$(result toolu_b1 ok)"
+check_last "pick named only before the last call, late reply" block $DONE_LINE $PICKED "$(say 'Build it: done.')" "$(bash_call 1)" "$(result toolu_b1 ok)"
 check "a close straight after the answer, pick not named" block false $PICKED "$(say $DONE_LINE)"
 check "a close straight after the answer, pick named"     pass  false $PICKED "$(say $'Build it: done.\n\n'$DONE_LINE)"
 # Saying a pick is started, with no call that starts it and without naming it, is the 2026-12-18 failure.

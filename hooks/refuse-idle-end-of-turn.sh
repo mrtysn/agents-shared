@@ -328,7 +328,7 @@ if [[ $VERDICT == pickcheck ]]; then PICKCHECK=1; VERDICT=nothingLeft; fi
 # says what became of it. Named means the option's label is in the reply, or at least 0.6 of the label's words of three
 # letters or more are. Read here, uncut: the verdict pass above cuts results to 400 characters, past which an answer is lost.
 if [[ $VERDICT == nothingLeft ]]; then
-  VERDICT=$(python3 "$READER" "$TRANSCRIPT" --kinds user,assistant,agents,calls,tools --json --max-chars 0 2>/dev/null | jq -rs '
+  VERDICT=$(python3 "$READER" "$TRANSCRIPT" --kinds user,assistant,agents,calls,tools --json --max-chars 0 2>/dev/null | jq -rs --arg last "$LAST" '
     [ .[] | select(type == "object" and (.sidechain | not)) ] as $rows
     | ($rows | length) as $n
     | ([ range(0; $n) as $i | $rows[$i]
@@ -336,7 +336,8 @@ if [[ $VERDICT == nothingLeft ]]; then
                   and ((.text // "") | test("^\\s*(<(bash-|local-command)|\\[Request interrupted)") | not)) | $i ]) as $prompts
     | ($prompts | if length >= 3 then .[-3] elif length > 0 then .[0] else 0 end) as $from
     | ([ range(0; $n) as $i | $rows[$i] | select(.label != "ASSISTANT") | $i ] | last // -1) as $lastOther
-    | ([ $rows[$lastOther + 1:][] | select(.label == "ASSISTANT") | .text // "" ] | join("\n") | ascii_downcase) as $close
+    # The payload has the final reply when the transcript does not yet (2026-12-24: two closes that named the pick refused).
+    | ([ $rows[$lastOther + 1:][] | select(.label == "ASSISTANT") | .text // "" ] + [ $last ] | join("\n") | ascii_downcase) as $close
     | ([ $close | scan("[a-z0-9]{3,}") ] | unique) as $closeWords
     | def named: (ascii_downcase | gsub("\\s*\\(recommended\\)\\s*"; "")) as $x
         | ($close | contains($x))
