@@ -26,6 +26,8 @@ are self-describing and a hand-kept list drifts. Use `ls`.
 - `claude/mods/` — Claude Code mods (plugins of function hooks), one directory per mod
   with its own README; `init-global.sh` links each into `~/.claude/skills/`, where it
   loads as `<name>@skills-dir`. Test with `claude plugin test claude/mods/<name>`
+- `claude/agents/` — one file per sub-agent type, linked into `~/.claude/agents/`; when to name
+  which is `docs/size-subagents-to-the-task.md`
 - `claude/skills/` — one directory per skill; `SKILL.md` frontmatter is the
   authoritative description. External skills additionally carry `source.json`,
   `.upstream/`, and (if locally adapted) `override.patch` — see *External

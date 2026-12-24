@@ -14,6 +14,9 @@
 #     is judgment work passes when it is issued again unchanged; on the session's first
 #     call both reasons arrive in one refusal. A heuristic on the first word: it cannot
 #     judge the task, only that the description reads like the sonnet row.
+#   - a `general-purpose` spawn whose brief says it is read-only and names no connector, web,
+#     skill or written file: `read-only-reviewer` keeps the rules and starts about 40% smaller.
+#     Once per session and description, like the row above; the repeat passes.
 # Allowed with the table attached (`additionalContext`):
 #   - a session's first Agent call, once per session_id, that names a model: the table
 #     and size limits reach the session with the call, so every later spawn is sized
@@ -131,6 +134,19 @@ if [ -n "$SESSION" ]; then
     esac
 fi
 
+# A read-only brief on general-purpose loads connectors, skills and editing tools it will not use.
+READONLY=0
+READONLY_SENTENCE="this general-purpose spawn has a read-only brief. subagent_type read-only-reviewer (Bash and Read only) keeps every rule and CLAUDE.md and starts at ~32k context instead of ~55k; a wide search that needs no rules goes to Explore. Issue the call with that type, or unchanged if the task needs a connector, the web, a skill or a written file, or the type is not listed, and it will pass."
+if [ -n "$SESSION" ] && { [ -z "$TYPE" ] || [ "$TYPE" = general-purpose ]; }; then
+    PROMPT=$(printf '%s' "$INPUT" | jq -r '.tool_input.prompt // empty')
+    if printf '%s' "$PROMPT" | grep -qiE 'review only|read[- ]only|(no|make no|without) (file )?(edits|writes|changes)|write no files|do not (edit|write|change|modify) any' &&
+       ! printf '%s' "$PROMPT" | grep -qiE 'slack|linear|notion|granola|gmail|calendar|google drive|chrome|browser|mcp__|web ?(search|fetch)|https?://|skill|write (it|them|the|your|a) .*(to|in|into) (a file|/)|save (it|them|the|your)'; then
+        SUM=$(printf '%s' "$INPUT" | jq -r '.tool_input.description // empty' | cksum | cut -d' ' -f1)
+        RO_MARK="$SEEN_DIR/readonly-$SESSION${AGENT:+-$AGENT}-$SUM"
+        [ ! -e "$RO_MARK" ] && : > "$RO_MARK" 2>/dev/null && READONLY=1
+    fi
+fi
+
 # A first call that is also a build-verb opus spawn is refused once with both reasons; a
 # first call that only names a model goes through with the table attached.
 CONTEXT=
@@ -147,6 +163,7 @@ $(guide_limits)
 Put this table, these limits and a ~250-word report cap in the sub-agent's brief, and name where any file it produces goes (an Explore agent is read-only and refuses to write files: ask it for findings in its report, not a file)."
 fi
 [ "$IMPL" = 1 ] && deny "$IMPL_SENTENCE"
+[ "$READONLY" = 1 ] && deny "$READONLY_SENTENCE"
 
 DEFAULT=
 if [ -z "$EFFORT" ]; then

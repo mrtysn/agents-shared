@@ -21,12 +21,14 @@ explicit `model` on the call overrides it.
 | The sub-agent does | `model` | `effort` |
 |---|---|---|
 | Read-only work: a search or survey of more than about five tool calls, cataloguing, a report from files already named; a search or survey goes as `subagent_type: Explore`, which starts at ~19k context instead of ~52–60k. A survey that must save what it fetches in order to look at it (icons, images, PDFs) is not Explore, which refuses to write: it goes as `general-purpose` on `sonnet`, medium | `haiku` | low |
-| Ordinary implementation, mechanical edits, formatting, a page from a finished spec, a review of a diff under about 200 changed lines | `sonnet` | medium; high for a bug fix or where edge cases matter |
+| Any other read-only task on files, git or `gh`: a review, an audit, a report on named files. It goes as `subagent_type: read-only-reviewer`, which keeps every rule and CLAUDE.md and starts at ~32k instead of ~55k; one that needs a connector, the web, a skill or a file written stays `general-purpose` | by difficulty: `haiku`, `sonnet`, `opus` or `fable` | low, medium, omit, omit |
+| Ordinary implementation, mechanical edits, formatting, a page from a finished spec (and, as a `read-only-reviewer`, a review of a diff under about 200 changed lines) | `sonnet` | medium; high for a bug fix or where edge cases matter |
 | Design, review of a larger change, judgment across a codebase or between options | `opus` (`fable` only for the hardest cross-codebase judgment) | omit |
 
 Explore skips CLAUDE.md and the global rules (it keeps the skill list), so a brief for it
 carries anything those would have said. It reads excerpts rather than whole files, so a
-review or a report on named files stays a general-purpose agent.
+review or a report on named files goes to `read-only-reviewer` (`claude/agents/`), whose tools are Bash and Read
+only. The hook refuses, once, a `general-purpose` spawn whose brief says it is read-only and names no connector.
 
 `low` is Anthropic's level for work a human checks step by step; a sub-agent's edits
 are not checked mid-run, so edits never go in the haiku row. `medium` is the model
@@ -120,6 +122,11 @@ under ~110k were cheap, so the limits are on size, not duration.
 2026-10-17, `report-subagent-token-use.py`: Explore sub-agents started at 18.6–19.4k context
 in asset-pipeline and notebook sessions, against 52–69k for general-purpose ones; a probe
 Explore agent reported seeing the skill list but no rules and no CLAUDE.md.
+
+2026-12-25, a headless probe in one repo: the same one-line task started at 54.7k as `general-purpose`, 25.4k as
+`Explore` and 31.7k as `read-only-reviewer`, which still held the rules and the repo's CLAUDE.md. Over 14 days,
+441 of 573 `general-purpose` spawns carried a read-only brief, and `Explore` was named 4 times, so the table
+alone was not enough.
 
 2026-12-17, the personal site's repo: asked to spawn a designer sub-agent armed with the user's
 design skills, the parent wrote a brief carrying its own directions ("be bold", example visuals, an

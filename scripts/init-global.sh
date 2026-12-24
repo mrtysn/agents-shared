@@ -2,7 +2,7 @@
 #
 # init-global.sh — Make agents-shared commands, skills and rules available in EVERY
 # project on this machine by symlinking them into the user-level Claude dirs
-# (~/.claude/commands, ~/.claude/skills, ~/.claude/rules) instead of each repo's .claude/.
+# (~/.claude/commands, ~/.claude/skills, ~/.claude/rules, ~/.claude/agents) instead of each repo's .claude/.
 # Hook scripts (hooks/*.sh, *.py, *.zsh, top level only) are linked into ~/.claude/hooks/ the same way, so
 # the shared settings.json names them as ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/<name>
 # and no repo location.
@@ -35,6 +35,7 @@ REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 SRC_COMMANDS="$REPO_DIR/claude/commands"
 SRC_SKILLS="$REPO_DIR/claude/skills"
 SRC_RULES="$REPO_DIR/claude/rules"
+SRC_AGENTS="$REPO_DIR/claude/agents"
 SRC_HOOKS="$REPO_DIR/hooks"
 SRC_MODS="$REPO_DIR/claude/mods"
 
@@ -42,6 +43,7 @@ CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 DST_COMMANDS="$CLAUDE_DIR/commands"
 DST_SKILLS="$CLAUDE_DIR/skills"
 DST_RULES="$CLAUDE_DIR/rules"
+DST_AGENTS="$CLAUDE_DIR/agents"
 DST_HOOKS="$CLAUDE_DIR/hooks"
 
 # Where this checkout lives, published to the shell as $AGENTS_SHARED so skills can
@@ -65,7 +67,7 @@ skipped_local=()
 skipped_foreign=()
 RESULT=""
 
-mkdir -p "$DST_COMMANDS" "$DST_SKILLS" "$DST_RULES" "$DST_HOOKS"
+mkdir -p "$DST_COMMANDS" "$DST_SKILLS" "$DST_RULES" "$DST_AGENTS" "$DST_HOOKS"
 
 # link_one <src> <dst> — point dst at src, reporting the outcome in $RESULT:
 #   linked   a new symlink was created
@@ -120,6 +122,7 @@ if [ "$UNLINK" = 1 ]; then
     prune_dir "$DST_SKILLS"   "$SRC_SKILLS"
     prune_dir "$DST_SKILLS"   "$SRC_MODS"
     prune_dir "$DST_RULES"    "$SRC_RULES"
+    prune_dir "$DST_AGENTS"   "$SRC_AGENTS"
     prune_dir "$DST_HOOKS"    "$SRC_HOOKS"
     [ -f "$ENV_FILE" ] && rm "$ENV_FILE"
     [ "$(git -C "$REPO_DIR" config --local --get core.hooksPath 2>/dev/null)" = githooks ] &&
@@ -202,6 +205,20 @@ for src in "${rule_srcs[@]}"; do
         foreign) skipped_foreign+=("$(basename "$src") -> $(readlink "$dst_last")"); continue ;;
     esac
     rule_total=$((rule_total + 1))
+done
+
+# ── Agent types: one symlink per .md ────────────────────────────────────────
+# A sub-agent type any session can name as subagent_type.
+agent_total=0
+for src in "$SRC_AGENTS"/*.md; do
+    link_one "$src" "$DST_AGENTS/$(basename "$src")"
+    case "$RESULT" in
+        linked) linked=$((linked + 1)) ;;
+        fixed)  fixed=$((fixed + 1)) ;;
+        skipped) skipped_local+=("$(basename "$src")"); continue ;;
+        foreign) skipped_foreign+=("$(basename "$src") -> $(readlink "$dst_last")"); continue ;;
+    esac
+    agent_total=$((agent_total + 1))
 done
 
 # ── Hooks: one symlink per executable script ────────────────────────────────
@@ -330,6 +347,7 @@ printf '  Env file: %s\n'                       "$ENV_FILE"
 printf '  Commands: %d linked\n'                "$cmd_total"
 printf '  Skills:   %d linked\n'                "$skill_total"
 printf '  Rules:    %d linked\n'                "$rule_total"
+printf '  Agents:   %d linked\n'                "$agent_total"
 printf '  Hooks:    %d linked\n'                "$hook_total"
 printf '  Git hooks: %s\n'                      "$HOOKS_NOTE"
 [ -n "$GROUP_NOTE" ] && printf '  %s\n'         "$GROUP_NOTE"

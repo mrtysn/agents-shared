@@ -52,3 +52,10 @@ pass-after-first	{"description":"Address review and portfolio notes","prompt":"x
 pass-after-first	{"description":"Say \"build\" in quotes","prompt":"x","model":"opus"}
 # --- a build-verb spawn that is also the session's first call is refused once, not twice
 once	{"description":"Build GNM hand-puppet body","prompt":"x","model":"opus"}
+# --- a read-only brief on general-purpose is refused once; one that needs a connector or writes a file passes
+once-after-first	{"description":"Audit the parser","prompt":"Review only, no edits. Read /p/x.py.","model":"opus","subagent_type":"general-purpose"}
+once-after-first	{"description":"Audit the parser","prompt":"Make no edits. Read /p/x.py.","model":"sonnet","effort":"medium"}
+pass-after-first	{"description":"Audit the parser","prompt":"Review only, no edits.","model":"opus","subagent_type":"read-only-reviewer"}
+pass-after-first	{"description":"Read the thread","prompt":"Read-only. Read the Slack thread.","model":"opus"}
+pass-after-first	{"description":"Survey the logs","prompt":"Make no edits to the repo; write the table to a file in /p/out.","model":"opus"}
+pass-after-first	{"description":"Address the notes","prompt":"Change the header.","model":"opus"}

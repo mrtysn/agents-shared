@@ -34,6 +34,7 @@ check "unset: personal skill not linked" test ! -e $CLAUDE_CONFIG_DIR/skills/$on
 check "unset: personal rule not linked" test ! -e $CLAUDE_CONFIG_DIR/rules/$one_rule
 check "unset: personal/ folder itself not linked" test ! -e $CLAUDE_CONFIG_DIR/skills/personal
 check "unset: shared rule linked" test -L $CLAUDE_CONFIG_DIR/rules/question-handling.md
+check "unset: agent type linked" test -L $CLAUDE_CONFIG_DIR/agents/read-only-reviewer.md
 check "skill groups: a fresh config folder gets every committed default" test \
   "$(jq '.enabledPlugins | with_entries(select(.key | endswith("@skills-dir"))) | length' $CLAUDE_CONFIG_DIR/settings.json)" \
   = "$(jq '.defaults | length' $repo/claude/skill-groups.json)"
