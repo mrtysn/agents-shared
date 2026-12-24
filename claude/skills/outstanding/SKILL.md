@@ -154,6 +154,7 @@ list and answer its decisions by hand. So once the report is written, invoke the
 every time the list has any row. It puts each decision to the user through AskUserQuestion,
 self-contained, with your recommendation first, and ends with the proceed question. Yours rows
 are not options in it: their steps are laid out as text under `Your steps:`, as that skill's
-step 5 says. A list with nothing needing a decision still gets the proceed question: never
-skip this step. Only an empty list ends
+step 5 says. A list with nothing needing a decision still gets the proceed question for the items that wait
+for the user's word. Items they already ordered or picked are not asked about: say in one line
+that you go on with them, and do. Only an empty list ends
 with the one line `Nothing left: <what was delivered>.`

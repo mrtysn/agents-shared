@@ -81,7 +81,11 @@ accurate it is.
 
 5. **Finish with the proceed question.** Answering the decisions is the last step before
    moving forward, so the final question asks what to build next. It is asked every run,
-   including when no decision is open, unless a standing instruction already covers every item.
+   including when no decision is open, unless the user has already given their word on every item.
+   - **What the user already ordered, picked or agreed to is not an item.** Do it, and say in one
+     line that you are; asking again makes them answer twice. A step that a guard or a permission
+     prompt puts to them is asked by that prompt, never here first. What stays an item is
+     work that still waits for their word: a build after a wish, a follow-up an answer points at.
    - **Work a standing instruction covers is not an item.** When the user set the session
      running through a list ("run the units in turn", "keep going until a unit needs me", an
      `/away` stretch), what remains of that list is already authorized, in the order the
@@ -91,9 +95,8 @@ accurate it is.
      offered its own remaining units; the owner: "i dont think you should ask me the order,
      you are orchestrator".)
    - **Items** are the unfinished parts of what the user asked for in this session: tasks
-     listed as not started or unfinished, next steps already agreed, and Blocked or Yours
-     items. A Yours item is a step only the user can take that your own remaining work
-     waits on (a login, a device in hand). It is an option only where an agent path exists
+     that still wait for their word, and Blocked or Yours items. A Yours item is a step only the
+     user can take that your own remaining work waits on (a login, a device in hand). It is an option only where an agent path exists
      ("Do it yourself"); otherwise it is never an option and never asked about: its steps,
      numbered under a line `Your steps:`, are the last text of a turn that ends there with no
      question (the asking-for-decisions rule). What the user does with a finished deliverable (upload,
@@ -134,8 +137,9 @@ With no open decision and no outstanding item of any owner, say so in one line:
 `Nothing left: no open decisions and no outstanding items.` Do not invent questions to have
 something to ask.
 
-With no open decision but outstanding items, there is still the proceed question. Do not
-stop at "no open decisions".
+With no open decision but items that wait for the user's word, there is still the proceed
+question. Do not stop at "no open decisions". When everything left was already ordered or picked,
+ask nothing and go on with it.
 
 ## Bearing
 

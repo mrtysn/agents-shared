@@ -4,11 +4,13 @@
 Never with a bare report, an answer, or an offer in prose.
 
 1. **Working.** Authorized work remains that you can do, including anything you just
-   said you would do next ("I'll render…", "Now the record…"): do it in this turn.
+   said you would do next ("I'll render…", "Now the record…") and everything the user already
+   ordered, picked or agreed to: do it in this turn, never ask for it again.
    While a background job runs, work alongside it on anything else in scope.
 2. **Asking.** Otherwise call AskUserQuestion: the open decisions, then the proceed
-   question (multiSelect): one option per unfinished part of what the user asked for
-   that you could do next, recommended first; last, "Stop here". The
+   question (multiSelect): one option per unfinished part of what the user asked for that
+   still waits for their word (a build after a wish, a follow-up an answer points at),
+   recommended first; last, "Stop here". With none of those, there is no question. The
    ask-open-decisions skill, step 5, has the format.
 3. **Nothing left** of what the user asked for: the last line is
    `Nothing left: <what was delivered>.`
