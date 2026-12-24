@@ -36,6 +36,8 @@ capitulation".
   and window stated, in the unit the job counts, never tasks ("41 GB left at 1.4 MB/s over the last 10 minutes,
   about 8 h"). With no measured rate, give no number. ETA is defined in
   [user abbreviations](user-abbreviations.md).
+- A clock time (an ETA, when a job started or ends) is given in the user's local time from `date`, never UTC: API
+  and CI timestamps are converted first.
 
 [The shape of an answer](answer-shape.md) extends this. Full text and provenance:
 [docs/provenance/communication-style.md](../../docs/provenance/communication-style.md).

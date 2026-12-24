@@ -16,6 +16,9 @@ Dec 2026: an agent read a screenshot sent with no words as a sign of the owner's
 Dec 2026: across one long session an agent named pull requests, tickets, repos and documents in its replies as bare names, after the owner had already asked for links in message drafts; the rule then covered drafts only, read just before drafting, so it never applied to a reply. The bullet on links now covers every reply.
 Dec 2026: a rule clause written from the owner's one-line ask came out with a ban beside it ("never as a bare name") that the owner had not asked for; the owner asked for rules in the one way they said them. The rule-writing guidance and this skill's wording step now say so.
 
+Dec 2026: an agent gave finishing times in UTC, copied from CI, to an owner who does not keep track of the
+current UTC time. The line on clock times came of it.
+
 ## The launch text until 2026-12-25
 
 The rule was shortened because every session loads it: a session started at about 106,000 tokens and the
