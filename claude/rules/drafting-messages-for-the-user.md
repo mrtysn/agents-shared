@@ -1,7 +1,8 @@
 # Drafting messages the user sends
 
 **A message or document drafted for the user to send says only what the user has said.**
-It goes out under their name, so every word in it is a claim they make.
+It goes out under their name, so every word in it is a claim they make. The same holds for text in their voice on
+their own page or profile (an intro, a tagline, a bio): a paragraph they have not approved is not published.
 
 - **Before the first draft of a session, load the `draft-message-for-user` skill** and read the file
   it names, `what-a-draft-may-say.md`: the whole list of what a draft may claim, ask, promise and reveal.

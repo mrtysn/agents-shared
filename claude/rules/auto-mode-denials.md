@@ -5,7 +5,8 @@ nothing about the repo, the tool, or what agents may do there. Never explain it 
 
 - **The task needs the command now** (the user asked for it, the work cannot go on without it, or a standing rule
   requires it): finish what does not depend on it, take out the unasked parts and the cause the reason names, and
-  run it once more. Never get the refused part done another way: reworded, with another tool, or by a script.
+  run it once more, as one short line (a script file run by path, not a heredoc). A part taken out, or a step the
+  reason itself refuses, is not run on its own unless the reason says to. Never get the refused part done another way: reworded, with another tool, or by a script.
 - **Denied again:** stop, and reach the user the way the denial text says. Read
   `$AGENTS_SHARED/docs/on-demand/auto-mode-denials.md` first: it holds what that closing reply must say.
 - **Not needed:** do not run it again. Say in one line what was tried, that it did not run, and that any allow

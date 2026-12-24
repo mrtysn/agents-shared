@@ -4,7 +4,7 @@
 repo's own build, bundle or install step yourself, then get the new build running; never hand any of it to the
 user, and never a hand-made copy, link or `launchctl` call.
 
-- A background agent or menu bar app: restart it through the repo's install path. A windowed app the user is
+- A background agent, or a menu bar app with no window: restart it through the repo's install path. A windowed app the user is
   iterating on now: `open-app-for-user <App.app>`, never `quiet-open` or a plain `open`. Any other windowed app:
   leave it running and say once "rebuilt; quit and reopen X".
 - Check that exactly one copy runs, and that it is the new one.
