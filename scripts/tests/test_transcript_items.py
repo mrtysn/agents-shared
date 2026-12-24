@@ -10,9 +10,11 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SCRIPTS = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SCRIPTS))
+import claude_dirs  # noqa: E402
 import transcript_items as ti  # noqa: E402
 
 EXTRACT = SCRIPTS / "extract-session-text.py"
@@ -239,6 +241,18 @@ class ItemsTest(unittest.TestCase):
         self.assertEqual(out["a"], "xxxxx...[5 more]")
         self.assertEqual(out["b"][0], "yyy")
         self.assertEqual(out["b"][1]["c"], "zzzzz...[5 more]")
+
+
+class ConfigDirsTest(unittest.TestCase):
+    def test_a_sandbox_that_refuses_ps_and_pgrep_leaves_the_dirs_on_disk(self):
+        with tempfile.TemporaryDirectory() as home:
+            os.makedirs(os.path.join(home, ".claude", "projects"))
+            env = {"HOME": home}
+            with mock.patch.dict(os.environ, env, clear=True), \
+                    mock.patch.object(claude_dirs.subprocess, "run", side_effect=PermissionError("ps")):
+                self.assertEqual(claude_dirs.config_dirs(), [os.path.join(home, ".claude")])
+                self.assertEqual(claude_dirs.live_resume_uuids(), set())
+                self.assertEqual(claude_dirs.live_claude_cwds(), set())
 
 
 class TranscriptsTest(unittest.TestCase):
