@@ -149,20 +149,18 @@ if [[ $(jq -r '.hook' $work/state/hook-overruns.jsonl 2>/dev/null) != refuse-idl
   fail=$(( fail + 1 )); print "FAIL  a slow run leaves no overrun record"
 fi
 
-# A "Nothing left" line two prompts after the user picked work that nothing has started (2026-12-09: the session sat
-# idle four minutes with a picked test run unstarted, after a side request and two questions).
-check "Nothing left, picked work never started"       block false "$(prompt 'what next?')" "$(ask)" "$(answered 'Build it')" "$(say 'Starting.')" "$(prompt 'why that way?')" "$(say 'Because.')" "$(prompt 'and the reply')" "$(bash_call 1)" "$(say 'Nothing left: the reply is drafted.')"
-check "same, the last prompt a plain question"        block false "$(prompt 'what next?')" "$(ask)" "$(answered 'Build it')" "$(say 'Starting.')" "$(prompt 'the comments go to linear maybe?')" "$(bash_call 1)" "$(say $'Yes, the comments belong on the issue, next to the table they discuss.\n\nNothing left: the comment is drafted.')"
-check "Nothing left, picked work edited, not named"   block false "$(prompt 'what next?')" "$(ask)" "$(answered 'Build it')" "$(call toolu_e Edit '{"file_path":"/tmp/x","old_string":"a","new_string":"b"}')" "$(result toolu_e ok)" "$(prompt 'and the reply')" "$(bash_call 1)" "$(say 'Nothing left: built, and the reply is drafted.')"
-# Steps for the user, or an answered question, after a pick that the reply never mentions (2026-12-18: three picks
-# sat unstarted while later turns answered a question and handed over merge steps).
-check "Your steps after a pick, pick not named"       block false "$(prompt 'what next?')" "$(ask)" "$(answered 'Build it')" "$(say 'Noted.')" "$(prompt 'walk me through the merge')" "$(bash_call 1)" "$(say $'Ready.\n\nYour steps:\n1. Open the PR.\n2. Click merge.')"
+# Picks are judged only on a reply straight after the answer (2026-12-24: of 105 refusals on any later close, one caught
+# an undone pick, and it was straight after the answer). A later close passes, named or not, the 2026-12-09 case included.
+check "Nothing left, picked work never started"       pass  false "$(prompt 'what next?')" "$(ask)" "$(answered 'Build it')" "$(say 'Starting.')" "$(prompt 'why that way?')" "$(say 'Because.')" "$(prompt 'and the reply')" "$(bash_call 1)" "$(say 'Nothing left: the reply is drafted.')"
+check "same, the last prompt a plain question"        pass  false "$(prompt 'what next?')" "$(ask)" "$(answered 'Build it')" "$(say 'Starting.')" "$(prompt 'the comments go to linear maybe?')" "$(bash_call 1)" "$(say $'Yes, the comments belong on the issue, next to the table they discuss.\n\nNothing left: the comment is drafted.')"
+check "Nothing left, picked work edited, not named"   pass  false "$(prompt 'what next?')" "$(ask)" "$(answered 'Build it')" "$(call toolu_e Edit '{"file_path":"/tmp/x","old_string":"a","new_string":"b"}')" "$(result toolu_e ok)" "$(prompt 'and the reply')" "$(bash_call 1)" "$(say 'Nothing left: built, and the reply is drafted.')"
+check "Your steps after a pick, pick not named"       pass  false "$(prompt 'what next?')" "$(ask)" "$(answered 'Build it')" "$(say 'Noted.')" "$(prompt 'walk me through the merge')" "$(bash_call 1)" "$(say $'Ready.\n\nYour steps:\n1. Open the PR.\n2. Click merge.')"
 check "Your steps after a pick, pick named"           pass  false "$(prompt 'what next?')" "$(ask)" "$(answered 'Build it')" "$(say 'Noted.')" "$(prompt 'walk me through the merge')" "$(bash_call 1)" "$(say $'Build it: running in a background agent.\n\nYour steps:\n1. Open the PR.\n2. Click merge.')"
 check "Your steps with no pick before"                pass  false "$(prompt 'walk me through the merge')" "$(bash_call 1)" "$(say $'Ready.\n\nYour steps:\n1. Open the PR.\n2. Click merge.')"
 check "Nothing left after the user picked Stop here"  pass  false "$(prompt 'what next?')" "$(ask)" "$(answered 'Stop here')" "$(prompt 'and the reply')" "$(bash_call 1)" "$(say 'Nothing left: the reply is drafted.')"
 check "Nothing left, pick four prompts back"          pass  false "$(prompt 'what next?')" "$(ask)" "$(answered 'Build it')" "$(prompt 'a')" "$(say 'A.')" "$(prompt 'b')" "$(say 'B.')" "$(prompt 'c')" "$(bash_call 1)" "$(say 'Nothing left: c is answered.')"
 check "Nothing left, typed answer, not a pick"        pass  false "$(prompt 'what next?')" "$(ask)" "$(answered 'what does this ask')" "$(prompt 'and the reply')" "$(bash_call 1)" "$(say 'Nothing left: the reply is drafted.')"
-# The close has to name each pick (2026-12-11: judging from tool calls whether a pick was started erred both ways).
+# A reply straight after the answer has to name each pick.
 hookfb() { row user "$(jq -cn --arg x "Stop hook feedback:"$'\n'"$1" '[{type: "text", text: $x}]')" | jq -c 'del(.origin) + {isMeta: true}'; }
 PICKED=( "$(prompt 'what next?')" "$(ask)" "$(answered 'Build it')" )
 DONE_LINE='Nothing left: the reply is drafted.'
@@ -174,19 +172,22 @@ check "pick named in another case"                         pass  false $PICKED "
 check "pick named without its (Recommended) suffix"        pass  false "$(prompt 'what next?')" "$(ask3)" "$(answered3 'Run the test suite (Recommended)')" "$(say $'Run the test suite: not done, Docker is down.\n\n'$DONE_LINE)"
 check "pick named loosely, most of its words"              pass  false "$(prompt 'what next?')" "$(ask3)" "$(answered3 'Write the changelog')" "$(say $'The changelog: I did write it, three entries.\n\n'$DONE_LINE)"
 check "two picks, both named"                              pass  false $BOTH "$(say $'Run the test suite: done, all pass. Write the changelog: done.\n\n'$DONE_LINE)"
-check "two picks, one named"                               block false $BOTH "$(bash_call 1)" "$(say $'Write the changelog: done.\n\n'$DONE_LINE)"
+check "two picks, one named"                               block false $BOTH "$(say $'Write the changelog: done.\n\n'$DONE_LINE)"
+check "two picks, one named, after a call"                 pass  false $BOTH "$(bash_call 1)" "$(say $'Write the changelog: done.\n\n'$DONE_LINE)"
+check "steps straight after the answer, pick not named"    block false $PICKED "$(say $'Ready.\n\nYour steps:\n1. Open the PR.\n2. Click merge.')"
+check "a pick stalled behind a second question"            block false $BOTH "$(ask)" "$(answered 'Build it')" "$(say 'Build it: starting on it next.')"
+check "a pick of an earlier prompt, a new answer named"    pass  false $BOTH "$(say 'Noted.')" "$(prompt 'and now?')" "$(ask)" "$(answered 'Build it')" "$(say 'Build it: starting on it next.')"
 # The transcript lags: the reply that names the pick is only in the payload (2026-12-24, two such closes refused).
-check_last "pick named in a reply the transcript lacks"      pass  $'Build it: done, pushed.\n\n'$DONE_LINE $PICKED "$(bash_call 1)" "$(result toolu_b1 ok)"
-check_last "pick not named in a reply the transcript lacks"  block $DONE_LINE $PICKED "$(bash_call 1)" "$(result toolu_b1 ok)"
-check_last "pick named only before the last call, late reply" block $DONE_LINE $PICKED "$(say 'Build it: done.')" "$(bash_call 1)" "$(result toolu_b1 ok)"
+check_last "pick named in a reply the transcript lacks"      pass  $'Build it: done, pushed.\n\n'$DONE_LINE $PICKED
+check_last "pick not named in a reply the transcript lacks"  block $DONE_LINE $PICKED
 check "a close straight after the answer, pick not named" block false $PICKED "$(say $DONE_LINE)"
 check "a close straight after the answer, pick named"     pass  false $PICKED "$(say $'Build it: done.\n\n'$DONE_LINE)"
 # Saying a pick is started, with no call that starts it and without naming it, is the 2026-12-18 failure.
 check "a plain reply straight after the answer"            block false $PICKED "$(say 'Starting on it.')"
 check "a plain reply straight after the answer, pick named" pass false $PICKED "$(say 'Build it: starting on it next.')"
-check "pick named only before a tool call"                 block false $PICKED "$(say 'Build it: done.')" "$(bash_call 1)" "$(say $DONE_LINE)"
-check "pick done through an agent, not named"              block false $PICKED "$(spawn 1)" "$(agent_notify 1)" "$(say $DONE_LINE)"
-check "pick done through a command, not named"             block false $PICKED "$(call toolu_h Bash '{"command":"cat > notes.md <<EOF\nhi\nEOF"}')" "$(result toolu_h ok)" "$(say $DONE_LINE)"
+check "pick named only before a tool call"                 pass  false $PICKED "$(say 'Build it: done.')" "$(bash_call 1)" "$(say $DONE_LINE)"
+check "pick done through an agent, not named"              pass  false $PICKED "$(spawn 1)" "$(agent_notify 1)" "$(say $DONE_LINE)"
+check "pick done through a command, not named"             pass  false $PICKED "$(call toolu_h Bash '{"command":"cat > notes.md <<EOF\nhi\nEOF"}')" "$(result toolu_h ok)" "$(say $DONE_LINE)"
 check "slash command queued mid-turn"                pass  false "$(prompt 'build T14')" "$(queued '/be-literal why are you holding it back?')" "$(bash_call 1)" "$(say $REPORT)"
 check "slash command queued, prose offer"              pass  false "$(prompt 'build T14')" "$(queued '/outstanding')" "$(say 'Built. Want me to commit it?')"
 check "a waiter will tell me when: not an offer"       pass  false "$(prompt 'run the test')" "$(bash_call 1 bg)" "$(say 'The read runs on the laptop. A waiter will tell me when it finishes.')"
@@ -375,13 +376,13 @@ check "nothing left naming drafts, skill not loaded"              pass  false "$
 at() { jq -c --arg t "$1" '.timestamp = $t'; }
 ask2() { call toolu_q2 AskUserQuestion '{"questions":[{"question":"More?","header":"More","options":[{"label":"Ship it"},{"label":"Stop here"}],"multiSelect":true}]}'; }
 answered2() { result toolu_q2 'Your questions have been answered: "More?"="Ship it"'; }
-PICK1=( "$(prompt 'what next?' | at 2026-12-10T10:00:00.000Z)" "$(ask | at 2026-12-10T10:00:01.000Z)" "$(answered 'Build it' | at 2026-12-10T10:00:02.000Z)" "$(say 'Starting.' | at 2026-12-10T10:00:03.000Z)" "$(prompt 'and the reply' | at 2026-12-10T10:00:04.000Z)" "$(bash_call 1 | at 2026-12-10T10:00:05.000Z)" "$(say $DONE_LINE | at 2026-12-10T10:00:06.000Z)" )
+PICK1=( "$(prompt 'what next?' | at 2026-12-10T10:00:00.000Z)" "$(ask | at 2026-12-10T10:00:01.000Z)" "$(answered 'Build it' | at 2026-12-10T10:00:02.000Z)" "$(say $DONE_LINE | at 2026-12-10T10:00:06.000Z)" )
 REFUSAL=$(reason_of $PICK1)
 FEEDBACK="$(hookfb "$REFUSAL" | at 2026-12-10T10:00:07.000Z)"
-reason_has "two picks, one named: the reason names the other" 'the user picked "Run the test suite (Recommended)" and this reply does not say' $BOTH "$(bash_call 1)" "$(say $'Write the changelog: done.\n\n'$DONE_LINE)"
+reason_has "two picks, one named: the reason names the other" 'the user picked "Run the test suite (Recommended)" and this reply does not say' $BOTH "$(say $'Write the changelog: done.\n\n'$DONE_LINE)"
 check "the pick is refused before any refusal row"          block false $PICK1
 check "pick refused once, the stop after it passes"         pass  false $PICK1 $FEEDBACK "$(say $DONE_LINE | at 2026-12-10T10:00:08.000Z)"
-check "a second, different pick after the refusal is refused" block false $PICK1 $FEEDBACK "$(say 'Understood.' | at 2026-12-10T10:00:08.000Z)" "$(prompt 'and more' | at 2026-12-10T10:01:00.000Z)" "$(ask2 | at 2026-12-10T10:01:01.000Z)" "$(answered2 | at 2026-12-10T10:01:02.000Z)" "$(say 'Starting.' | at 2026-12-10T10:01:03.000Z)" "$(prompt 'and the reply' | at 2026-12-10T10:02:00.000Z)" "$(bash_call 2 | at 2026-12-10T10:02:01.000Z)" "$(say $DONE_LINE | at 2026-12-10T10:02:02.000Z)"
+check "a second, different pick after the refusal is refused" block false $PICK1 $FEEDBACK "$(say 'Understood.' | at 2026-12-10T10:00:08.000Z)" "$(prompt 'and more' | at 2026-12-10T10:01:00.000Z)" "$(ask2 | at 2026-12-10T10:01:01.000Z)" "$(answered2 | at 2026-12-10T10:01:02.000Z)" "$(say $DONE_LINE | at 2026-12-10T10:01:03.000Z)"
 reason_has "drafts closing line: reason says to show them"  "Your closing line names drafts, but this message does not show them" "$(prompt 'draft the replies')" "$(skill_call)" "$(bash_call 1)" "$(say 'Nothing left: all three drafts are written.')"
 DRAFT_PREFIX="A message draft you wrote earlier in this turn sits above a tool call, where the user's screen collapses it."
 reason_has "draft above a tool call: idle reason asks for the repeat" "$DRAFT_PREFIX" "$(prompt 'draft the replies')" "$(skill_call)" "$(say "$D_ALL")" "$(bash_call 1)" "$(say 'Both drafts are written.')"
