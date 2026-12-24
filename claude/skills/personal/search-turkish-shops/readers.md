@@ -73,8 +73,11 @@ for (const k of Object.keys(ap).filter(k => k.startsWith('GraphqlProduct:'))) {
 
 The search HTML embeds the result list as `"products":[…]` inside
 `window["__single-search-result__PROPS"]`. Cut out the array by bracket depth and parse it.
-Each product has `brand`, `name`, `url`, and `price.current`. A `priceLabels` entry that says
-"sepette" marks a cart price. The search lists only items in stock.
+Since 2026-12-24 each product has `title.brand`, `title.name`, `title.officialSeller`, `url`,
+`appPrice.newPrice` and, when that is missing, `price.sanitizedPrice`. The older `brand`, `name` and
+`price.current` are gone, so a reader using them matches nothing. Strip the query string from `url`
+before returning it: Chrome's script tool blocks output that holds query strings. The search lists
+only items in stock.
 
 ## D&R
 
@@ -131,9 +134,6 @@ Close the tabs you opened when the survey is done.
 
 ## Trips not yet fixed (pointers, 2026-12-24)
 
-- **Trendyol reader matches nothing.** 11 model searches through the `"products"` array
-  returned 1 to 36 entries each, and no entry's `brand` + `name` matched its model. The entry's current
-  shape was not read. Belongs in *Trendyol* above.
 - **`fetch-anything-agent shops` fails on a machine without the fetch-anything checkout**, and the skill
   names no other source for the shop list. Belongs in `SKILL.md`, *The shops*.
 - **Repeat listings fill Hepsiburada results.** One product appeared under about 30 product codes, and 13 of
