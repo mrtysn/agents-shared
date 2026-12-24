@@ -192,6 +192,13 @@
       ]
     },
     {
+      "name": "quality signal tests",
+      "run": [
+        "python3",
+        "scripts/tests/test_count_quality_signals.py"
+      ]
+    },
+    {
       "name": "usage pattern tests",
       "run": [
         "python3",
