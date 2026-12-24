@@ -45,8 +45,8 @@ while (( $# )); do
     *) print -u2 "unknown argument: $1"; usage >&2; exit 2 ;;
   esac
 done
-[[ -n "$session" ]] || { print -u2 "--session is required"; usage >&2; exit 2; }
-[[ "$older" == <-> ]] || { print -u2 "--older-than takes whole minutes"; exit 2; }
+[[ -n "$session" ]] || { print -u2 -- "--session is required"; usage >&2; exit 2; }
+[[ "$older" == <-> ]] || { print -u2 -- "--older-than takes whole minutes"; exit 2; }
 
 # One process snapshot: pid -> parent, elapsed, command.
 typeset -A par et cmdof isclaude
@@ -198,3 +198,6 @@ if (( ${#tasks_dirs} )); then
     print_block $p orphan
   done
 fi
+
+# The last test in the loops above can leave a 1 behind; the usage text promises 0.
+exit 0
