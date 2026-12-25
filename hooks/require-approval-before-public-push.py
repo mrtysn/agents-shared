@@ -484,6 +484,20 @@ def push_repo(command, cwd):
     return f"{slug[0]}/{slug[1]}".lower() if slug else None
 
 
+# How the result of a call that never ran opens, besides a hook's refusal: the auto-mode check (its two
+# wordings) and the user's own no. A result with any other opening is taken as a push that ran.
+NEVER_RAN = ("This is not a judgement against Bash. Repeat the identical Bash call once now",
+             "Permission for this action was denied by the Claude Code auto mode classifier",
+             "The user doesn't want to proceed with this tool use")
+
+
+def refused(result):
+    """True when a tool result says its call was refused before it ran. The permission wordings count
+    only on a result marked as an error, so a command that prints one does not pass for a refusal."""
+    text = result["text"].lstrip()
+    return text.startswith("PreToolUse:") or bool(result.get("error")) and text.startswith(NEVER_RAN)
+
+
 def user_words_since_last_approved_push(path, repo):
     """What the user said that may approve a push to repo, as (words, context, reused) triples.
 
@@ -496,7 +510,7 @@ def user_words_since_last_approved_push(path, repo):
     # Only a push that ran counts: a refused one never did, and the call being checked now is
     # already in the transcript with no result yet.
     ran = {it.get("tool_use_id") for it in rows
-           if it["label"].startswith("TOOL-RESULT") and not it["text"].lstrip().startswith("PreToolUse:")}
+           if it["label"].startswith("TOOL-RESULT") and not refused(it)}
     pushes = [n for n, it in enumerate(rows)
               if it["label"] == "CALL Bash" and approved_push(it["text"]) and it.get("tool_use_id") in ran]
     # A past push whose repo cannot be told is taken as a push to this repo, the strict reading.

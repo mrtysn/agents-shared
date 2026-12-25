@@ -96,6 +96,13 @@ def result(tid, text):
         {"type": "tool_result", "tool_use_id": tid, "content": text}]}}
 
 
+def failed(tid, text, error=True):
+    """A result as Claude Code writes one for a call that was refused or failed."""
+    row = result(tid, text)
+    row["message"]["content"][0]["is_error"] = error
+    return row
+
+
 ASK = [call("q1", "AskUserQuestion", {"questions": []}),
        result("q1", 'User has answered your questions: "Push these two items?"="yes push those two items"')]
 APPROVED_PUSH = [call("b1", "Bash", {"command": 'git push  # public-push: user approved "yes push those two items"'}),
@@ -209,6 +216,16 @@ CASES = [
      'git push  # public-push: user approved "Push both repos now"', KIT, ASK_ONE, 0),
     ("a refused push does not use up the approval", 'git push  # public-push: user approved "yes push those two items"',
      PUB, ASK + [APPROVED_PUSH[0], result("b1", "PreToolUse:Bash hook error: BLOCKED")], 0),
+    ("a push the auto-mode check sent back does not use up the approval", 'git push  # public-push: user approved "yes push those two items"', PUB,
+     ASK + [APPROVED_PUSH[0], failed("b1", "This is not a judgement against Bash. Repeat the identical Bash call once now; it will be reviewed", True)], 0),
+    ("a push the auto-mode check denied does not use up the approval", 'git push  # public-push: user approved "yes push those two items"', PUB,
+     ASK + [APPROVED_PUSH[0], failed("b1", "Permission for this action was denied by the Claude Code auto mode classifier. Reason: x", True)], 0),
+    ("a push the user turned down does not use up the approval", 'git push  # public-push: user approved "yes push those two items"', PUB,
+     ASK + [APPROVED_PUSH[0], failed("b1", "The user doesn't want to proceed with this tool use. The tool use was rejected", True)], 0),
+    ("a push that ran and printed a refusal's words uses up the approval", 'git push  # public-push: user approved "yes push those two items"', PUB,
+     ASK + [APPROVED_PUSH[0], failed("b1", "This is not a judgement against Bash. Repeat the identical Bash call once now; it will be reviewed", False)], 2),
+    ("a push that ran and failed uses up the approval, its outcome unknown", 'git push  # public-push: user approved "yes push those two items"', PUB,
+     ASK + [APPROVED_PUSH[0], failed("b1", "Exit code 1 rejected", True)], 2),
     ("a decision-form note passes", 'git push  # public-push: user approved "no names in the images as well"', PUB, FORM_CALL, 0),
     ("a decision-form pick passes", 'git push  # public-push: user approved "arch-page: remove"', PUB, FORM_CALL, 0),
     ("a pick the form does not hold", 'git push  # public-push: user approved "arch-page: keep it"', PUB, FORM_CALL, 2),

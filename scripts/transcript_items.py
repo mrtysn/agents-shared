@@ -151,7 +151,7 @@ def blocks(d, t, c, tool_names, keep, thinking=False):
                 name = tool_names.get(x.get("tool_use_id"))
                 group = "agents" if name in AGENT_TOOLS else "tools"
                 label = ("RESULT " if group == "agents" else "TOOL-RESULT ") + (name or "?")
-                yield group, label, result_text(x) if keep(group) else None, {"tool": name, "tool_use_id": x.get("tool_use_id")}
+                yield group, label, result_text(x) if keep(group) else None, {"tool": name, "tool_use_id": x.get("tool_use_id"), "error": x.get("is_error") is True}
         return
     for x in c:
         if x.get("type") == "text":
