@@ -36,4 +36,8 @@ what a rule needs is written here, not assumed.
 - **Report, about 250 words:** each piece with what it holds and its check's result; each test the
   design names mapped to `file:test`; departures, each amended in the design; choices you made that the
   design left open; anything left running (should be nothing).
+- **End the report with your complaints, two at most, the worst first:** what slowed you down or made you redo
+  work (a flaky or slow check, a confusing tool, a brief or doc that was wrong, missing or longer than it
+  needed to be). Each says what happened, how to reproduce it, and what it cost in counts. Fix what this brief
+  lets you fix, and report the rest. None is an answer; never invent one.
 ```

@@ -83,7 +83,7 @@ Once per run. On `resume`, check each step and skip what exists.
    so. Never the scratchpad, which a reboot clears. It holds:
    - `run-active`: the marker, first line `session=<this session's id>`, second the date; `resume`
      rewrites it. A crashed run leaves it behind, so the hook refuses only when work is also pending.
-   - `session-log.md`, `decisions/pending.json`, `briefs/parts/`, `live-progress/`, `push-hold`.
+   - `session-log.md`, `complaints.md`, `decisions/pending.json`, `briefs/parts/`, `live-progress/`, `push-hold`.
    **Per-project runs.** Where the project's section names them, the state folder is the run folder
    (`projects/<slug>/runs/<run>/`: `ledger.md`, `session-log.md`, `decisions/`, `live-progress/`), and the marker
    is `~/.claude/run-markers/$CLAUDE_CODE_SESSION_ID` (the id the hook reads from its payload; lines `project=<slug>`, `run=<the run folder's path>`) in place of
@@ -220,6 +220,30 @@ crucial for them to weigh in.
   was refused, a hook that stopped a step: each goes into the log entry and, where it needs the user, onto
   the form. A step is never recorded as done on a report alone; its check record or result is read.
 
+### Learn while the run goes
+
+At every task's close, before the next brief is written, never only at the end of the run:
+
+- **Complaints.** Every agent's report ends with at most two (`brief-common.md` asks for them); the
+  orchestrator adds up to two of its own. Each goes into `<state>/complaints.md` as one row: date, task, what
+  happened, how to reproduce it, what it cost in counts (reruns, rounds, commits), state. The same complaint
+  again raises the row's count instead of adding a row.
+- **Read the open rows at each close, most repeated and costliest first.** A brief part, the project's section or
+  this skill is corrected at once. A fix to a tool or a check becomes the first commit of the next builder's brief,
+  through that repo's own checks. A fix that is large, changes behaviour others rely on, or meets a row of the owner
+  test goes on the pending form. A row closes only with the commit or line that fixed it, or `dropped` with its reason.
+- **Close entry.** The log entry carries the clock time at start and close, and the number of agents, commits and
+  test rounds. A brief sets a cap on commits or rounds; a task that passes its cap is a complaint, with the cause.
+
+### Loops that test and fix
+
+- **The person sees it early.** The first version that can be used goes to the user before polish, packaging or a full
+  review; what they find first is not known before.
+- **The way out is written before the first round, in counts, with a cap**, and a bar the orchestrator chose is
+  logged as its own decision. Once most testers pass, the user gets the build and at most one fix round
+  follows; one tester's half-missed point never holds it back.
+- **After two rounds that miss, no third list of patches:** name the one cause the misses share and change that.
+
 ### Waiting
 
 On completion notices only. Never a `while`, `until` or `sleep` loop, in this session or in a brief.
@@ -253,7 +277,7 @@ pending form opened if it holds questions. The close states what still runs and 
 server has stopped. The file goes where the section says, else `<state>/live-progress/<date>-<run>-frozen.html`;
 the close names its path. A task that comes back after the close freezes it again over the same file.
 
-Lessons from the run go through /learn-from-finished-process. A lesson true of any run goes into this
+The close names how many complaints are open and what was changed because of the closed ones. Lessons from the run go through /learn-from-finished-process. A lesson true of any run goes into this
 skill; one about the project goes into its "Orchestrated runs" section.
 
 Provenance: Dec 5 2026, a long build run one session orchestrated. The mode had been written only into that
@@ -272,3 +296,8 @@ Dec 5 2026, a repo with no section: the skill stopped at the spawn guard with a 
 line, which the owner's launcher (`clo`, inside tmux) did not carry. The owner: "the orchestrate a run
 skill should ask to set itself up (and ask user to make decisions) if it not already configureed when it
 is rune".
+
+Dec 25 2026, a run of small games: one took 47 commits because its bar for passing was the orchestrator's own and
+the owner saw no build while it was chased, and because four lists of patches came before the shared cause was
+named; the next, built in one pass, took two commits. No lessons step had run in three runs, since it stood only at
+the close. The owner asked for improvement that carries over from round to round, and for agents that complain.

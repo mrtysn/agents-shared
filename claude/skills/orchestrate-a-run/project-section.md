@@ -62,7 +62,7 @@ origin is not the owner's own account (the commit rule's test), on only where th
 them>`, `.private/`.
 
 **State folder:** `.private/`, gitignored (the run-active hook looks for `.private/run-active`; a project that keeps runs per project names that in its section, see the skill's step 2):
-`run-active` (marker: `session=<id>`), `session-log.md`, `decisions/pending.json`, `briefs/parts/`,
+`run-active` (marker: `session=<id>`), `session-log.md`, `complaints.md`, `decisions/pending.json`, `briefs/parts/`,
 `live-progress/`, `push-hold`.
 
 **Decisions** are recorded in `<file>`, each marked user or agent, with its source.
