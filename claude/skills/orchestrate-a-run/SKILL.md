@@ -121,7 +121,9 @@ The heartbeat's prompt:
     Skill tool. Then do only this, quietly:
     1) Run `~/.claude/skills/orchestrate-a-run/check-run-power.zsh <state>`. Send any line it prints
        as a PushNotification.
-    2) If an agent or command of this run is running, or the run's next step waits on the user, end the
+    2) Read how long each running command of this run has been going (`ps -ax -o pid,etime,command`). One
+       past twice its usual time is stuck until shown otherwise: find what it waits for, stop it, and tell
+       its agent why. Otherwise, if an agent or command of this run is running, or the run's next step waits on the user, end the
        turn with only what the run waits on, in a few words. When it waits on the user, those words are the
        question itself (what is asked, the options, the recommended one) or the open form's link, never
        "held for the owner" or a pointer to an earlier message, which has scrolled away.
