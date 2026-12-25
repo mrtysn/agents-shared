@@ -35,7 +35,7 @@ second thing. Find out why the first did not work:
 | Something that must run at a fixed moment unconditionally (rules are context, not enforcement), the moment is not a tool call, or the check needs its own logic | hook, wired by hand into `settings.json` and listed in the README | `nudge-transcript-parsers.sh` is a worked example of a check with state; the system-one repo's `system-one-prompt.sh` sees a typed prompt and `system-one-stop.sh` the final message |
 | Steps worth fixing that someone invokes: a brief to write, a model to pick, a way to read a result | skill | does nothing unless invoked, so its description has to carry the phrases that call it; a skill can be listed by name alone, without its description, so one agents must find unprompted also needs a rule line |
 | A repeatable computation or search | script in `scripts/`, per [persist useful tooling](persist-useful-tooling.md) | an agent has to know it exists, so give it a trigger row or a rule line |
-| The fix needs state across events, rewriting content, or drawing | mod (**untested here**) | see below |
+| The fix needs state across events, rewriting content, or drawing | mod | see below |
 
 ## Mods
 
@@ -45,13 +45,16 @@ a pane, a band above the prompt, a status line, a slash command that drives the
 interface. Take a shell hook when stdin to an exit code is enough; take a mod only
 when that is not.
 
-- Installed with `claude --plugin-dir <folder>`, `CLAUDE_CODE_PLUGIN_DIRS`, or a
+- A mod kept in a repo's `.claude/skills/<name>/` (with `.claude-plugin/plugin.json`) loads by
+  itself in that repo's sessions; one in `~/.claude/skills/<name>/` loads in every session.
+  Otherwise it is installed with `claude --plugin-dir <folder>`, `CLAUDE_CODE_PLUGIN_DIRS`, or a
   marketplace, **not** by `scripts/init-global.sh`, so a mod carries setup that a
   hook does not. A mod a session writes for itself is hot-reloaded from that session's
   mods folder once the user enables it.
-- Written against the `plugin-authoring` skill of Claude Code 2.1.299, and not yet
-  tried here. Check that skill's types for the running version before promising what
-  one can do.
+- Tried on Claude Code 2.1.358, headless: holding an MCP server back at session start
+  (`mcp.connect`), connecting it mid-turn (`$.mcp.connect`) and a tool the model calls. Serve such a
+  tool at `tool.run`: an answer at `tool.call` skips the permission check. For anything else, check the
+  `plugin-authoring` skill's types for the running version before promising what a mod can do.
 
 ## By kind of pattern
 
