@@ -15,6 +15,7 @@ Modes:
 """
 
 import argparse
+import fcntl
 import json
 import math
 import os
@@ -23,6 +24,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -226,8 +228,29 @@ TOOL_FIELDS = ("command", "file_path", "notebook_path", "path", "pattern", "glob
                "url", "query", "description", "prompt", "skill", "args")
 
 
-def open_index() -> sqlite3.Connection:
+@contextmanager
+def index_update_lock():
+    """Held by one search at a time while it creates or refreshes the index: a
+    refresh reads a file's row and writes it back, so two at once insert the same
+    file twice. The system drops the lock when its holder exits or is killed."""
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    with open(CACHE_DIR / "index.lock", "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print("search-history: waiting for another search to finish updating the index", file=sys.stderr)
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def open_refreshed_index() -> sqlite3.Connection:
+    with index_update_lock():
+        db = open_index()
+        refresh_index(db)
+    return db
+
+
+def open_index() -> sqlite3.Connection:
     db = sqlite3.connect(INDEX_FILE, timeout=30)
     db.execute("PRAGMA journal_mode = WAL")
     db.execute("PRAGMA synchronous = NORMAL")
@@ -482,8 +505,7 @@ def run_recent(days: int = DEFAULT_DAYS, limit: int = DEFAULT_LIMIT,
                project_filter: str | None = None, current_only: bool = False
                ) -> tuple[list[dict], int, int]:
     """Every session, most recently active first."""
-    db = open_index()
-    refresh_index(db)
+    db = open_refreshed_index()
     sessions = load_sessions(db, session_filter(project_filter, current_only, days))
     db.close()
     sessions.sort(key=lambda s: s["last"] or "", reverse=True)
@@ -523,8 +545,7 @@ def run_search(
                                     [re.escape(t) for t in sorted(terms, key=len, reverse=True)]), flags) \
         if terms else patterns[0]
 
-    db = open_index()
-    refresh_index(db)
+    db = open_refreshed_index()
     regexes = {p.pattern: p for p in patterns + [highlight] + ([phrase] if phrase else [])}
     db.create_function("regexp", 2, lambda p, text: regexes[p].search(text) is not None,
                        deterministic=True)

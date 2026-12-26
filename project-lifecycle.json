@@ -187,6 +187,13 @@
       ]
     },
     {
+      "name": "session search index tests",
+      "run": [
+        "python3",
+        "scripts/tests/test_search_history_index.py"
+      ]
+    },
+    {
       "name": "session log redaction tests",
       "run": [
         "python3",
