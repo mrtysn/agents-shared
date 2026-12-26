@@ -37,7 +37,10 @@ Collect each offer's picture URL in the same pass as its price: `{name, href, pr
 Search HTML holds the cards. Product links match `-p-\d+`. Climb from each link to the first
 ancestor whose text holds a price and is under about 2,500 characters. The link's `title` is the name.
 Some cards show only the monthly amount of a four-instalment plan, with no `4 x` before it, so the price
-helper returns a quarter of the price (2026-12-24). Read the product page for any Teknosa price you report.
+helper returns a quarter of the price (2026-12-24). Read the product page for any Teknosa price you report:
+its `application/ld+json` holds `price`, `availability` and `seller.name` (`TEKNOSA`, or an outside seller).
+The search misses models: `OLED65C6` and `LG OLED65C64LA` returned nothing on 2026-12-26 while
+`LG OLED65B65LA` listed both LG sets, so try a second wording before writing "not listed".
 
 ## Vatan Bilgisayar
 
@@ -70,6 +73,10 @@ for (const k of Object.keys(ap).filter(k => k.startsWith('GraphqlProduct:'))) {
   // p.title, location.origin + p.url
 }
 ```
+
+An outside seller is named in the product page's `application/ld+json` (`seller.name`); MediaMarkt's own
+listings have none there. Titles with OUTLET are returned, display or opened sets with a one-year outlet
+warranty: list them apart from new ones.
 
 ## Trendyol
 

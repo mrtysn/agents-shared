@@ -24,6 +24,11 @@ Chrome first, then added as a rule with its `retail` block (fetch-anything's `CL
 rule format; `tests/test_retail_rules.py` checks it). When a shop answers differently from its
 `reach` (a new human check, a block), update `reach` and `checked` in the same commit.
 
+**Retail chains first.** For electronics, read every shop of kind `electronics` (MediaMarkt, Vatan,
+Teknosa) before any marketplace, and lead the page and any recommendation with their prices. A
+marketplace offer (n11, Hepsiburada, Trendyol, or an outside seller on a chain's own site) comes second,
+with its seller named. A page priced from marketplaces alone is unfinished.
+
 ## Discovery: shortlist first, then one request per model
 
 1. **Shortlist before searching.** Decide the models from what the user asked for and from review
