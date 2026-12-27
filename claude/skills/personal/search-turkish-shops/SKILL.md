@@ -29,6 +29,11 @@ Teknosa) before any marketplace, and lead the page and any recommendation with t
 marketplace offer (n11, Hepsiburada, Trendyol, or an outside seller on a chain's own site) comes second,
 with its seller named. A page priced from marketplaces alone is unfinished.
 
+**Large items need delivery and installation.** For a TV or an appliance, say who installs it, at what cost,
+and whether opening the box first affects the warranty. MediaMarkt's `/tr/service/urun-kurulumu` lists this
+per brand; Vatan's product pages have it under KURULUM. Match the full model code: its tail is the region or
+variant, and a report about another variant is labelled as one.
+
 ## Discovery: shortlist first, then one request per model
 
 1. **Shortlist before searching.** Decide the models from what the user asked for and from review

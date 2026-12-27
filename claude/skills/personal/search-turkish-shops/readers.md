@@ -52,6 +52,11 @@ const cards = d => [...d.querySelectorAll('.product-list--list-page')].map(el =>
 // page('/arama/' + encodeURIComponent(q) + '/')
 ```
 
+The search misses models by wording: on 2026-12-27 `samsung s85h` returned nothing while `QE65S85H` and
+`samsung oled 65` listed the set. Try the full code and brand plus type before writing "not listed". A page
+whose button is `Stoktaki Mağazalar` instead of `Sepete Ekle` sells in stores only: open it, since every store
+may be marked `Teşhir ürünü` (a display set), and such a price is not a new-item price.
+
 ## MediaMarkt Türkiye
 
 The search HTML carries the result as JSON. Read it, not the cards:
