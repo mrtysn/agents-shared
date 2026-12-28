@@ -207,9 +207,10 @@ fi
 # another session. Only the launch result itself counts (its JSON string starts with the
 # sentence), never a path that was merely read or printed.
 inherited=()
+# `|| true`: grep exits 1 when the transcript launched nothing, and pipefail would end the script here.
 for t in ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/*/$session.jsonl(N); do
   inherited+=(${(f)"$(LC_ALL=C grep -oE '"(content|text)":"Command running in background with ID: [A-Za-z0-9_-]+\. Output is being written to: /[^" ]+/tasks/[A-Za-z0-9_-]+\.output' "$t" \
-    | sed 's/.*written to: //' | sort -u)"})
+    | sed 's/.*written to: //' | sort -u || true)"})
 done
 for s in $sessions; do inherited=(${inherited:#*/$s/tasks/*}); done
 for f in $inherited; do

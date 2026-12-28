@@ -36,5 +36,12 @@ check "one only read about is not" 0 "$(print -r -- "$out" | grep -c -- "${pids[
 check "nor is a young one under --older-than" "" "$($LISTER --session $NEW --older-than 5)"
 check "a session with no transcript" "" "$($LISTER --session 33333333-3333-4333-8333-333333333333)"
 
+# A transcript that never launched a background shell: grep finds nothing, which must not end the script
+QUIET=44444444-4444-4444-8444-444444444444
+result "no launch here" > $CLAUDE_CONFIG_DIR/projects/-p/$QUIET.jsonl
+out=$($LISTER --session $QUIET); code=$?
+check "exit status with no launch in the transcript" 0 $code
+check "and it lists nothing" "" "$out"
+
 print "background shell listing: $passed passed, $failed failed"
 (( failed == 0 ))
