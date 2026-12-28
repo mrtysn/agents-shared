@@ -372,6 +372,9 @@ check "nothing left naming drafts, drafts fenced above it"        pass  false "$
 check "nothing left naming other work, skill loaded"              pass  false "$(prompt 'draft the replies')" "$(skill_call)" "$(bash_call 1)" "$(say 'Nothing left: the messages are filed.')"
 check "nothing left naming drafts already sent"                  pass  false "$(prompt 'record what I sent')" "$(skill_call)" "$(bash_call 1)" "$(say 'Nothing left: the three drafts are sent and recorded.')"
 check "nothing left naming document drafts committed and opened" pass  false "$(prompt 'draft the pages')" "$(skill_call)" "$(bash_call 1)" "$(say 'Nothing left: the four page drafts are committed, and the review page is open in Firefox.')"
+check "nothing left naming a pull request in draft state"    pass  false "$(prompt 'why is 12 a draft')" "$(skill_call)" "$(bash_call 1)" "$(say 'Nothing left: #12 is a draft because it waits on #11.')"
+check "nothing left naming replies others owe"               pass  false "$(prompt 'recap')" "$(skill_call)" "$(bash_call 1)" "$(say 'Nothing left: no open decisions, and all seven items wait on reviews, replies or merges.')"
+check "nothing left naming a draft reply about a pull request" block false "$(prompt 'draft the reply')" "$(skill_call)" "$(bash_call 1)" "$(say 'Nothing left: the draft reply on #12 is written.')"
 check "nothing left naming drafts, skill not loaded"              pass  false "$(prompt 'write the replies')" "$(bash_call 1)" "$(say 'Nothing left: all three drafts are written.')"
 # A pick refused once is not refused again. The picks carry distinct times: the refusal row names its pick's time.
 at() { jq -c --arg t "$1" '.timestamp = $t'; }

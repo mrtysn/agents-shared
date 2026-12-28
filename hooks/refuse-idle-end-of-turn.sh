@@ -80,6 +80,8 @@
 # closing lines that named them; the user: "well when i will see the drafts?". A line that says the drafts were sent,
 # recorded, filed, posted or logged is about messages already out of the user's hands, and passes; so does one that says
 # they were committed, pushed or opened: documents handed over as files or a page, not chat drafts (2026-12-06).
+# A pull request in draft state ("#12 is a draft", "the draft PR") and replies the work waits on from other people
+# are not message drafts either (2026-12-28: refused twice in one session with no unshown draft).
 # A reply straight after an answered question (no call between the two) is judged against what the user picked in the
 # questions answered since their last prompt: it is refused when an option was picked (not "Stop here"; a typed answer is
 # no pick) and the reply does not name that option. A pick refused once is not refused again: a
@@ -268,7 +270,8 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
       elif $skill and ($text | fences | any(.[]; draftblock($skill))) then "pass"
       # A closing line that names drafts over a reply with no fenced block points at text the user cannot see.
       elif $skill and ($lastLine | test("^[\\s*_>#-]*nothing (else |more )?(is )?left\\b"; "i"))
-           and ($lastLine | test("\\bdrafts?\\b|\\brepl(y|ies)\\b"; "i"))
+           and ($lastLine | gsub("\\bdraft (pr|pull request)s?\\b|#[0-9]+ (is|stays|remains) (still )?(a|in) draft\\b|\\bwait(s|ing)? (on|for) [^.;:]*"; ""; "i")
+                | test("\\bdrafts?\\b|\\brepl(y|ies)\\b"; "i"))
            and ($lastLine | test("\\b(sent|recorded|filed|posted|logged|committed|opened|pushed)\\b"; "i") | not) and ($text | contains("```") | not) then "draftsNamed"
       elif $show != "" and ($prompt | test($show)) and ($text | length) >= 40 then
         # "list me X and continue": the content is delivered, but the work the user said to continue needs something
