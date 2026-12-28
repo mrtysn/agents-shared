@@ -93,3 +93,22 @@ block	rm "/Users/example/books/"*.epub
 block	bash -c 'rm /Users/example/project/*.md'
 block	eval "rm /Users/example/project/*.md"
 block	rm "build[1]"
+
+# --- a redirection to the null device or a descriptor is not a target ---
+pass	rm /Users/example/project/a.md 2>/dev/null
+pass	rm -rf /Users/example/project/build >/dev/null 2>&1
+pass	rm /Users/example/project/a.md 2> /dev/null || true
+pass	rm /Users/example/project/a.md &>/dev/null
+pass	rm /Users/example/project/a2>/dev/null
+block	rm build 2>/dev/null
+block	rm /Users/example/project/a.md 2>/dev/null build
+block	rm /Users/example/project/a.md 2>&1 build
+block	rm /Users/example/project/a.md &>/dev/null build
+block	rm /Users/example/project/a.md & rm build
+block	echo done >&2; rm build
+block	echo \\>& rm build
+block	2>/dev/null rm build
+block	rm 2>/dev/null
+block	rm "2">/dev/null
+block	rm /Users/example/project/a.md > $(cat name) build
+block	rm /Users/example/project/a.md <(ls) build

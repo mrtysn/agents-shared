@@ -96,7 +96,7 @@ tokenize() {
         return c
     }
     {
-        n = length($0); quote = ""; tokseen = 0; tok = ""
+        n = length($0); quote = ""; tokseen = 0; tok = ""; quoted = 0
         for (i = 1; i <= n; i++) {
             c = substr($0, i, 1)
             if (quote != "") {
@@ -106,11 +106,21 @@ tokenize() {
                 if (c == quote) { quote = ""; continue }
                 tok = tok lit(c); continue
             }
-            if (c == "\"" || c == "'\''") { quote = c; tokseen = 1; continue }
-            if (c == "\\") { i++; tok = tok lit(substr($0, i, 1)); tokseen = 1; continue }
+            if (c == "\"" || c == "'\''") { quote = c; tokseen = 1; quoted = 1; continue }
+            if (c == "\\") { i++; tok = tok lit(substr($0, i, 1)); tokseen = 1; quoted = 1; continue }
             if (c == " " || c == "\t") {
-                if (tokseen) { print tok; tok = ""; tokseen = 0 }
+                if (tokseen) { print tok; tok = ""; tokseen = 0; quoted = 0 }
                 continue
+            }
+            if (c == "<" || c == ">" || (c == "&" && substr($0, i + 1, 1) == ">")) {
+                # A redirection to the null device or to a descriptor names no target of the
+                # command, so it is dropped. Any other one stays a token and is refused.
+                rest = substr($0, i)
+                if (match(rest, /^(&?>>?|<)[ \t]*\/dev\/null([ \t]|$)/) || match(rest, /^[<>]&([0-9]+|-)([ \t]|$)/)) {
+                    if (tokseen && (quoted || tok !~ /^[0-9]+$/ || c == "&")) print tok
+                    tok = ""; tokseen = 0; quoted = 0
+                    i += RLENGTH - 1; continue
+                }
             }
             tok = tok c; tokseen = 1
         }
@@ -130,6 +140,12 @@ check_operand() {
     local verb=$2
 
     SUGGESTION=""
+
+    case "$p" in
+        [0-9]'>'*|[0-9]'<'*|'>'*|'<'*|'&>'*)
+            deny "$verb … $(unlit "$p") — redirection to a file; use /dev/null or a descriptor, or run the deletion on its own"
+            ;;
+    esac
 
     case "$p" in
         *'*'*|*'?'*|*'['*)
@@ -346,7 +362,7 @@ split_command() {
     # lines, and resetting per line makes a | inside one look like a pipe.
     BEGIN { quote = "" }
     {
-        n = length($0); seg = ""
+        n = length($0); seg = ""; redir = 0
         for (i = 1; i <= n; i++) {
             c = substr($0, i, 1)
             if (quote != "") {
@@ -357,8 +373,11 @@ split_command() {
                 if (c == quote) quote = ""
                 continue
             }
-            if (c == "\"" || c == "'\''") { quote = c; seg = seg c; continue }
-            if (c == "\\") { seg = seg c; i++; seg = seg substr($0, i, 1); continue }
+            if (c == "\"" || c == "'\''") { quote = c; seg = seg c; redir = 0; continue }
+            if (c == "\\") { redir = 0; seg = seg c; i++; seg = seg substr($0, i, 1); continue }
+            # The & of >&1, <&0 and &>file belongs to a redirection, not between two commands.
+            if (c == "&" && (redir || substr($0, i + 1, 1) == ">")) { seg = seg c; redir = 0; continue }
+            redir = (c == "<" || c == ">")
             if (c == ";" || c == "|" || c == "&" || c == "(" || c == ")" || c == "`") {
                 print seg; seg = ""; continue
             }
