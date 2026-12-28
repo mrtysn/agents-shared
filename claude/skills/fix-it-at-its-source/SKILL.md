@@ -2,8 +2,8 @@
 name: fix-it-at-its-source
 description: Fix what just tripped at its source, now, in the repo that owns it. A typed nudge: it does not search chat logs.
 disable-model-invocation: true
-argument-hint: [what tripped; empty means the trip just discussed in this session]
-allowed-tools: Bash, Read, Edit, Write, Glob, Grep
+argument-hint: [what tripped, or "list" for the recorded trips; empty means the trip just discussed in this session]
+allowed-tools: Bash, Read, Edit, Write, Glob, Grep, AskUserQuestion
 ---
 
 The user is telling you a trip was worked around instead of fixed. Fix it where it lives,
@@ -11,6 +11,8 @@ as `claude/rules/fix-what-tripped-you-at-its-source.md` says, so the next sessio
 not hit it.
 
 $ARGUMENTS
+
+The argument is `list`: go to *Working through the list*. Otherwise:
 
 1. **Name the trip in one line**: what went wrong, from the argument or, with none, the
    last failure discussed in this session. Do not search chat logs; measured evidence
@@ -29,6 +31,20 @@ $ARGUMENTS
    made directly.
 5. Run the repo's tests, commit with a pathspec as one atomic commit, and push.
 6. Report one line: what tripped, what now prevents it.
+
+## Working through the list
+
+`record-unfixed-trip list` prints the open trips, worst first: those that came back after a fix, then the
+most repeated.
+
+1. **Reproduce each one** with its own steps. It no longer happens: find the commit that fixed it and
+   `record-unfixed-trip close <id> --fixed <commit>`. It does not reproduce and no commit explains it: leave it open
+   and say so.
+2. **Fix the ones that do**, steps 2 to 5 above, one commit each, with a test that failed before the fix. Then
+   `close <id> --fixed <commit>`.
+3. **Ask the user, in one round,** about the rest: wording an agent reads, a permission, a guard that would
+   let through something it refuses rightly today, or a trip not worth fixing (`close <id> --dropped "<reason>"`).
+4. Report one line per trip: fixed, already fixed, dropped or still open.
 
 Not for a one-off environment fluke, a third-party service you do not own (record the
 lesson where the repo keeps refusals), or the user's own creative choices.
