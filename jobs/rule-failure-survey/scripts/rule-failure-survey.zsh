@@ -22,6 +22,7 @@ parsers=$(python3 "$scripts/count-hand-rolled-transcript-parsers.py" --days 7 --
 commits=$(python3 "$scripts/count-manual-commit-requests.py" --days 7 --samples 0 | sed -n 's/^commit requests: \([0-9][0-9]*\) in.*/\1/p')
 invisible=$(python3 "$scripts/find-invisible-output-claims.py" --since "$since" --examples 0 --json | jq '.reference_hits | length')
 signals=$(python3 "$scripts/count-quality-signals.py" --json)
+trips=$("$scripts/record-unfixed-trip" counts)
 
 # The skill-group usage cache that hooks/note-skill-groups-used-here.sh reads at session start.
 python3 "$scripts/report-skill-group-use.py" --write-cache --quiet
@@ -30,8 +31,8 @@ for value in "$parsers" "$commits" "$invisible"; do
     [[ "$value" =~ '^[0-9]+$' ]] || { print -u2 "rule-failure-survey: a counter printed no number (parsers='$parsers' commits='$commits' invisible='$invisible')"; exit 1 }
 done
 
-row=$(jq -cn --arg d "$today" --argjson p "$parsers" --argjson c "$commits" --argjson i "$invisible" --argjson s "$signals" \
-    '{date: $d, parsers: $p, commits: $c, invisible: $i, signals: $s}')
+row=$(jq -cn --arg d "$today" --argjson p "$parsers" --argjson c "$commits" --argjson i "$invisible" --argjson s "$signals" --argjson t "$trips" \
+    '{date: $d, parsers: $p, commits: $c, invisible: $i, signals: $s, trips: $t}')
 
 tmp=$(mktemp)
 grep -v "\"date\":\"$today\"" "$rows" > "$tmp" || true
@@ -40,6 +41,16 @@ mv "$tmp" "$rows"
 
 print "rule-failure-survey: $today  hand-rolled parsers $parsers  manual commit requests $commits  invisible-output claims $invisible"
 print "rule-failure-survey: signals $signals"
+print "rule-failure-survey: unfixed trips $trips"
+
+# osascript ships with macOS; terminal-notifier was not installed here and every rise went unannounced.
+notice() {  # <title> <message>
+    /usr/bin/osascript -e 'on run argv' -e 'display notification (item 2 of argv) with title (item 1 of argv)' -e 'end run' "$1" "$2"
+}
+
+# The open trips are announced every morning there are any: nothing else brings the list back.
+waiting=$(print -r -- "$trips" | jq -r 'select(.open > 0) | "\(.open) open, \(.repeated) met more than once, \(.after_fix) back after a fix. /fix-it-at-its-source list"')
+[[ -z "$waiting" ]] || notice "Unfixed agent trips" "$waiting"
 
 previous=$(jq -s --arg cutoff "$since" 'map(select(.date <= $cutoff)) | last // empty' "$rows")
 if [[ -z "$previous" ]]; then
@@ -67,5 +78,4 @@ fi
 
 message="${(j:; :)rose} (7 days, against $(jq_get date))"
 print "rule-failure-survey: ROSE: $message"
-# osascript ships with macOS; terminal-notifier was not installed here and every rise went unannounced.
-/usr/bin/osascript -e 'on run argv' -e 'display notification (item 1 of argv) with title "Rule failures rose"' -e 'end run' "$message"
+notice "Rule failures rose" "$message"
