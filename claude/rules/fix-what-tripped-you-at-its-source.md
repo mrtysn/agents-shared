@@ -46,6 +46,9 @@ it finds why existing coverage did not hold, and writes the fix once the user ag
 
 One line per fix in the closing reply: what tripped, what now prevents it.
 
+At the end of a task, record with `record-unfixed-trip` what slowed you down and is still not fixed: what
+happened, how to reproduce it, what it cost, and the file that owns the fix. At most two, the worst.
+
 ## Not for
 
 - A one-off environment fluke that will not recur.

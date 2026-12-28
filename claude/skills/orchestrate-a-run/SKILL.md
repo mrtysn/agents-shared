@@ -279,7 +279,7 @@ pending form opened if it holds questions. The close states what still runs and 
 server has stopped. The file goes where the section says, else `<state>/live-progress/<date>-<run>-frozen.html`;
 the close names its path. A task that comes back after the close freezes it again over the same file.
 
-The close names how many complaints are open and what was changed because of the closed ones. Lessons from the run go through /learn-from-finished-process. A lesson true of any run goes into this
+The close names how many complaints are open and what was changed because of the closed ones; one still open is recorded with `record-unfixed-trip`, since the run's own file is not read again. Lessons from the run go through /learn-from-finished-process. A lesson true of any run goes into this
 skill; one about the project goes into its "Orchestrated runs" section.
 
 Provenance: Dec 5 2026, a long build run one session orchestrated. The mode had been written only into that

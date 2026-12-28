@@ -19,3 +19,9 @@ the VPN off a dozen times, seven of them after the hold line above existed. The 
 fixtures opening thousands of fresh loopback connections, which the VPN's firewall drops under
 churn. The bullet now names a refusal that blames the user's setup, and calls the tool's own advice
 to change that setup a defect of the tool.
+
+Dec 28 2026: trips left unfixed had been noted as pointers in this repo's TODO.md, where nothing brought
+them back; one was met again 23 days later. They now go to a local list (`scripts/record-unfixed-trip`)
+that counts repeats, is announced each morning by `jobs/rule-failure-survey`, and is worked through with
+`/fix-it-at-its-source list`. The end-of-task sentence follows the practice of letting agents complain
+about what slowed them down, two complaints at most.
