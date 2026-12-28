@@ -72,6 +72,8 @@ costs a brief, a report and a context of its own.
   An Explore agent is read-only and refuses to write a file even through Bash, so its brief
   asks for findings in the report and the parent saves them (2026-11-10: two of three
   Explore surveys briefed to write a scratch file handed back unwritten).
+- **An agent spawned with `isolation: worktree` can write only inside its worktree**: have it write its
+  report there and name the path, or return it as text.
 - **Shell commands that name their inputs**: every `grep` or `cat` gets a file operand or
   `< /dev/null`, and a variable that may be unset is not used as one. A `grep` with no file
   waits on stdin forever, the call passes the 2-minute limit and moves to the background, and
