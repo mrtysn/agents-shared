@@ -28,6 +28,8 @@
 #   (the table's values for those rows; one stderr line says what was set)
 # Always allowed:
 #   - subagent_type "fork", which ignores model and effort
+#   - subagent_type "web-fetch", the built-in stand-in for a WebFetch tool: calling it is
+#     reading a page, and its own definition picks what it runs on
 #   - opus or fable without effort (the table's last row omits it)
 #   - any other model string, so a new model name is never blocked here
 #
@@ -43,6 +45,7 @@ MODEL=$(printf '%s' "$INPUT" | jq -r '.tool_input.model // empty')
 EFFORT=$(printf '%s' "$INPUT" | jq -r '.tool_input.effort // empty')
 
 [ "$TYPE" = "fork" ] && exit 0
+[ "$TYPE" = "web-fetch" ] && exit 0
 
 HERE=$(cd "$(dirname "$(readlink "${BASH_SOURCE[0]}" 2>/dev/null || printf '%s' "${BASH_SOURCE[0]}")")" && pwd)   # through a symlink in the config folder too
 GUIDE="$HERE/../docs/size-subagents-to-the-task.md"
