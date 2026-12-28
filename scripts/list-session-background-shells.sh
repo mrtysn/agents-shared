@@ -15,6 +15,10 @@ A Monitor (one armed by a subagent too) is a block marked `monitor`: its shell
 writes to a pipe, so it is found as a piped shell-snapshot child of the `claude`
 process this script runs under. Stop it with TaskStop when its task id is known,
 else kill its pids.
+A session forked from another carries that conversation, so a shell started before
+the fork is in its history while the task file stays under the other session's id.
+Such a shell still alive is a block marked `inherited`, with the session that
+started it: that session may be open and using it.
 Prints nothing and exits 0 when there is nothing alive.
 
 Stopping a shell does not stop its children: a server started by the shell
@@ -57,7 +61,7 @@ while IFS= read -r line; do
   pid=$1; ppid=$2; e=$3; exe=${4#$'\x01'}
   par[$pid]=$ppid; et[$pid]=$e
   cmdof[$pid]=${line#*$'\x01'}
-  [[ $exe == claude || $exe == */claude ]] && isclaude[$pid]=1
+  [[ $exe == claude || $exe == */claude || $exe == */claude/versions/* ]] && isclaude[$pid]=1
   kids[$ppid]+="$pid "
 done < <(ps -axo pid=,ppid=,etime=,command= | awk '
   { match($0, /^ *[0-9]+ +[0-9]+ +[^ ]+ +/)
@@ -198,6 +202,33 @@ if (( ${#tasks_dirs} )); then
     print_block $p orphan
   done
 fi
+
+# Inherited: the transcript holds the result of a background launch whose task file belongs to
+# another session. Only the launch result itself counts (its JSON string starts with the
+# sentence), never a path that was merely read or printed.
+inherited=()
+for t in ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/*/$session.jsonl(N); do
+  inherited+=(${(f)"$(LC_ALL=C grep -oE '"(content|text)":"Command running in background with ID: [A-Za-z0-9_-]+\. Output is being written to: /[^" ]+/tasks/[A-Za-z0-9_-]+\.output' "$t" \
+    | sed 's/.*written to: //' | sort -u)"})
+done
+for s in $sessions; do inherited=(${inherited:#*/$s/tasks/*}); done
+for f in $inherited; do
+  [[ -e $f ]] || continue
+  from=${${f%/tasks/*}:t}
+  for p in $(lsof -Fp -- "$f" 2>/dev/null | awk '/^p/ { print substr($0,2) }' | sort -un); do
+    (( ${seen[$p]:-0} || ${ancestor[$p]:-0} || ${isclaude[$p]:-0} )) && continue
+    [[ -n ${par[$p]:-} ]] || continue
+    (( $(secs_of ${et[$p]}) / 60 >= older )) || continue
+    seen[$p]=1
+    for c in $(descendants $p); do seen[$c]=1; done
+    cmd=${cmdof[$p]}
+    cmd=${cmd#*eval }; cmd=${cmd%% < /dev/null*}
+    cmd=${cmd#\'}; cmd=${cmd%\'}
+    cmdof[$p]=$cmd
+    print_block $p inherited
+    print -r -- "    started by session $from before this one was forked from it; leave it running if that session is still open"
+  done
+done
 
 # The last test in the loops above can leave a 1 behind; the usage text promises 0.
 exit 0

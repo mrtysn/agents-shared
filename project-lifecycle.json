@@ -187,6 +187,12 @@
       ]
     },
     {
+      "name": "background shell listing tests",
+      "run": [
+        "scripts/tests/test-list-session-background-shells.zsh"
+      ]
+    },
+    {
       "name": "record-unfixed-trip tests",
       "run": [
         "python3",
