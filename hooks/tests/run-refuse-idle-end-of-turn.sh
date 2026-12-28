@@ -198,6 +198,7 @@ check "it is your call: an offer"                block false "$(prompt 'run the 
 check "the question is, inside the Nothing left line"  pass  false "$(prompt 'does band mean promoted?')" "$(say $'Yes, the band is the promoted tiles.\n\nNothing left: the question is answered.')"
 check "tell me when, as a numbered step under Your steps" pass false "$(prompt 'file it')" "$(bash_call 1)" "$(say $'Filed.\n\nYour steps:\n1. Set up MFA in the console.\n2. Run aws login.\n3. Tell me when it is done.')"
 check "if you want, describing a control"              pass  false "$(prompt 'offset the rows')" "$(bash_call 1)" "$(say $'Each row starts one role later.\n\n- The pixel slider is still there if you want an extra offset on top.\n\nNothing left: the rows are offset.')"
+check "if you want inside a condition"                pass  false "$(prompt 'which one is faster')" "$(bash_call 1)" "$(say $'The second starts faster; that matters if you want to resume many sessions at once.\n\nNothing left: the comparison is given.')"
 check "if you want, I can: still an offer"             block false "$(prompt 'offset the rows')" "$(bash_call 1)" "$(say $'Each row starts one role later.\n\nIf you want, I can add a pixel offset too.')"
 # 2026-12-17 review of the prose-offer list: a clause about a decision, a rule that waits on the user, and "my"
 # alone in an "if you want" sentence are no offer; the real offers beside them still refuse.
