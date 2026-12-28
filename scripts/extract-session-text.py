@@ -27,6 +27,8 @@ folder and last-modified date. Many sessions: --all, narrowed by
   attachments  the rule text a path match loaded (RULE-LOADED <file>) and the context a
              hook added (HOOK-CONTEXT <hook>); off by default. Use it to see whether a
              rule or hook note reached a session, and where, instead of grepping the file.
+  hooks      one STOP-HOOKS row per end of turn: each Stop hook that ran and its time in ms,
+             slowest first; off by default
 
   thinking   the assistant's thinking blocks that carry words; off by default. NARRATION
              is the server's summary of reply text written between tool calls, stored with
@@ -66,7 +68,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from claude_dirs import config_dirs, find_transcript  # noqa: E402
 from transcript_items import add_next_user, clip_input, items, since_last_user, transcripts  # noqa: E402
 
-KINDS = ("user", "assistant", "agents", "calls", "tools", "attachments", "thinking")
+KINDS = ("user", "assistant", "agents", "calls", "tools", "attachments", "hooks", "thinking")
 UUID_ONLY = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 ID_PREFIX = re.compile(r"^[0-9a-f][0-9a-f-]{3,35}$")  # the start of a session uuid, the 8-character form the row headers print included
 PREFIX_MIN = 4

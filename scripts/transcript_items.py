@@ -5,7 +5,7 @@ transcript format is parsed in one place. `transcripts()` finds the files across
 every config dir; `items()` turns one file into a flat stream of dicts, one per
 content block, in transcript order:
 
-  group       user | assistant | agents | tools | calls | attachments | thinking
+  group       user | assistant | agents | tools | calls | attachments | hooks | thinking
   label       USER, ASSISTANT, AGENT-SPAWN, CALL Bash, TOOL-RESULT Read, ...
   text        the block's text (a tool call's text is its command or path)
   tool        tool name, on calls and results
@@ -35,6 +35,10 @@ Pass want without "empty" to leave markers out.
 text a path match loaded (label RULE-LOADED <file>, with path and globs) and the context
 a hook added (label HOOK-CONTEXT <hook>, with hook, hook_event and tool_use_id). A caller
 gets attachments only by naming the group in want; want=None leaves them out.
+
+`hooks` holds one row per end of turn, label STOP-HOOKS: each Stop hook that ran and its time
+in ms, slowest first, in the text and as hooks=[{name, ms}] (ms None where none was recorded),
+with prevented=True when a hook kept the turn going. Built only when want names it.
 
 `thinking` holds the assistant's thinking blocks that carry words, and is built only when
 want names it. Label NARRATION is a block the API server made from reply text written
@@ -190,6 +194,22 @@ def attachments(a, item):
                    hook=a.get("hookName"), hook_event=a.get("hookEvent"), tool_use_id=a.get("toolUseID"))
 
 
+def hook_name(command):
+    """The script a hook command runs: the last hooks/<file> it names, else its first word's file name."""
+    named = re.findall(r"hooks/(?:[\w.-]+/)*([\w.-]+)", command)
+    return named[-1] if named else os.path.basename((command.split() or ["?"])[0].strip("\"';"))
+
+
+def stop_hooks(d, item):
+    """The row of one stop_hook_summary entry."""
+    ran = [{"name": hook_name(h.get("command") or ""), "ms": h.get("durationMs")} for h in d.get("hookInfos") or []]
+    ran.sort(key=lambda h: -(h["ms"] or 0))
+    text = "\n".join(f"{h['ms']} ms  {h['name']}" if h["ms"] is not None else f"no time  {h['name']}" for h in ran)
+    errors = [str(e) for e in d.get("hookErrors") or []]
+    yield item("hooks", "STOP-HOOKS", "\n".join([text, *("error: " + e for e in errors)]),
+               hooks=ran, prevented=bool(d.get("preventedContinuation")))
+
+
 def items(path, project="", session=None, want=None):
     """Yield one dict per content block of a transcript, in order.
 
@@ -219,6 +239,8 @@ def items(path, project="", session=None, want=None):
 
             if t == "system" and d.get("subtype") == "away_summary" and keep("user"):
                 yield item("user", "RECAP", d.get("content", ""))
+            if t == "system" and d.get("subtype") == "stop_hook_summary" and want is not None and "hooks" in want:
+                yield from stop_hooks(d, item)
             if t == "queue-operation" and d.get("operation") == "enqueue" and keep("user"):
                 if queue is None:
                     queue = {e["line"]: e for e in replay_queue(path)}

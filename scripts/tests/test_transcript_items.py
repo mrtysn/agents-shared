@@ -184,6 +184,25 @@ class ItemsTest(unittest.TestCase):
         self.assertEqual((rows[1]["hook"], rows[1]["hook_event"], rows[1]["tool_use_id"]),
                          ("PreToolUse:Bash", "PreToolUse", "t9"))
 
+    def test_stop_hook_times_are_opt_in_and_slowest_first(self):
+        entries = [
+            user("2026-12-28T10:00:00Z", "hello"),
+            {"type": "system", "subtype": "stop_hook_summary", "timestamp": "2026-12-28T10:00:01Z", "hookErrors": ["boom"],
+             "preventedContinuation": True, "hookInfos": [
+                 {"command": "$D/hooks/untimed.zsh"},
+                 {"command": "[ -x \"$D/hooks/fast.sh\" ] && exec \"$D/hooks/fast.sh\"; exit 0", "durationMs": 5},
+                 {"command": "/usr/bin/slow --flag", "durationMs": 300}]},
+            {"type": "system", "subtype": "turn_duration", "timestamp": "2026-12-28T10:00:02Z"},
+        ]
+        path = write_session(self.tmp.name, "-p", "s3", entries)
+        self.assertEqual({i["group"] for i in ti.items(str(path))}, {"user"})
+        rows = list(ti.items(str(path), want={"hooks"}))
+        self.assertEqual([(r["label"], r["text"]) for r in rows],
+                         [("STOP-HOOKS", "300 ms  slow\n5 ms  fast.sh\nno time  untimed.zsh\nerror: boom")])
+        self.assertEqual((rows[0]["prevented"], rows[0]["hooks"][0]), (True, {"name": "slow", "ms": 300}))
+        out = subprocess.run([sys.executable, str(EXTRACT), str(path), "--kinds", "hooks"], capture_output=True, text=True)
+        self.assertIn("300 ms  slow", out.stdout)
+
     def test_thinking_is_opt_in_and_only_blocks_with_words(self):
         path = Path(self.tmp.name) / "think.jsonl"
         path.write_text("\n".join(json.dumps(x) for x in [
