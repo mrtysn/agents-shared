@@ -37,6 +37,9 @@ MODAL_BEFORE = re.compile(r"(?:'d|'ll|\b(?:would|will|can|could))\s+$", re.I)
 # command it can call with the Skill tool (2026-12-17: an option "Run /pattern-discovery-agent-fix for this case"
 # was refused, and the agent then handed the user a skill it could have started). "type" and "enter" stay refused.
 AGENT_VERB = re.compile(r"^run", re.I)
+# "You run /x in a new list mode", "you type /x once it is built": the words after the command say it does not
+# exist yet, so this too describes a use to come (2026-12-28: such an option refused a round of four questions).
+NOT_BUILT_YET = re.compile(r"^`?[^.;\n]{0,40}?\b(?:in (?:a|its|the) new\b|(?:once|when|after) (?:it|this|that)(?: is|'s) (?:built|added|there)\b)", re.I)
 YOU_BEFORE = re.compile(r"\byou\b[\w' ]{0,12}$", re.I)
 
 
@@ -66,7 +69,7 @@ def slash_asked_for(tool_input, cwd=""):
     text = "\n".join(texts)
     for m in ASKS_TO_TYPE_SLASH.finditer(text):
         before = text[max(0, m.start() - 24):m.start()]
-        if MODAL_BEFORE.search(before[-12:]):
+        if MODAL_BEFORE.search(before[-12:]) or NOT_BUILT_YET.match(text[m.end():]):
             continue
         if AGENT_VERB.match(m.group(0)) and not YOU_BEFORE.search(before) \
                 and agent_can_start(m.group(1).lstrip("/"), cwd):

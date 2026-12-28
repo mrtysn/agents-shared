@@ -125,6 +125,11 @@ check("run /x for a skill of the project passes", ask("Run /fake-proj-skill now.
 check("run /x for a user-only skill is refused", (ask("Run /fake-user-only") or {}).get("permissionDecision") == "deny")
 check("run /x for an unknown name is refused", (ask("Run /not-installed") or {}).get("permissionDecision") == "deny")
 check("you run /x is refused", (ask("then you run /fake-skill") or {}).get("permissionDecision") == "deny")
+check("you run /x in a new mode describes a feature", ask("You run /fake-user-only in a new list mode to work through them.") is None)
+check("you type /x once it is built describes a feature", ask("You type `/not-installed` once it is built.") is None)
+check("a new thing in the next sentence does not excuse a request",
+      (ask("Now you run /fake-user-only. It opens in a new tab.") or {}).get("permissionDecision") == "deny")
+check("you run /x in a terminal is refused", (ask("you run /fake-user-only in the other terminal") or {}).get("permissionDecision") == "deny")
 check("type /x is refused even for an agent skill", (ask("type /fake-skill") or {}).get("permissionDecision") == "deny")
 check("the refusal says to check the skill list first",
       "First check your own skill list" in (ask("Run /not-installed") or {}).get("permissionDecisionReason", ""))
