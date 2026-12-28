@@ -23,6 +23,7 @@ word", "let me know if"). Content they asked to see comes first, as the last tex
 
 Laid out, never asked about: numbered under `Your steps:` as the last text of the turn. Every later reply gives the
 whole list still ahead, from 1, never "as before", and says how to tell that a step unsafe to repeat is already done.
+Each step says in a clause what it is for and why an agent cannot do it.
 
 ## Reading the answer
 
