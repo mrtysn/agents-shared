@@ -60,6 +60,10 @@ each-agent	WebFetch	{"url":"https://example.com","prompt":"x"}
 # --- messages-between-sessions: refuses in the main conversation only, never for "main"
 block	SendMessage	{"to":"x","message":"y"}
 pass	SendMessage	{"to":"main","message":"y"}
+pass	SendMessage	{"to":"a0123456789abcdef","message":"y"}
+pass	SendMessage	{"to":"areviewer-0123456789abcdef","message":"y"}
+block	SendMessage	{"to":"agents-shared-0b","message":"y"}
+block	SendMessage	{"to":"a1b2c3d4-0000-4000-8000-0123456789ab","message":"y"}
 pass	SendMessage	{"to":"x","message":"y"}	sub-1
 # --- asking-for-decisions
 note	AskUserQuestion	{"questions":[]}
