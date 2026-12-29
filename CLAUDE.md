@@ -223,3 +223,52 @@ Test commands by invoking them in a Claude Code session:
 ```
 
 Verify the output matches expected behavior and tone.
+
+## Orchestrated runs
+
+**Before any step of a run, load the `orchestrate-a-run` skill with the Skill tool**, in a fresh,
+resumed or heartbeat-woken session alike. This section holds what is specific to this project and
+wins over the skill's defaults. A session takes the role with `/orchestrate-a-run <plan>` and resumes
+with `/orchestrate-a-run resume`.
+
+Core, in force even before the skill is loaded:
+
+- **Never block on the user.** No AskUserQuestion and no command that may raise a permission prompt
+  while the run has work or an agent runs. A question goes on the run's pending form
+  (`.private/decisions/pending.json`) with a `Stopped for the user:` line in the session log; the run
+  goes on with the recommended answer or with other work. A hook refuses the question while the run
+  is marked active and work is pending.
+- **Heartbeat.** One recurring cron job (about every 25 minutes) continues a stalled run from
+  `.private/session-log.md`. `CronList` before creating one. It dies with the session; resume
+  recreates it.
+- **The orchestrator does not do the tasks.** Agents do, by role (survey on haiku, build on sonnet,
+  design on opus, review on a fresh fable); this session briefs, reads reports and records.
+- **Push hold.** While `.private/push-hold` exists no agent pushes: it ends its turn saying it is
+  held, and the orchestrator resumes it when the file is removed.
+- A run starts only in a session the spawn guard will not stop: one launched with
+  `CLAUDE_SUBAGENT_GUARD_BYPASS=1`, or one the user approved through the skill's setup question.
+
+**Tasks and the ledger:** `.private/ledger.md`, one row per skill with its status (`queued · evidence ·
+design · build · test · review · ready · approved · landed`), taken most used first.
+
+**Kinds of work.**
+
+| Kind | Steps | The user approves | Brief part |
+|---|---|---|---|
+| skill change | evidence from transcripts (`scripts/extract-session-text.py`), design, build in the run's worktree, old version against new in fresh sessions, review, one fix round, proposal | the final proposal, before anything lands | `.private/briefs/parts/skill-change.md` |
+
+**Approvals:** the proposal lists every change by skill; a skill that is removed, renamed or merged is a
+question of its own. The owner test in the skill's `project-section.md` applies.
+
+**The gate:** `project-lifecycle test` before each commit, on the tree it commits.
+
+**Fresh-session tests** run headless on made-up projects only, never on a real repo or a real transcript,
+with the version under test loaded for that session alone. The run's cap on sessions is in its log.
+
+**Machine limits:** at most 4 agents and 4 test sessions at once.
+
+**Git:** `~/.claude` links into this checkout, so an edit here is live in every session. Changes are
+committed on a local branch in a worktree; nothing is merged to `main` or pushed before the proposal is
+approved. This repo is public: no transcript quote, client or private project name goes in a commit.
+
+**Only the orchestrator edits:** `CLAUDE.md`, `.private/`.
