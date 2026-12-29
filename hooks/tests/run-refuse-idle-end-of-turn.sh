@@ -188,6 +188,25 @@ check "a plain reply straight after the answer, pick named" pass false $PICKED "
 check "pick named only before a tool call"                 pass  false $PICKED "$(say 'Build it: done.')" "$(bash_call 1)" "$(say $DONE_LINE)"
 check "pick done through an agent, not named"              pass  false $PICKED "$(spawn 1)" "$(agent_notify 1)" "$(say $DONE_LINE)"
 check "pick done through a command, not named"             pass  false $PICKED "$(call toolu_h Bash '{"command":"cat > notes.md <<EOF\nhi\nEOF"}')" "$(result toolu_h ok)" "$(say $DONE_LINE)"
+# A pick is named by its "<header>: ..." record too, when it was the only pick of that question, and "Leave it" is no pick.
+askh() { call toolu_qh AskUserQuestion '{"questions":[{"question":"How often?","header":"Retries","options":[{"label":"Three tries with a pause (Recommended)"},{"label":"Leave it"}]}]}'; }
+answeredh() { result toolu_qh "Your questions have been answered: \"How often?\"=\"${1:-Three tries with a pause (Recommended)}\""; }
+HEADED=( "$(prompt 'what next?')" "$(askh)" "$(answeredh)" )
+check "record led by the header names the pick"            pass  false $HEADED "$(say $'Retries: three attempts, done.\n\n'$DONE_LINE)"
+check "record in a list, bold, another case"               pass  false $HEADED "$(say $'Done:\n- **retries:** three attempts.\n\n'$DONE_LINE)"
+check "header only as the subject of a sentence"           block false $HEADED "$(say $'The retries section would be split.\n\n'$DONE_LINE)"
+check "header only inside another word"                    block false $HEADED "$(say $'Autoretries: none.\n\n'$DONE_LINE)"
+check "neither header nor label named"                     block false $HEADED "$(say $DONE_LINE)"
+check "Leave it picked: no pick to account for"            pass  false "$(prompt 'what next?')" "$(askh)" "$(answeredh 'Leave it')" "$(say $DONE_LINE)"
+check "two picks of one question, header and one label"    block false $BOTH "$(say $'Which: Write the changelog, done.\n\n'$DONE_LINE)"
+# A ready /compact block ends the turn: nothing may follow what the user copies (claude/skills/compact-time).
+COMPACT=$'Good time.\n\n```\n/compact Keep: next step is the paging test; prices are in cents\n```'
+check "compact block last, after work"                     pass  false "$(prompt '/compact-time')" "$(bash_call 1)" "$(say $COMPACT)"
+check_last "compact block last, reply only in the payload"  pass  $COMPACT "$(prompt '/compact-time')" "$(bash_call 1)"
+check "compact block with a language tag"                  pass  false "$(prompt '/compact-time')" "$(bash_call 1)" "$(say $'Good time.\n\n```text\n/compact\n```\n')"
+check "compact block straight after an answer"             pass  false $PICKED "$(say $COMPACT)"
+check "compact block followed by prose"                    block false "$(prompt '/compact-time')" "$(bash_call 1)" "$(say $COMPACT$'\n\nWant me to commit first?')"
+check "another command in the last block"                  block false "$(prompt 'go')" "$(bash_call 1)" "$(say $'Built.\n\n```\nmake install\n```')"
 check "slash command queued mid-turn"                pass  false "$(prompt 'build T14')" "$(queued '/be-literal why are you holding it back?')" "$(bash_call 1)" "$(say $REPORT)"
 check "slash command queued, prose offer"              pass  false "$(prompt 'build T14')" "$(queued '/outstanding')" "$(say 'Built. Want me to commit it?')"
 check "a waiter will tell me when: not an offer"       pass  false "$(prompt 'run the test')" "$(bash_call 1 bg)" "$(say 'The read runs on the laptop. A waiter will tell me when it finishes.')"

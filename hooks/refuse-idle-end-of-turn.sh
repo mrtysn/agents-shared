@@ -19,6 +19,8 @@
 #     transcript alone cannot tell a live old shell from one that never reported, 2026-10-28), and no last line
 #     "Nothing left …".
 # It lets the stop through when
+#   - the reply's last text is a fenced block holding only a /compact command: the user copies it, so nothing may follow
+#     it (claude/skills/compact-time),
 #   - the user typed a slash command during this turn (a USER(queued) row starting with "/"): Claude Code holds
 #     such a message until the turn ends, while plain text is folded in mid-turn, so a refused stop keeps the
 #     user waiting on their own command (2026-11-01: a /be-literal question sat queued 20+ minutes, and a refusal
@@ -83,8 +85,11 @@
 # A pull request in draft state ("#12 is a draft", "the draft PR") and replies the work waits on from other people
 # are not message drafts either (2026-12-28: refused twice in one session with no unshown draft).
 # A reply straight after an answered question (no call between the two) is judged against what the user picked in the
-# questions answered since their last prompt: it is refused when an option was picked (not "Stop here"; a typed answer is
-# no pick) and the reply does not name that option. A pick refused once is not refused again: a
+# questions answered since their last prompt: it is refused when an option was picked (not "Stop here" or "Leave it"; a
+# typed answer is no pick) and the reply does not name that option. Named means the option's label is in the reply, or at
+# least 0.6 of the label's words, or a line of the reply is its record, "<header>: ..." (the question's header first).
+# The header counts only there, since a header is often the subject the reply talks about anyway, and only when one option
+# of that question was picked: with two, it does not say which was done. A pick refused once is not refused again: a
 # "Stop hook feedback" row naming the pick's time is in the transcript. The answers are read a second time, uncut, since
 # the main read cuts results at 400 characters. Later replies are not judged: accounting for picks there is the agent's
 # duty under the rule, not this hook's.
@@ -247,6 +252,8 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
     | (([ $turn[] | select(.label == "USER(queued)" and ((.text // "") | test("^\\s*/[A-Za-z]"))) ] | length > 0)
        or ([ $rows[] | select(.label == "USER(queued)" and (.text // "") == "" and .delivered == false) ] | length > 0)) as $slashQueued
     | if $slashQueued then "pass"
+      # A reply whose last text is a ready /compact command ends the turn: nothing may follow the block the user copies.
+      elif ($text | test("(^|\\n)[ \\t]*```[^\\n]*\\n[ \\t]*/compact\\b[^\\n]*\\n[ \\t]*```\\s*$")) then "pass"
       elif ($text | .[(length - 600 | if . < 0 then 0 else . end):] | test("\\b(type|run|enter)s?\\s+`?/[a-z][\\w:-]*(?![\\w:-]|[/.][\\w~])"; "i")) then "pass"
       elif $phrase == "" and $promise != "" and $pending == 0 and $workflowsPending == 0 then "offer\t\($promise)"
       elif $phrase != "" then
@@ -319,7 +326,8 @@ if [[ $VERDICT == *$'\001drafts' ]]; then DRAFTS=1; VERDICT=${VERDICT%$'\001draf
 [[ -n $VERDICT && $VERDICT != pass ]] || exit 0
 # Every option picked since the last typed prompt has to be named in a reply that follows the answer with no work done, so
 # the reply says what became of it (2026-12-21: picked fixes stalled behind a second question). Named means the option's
-# label is in the reply, or at least 0.6 of the label's words of three letters or more are. Read here, uncut: the verdict
+# label is in the reply, or at least 0.6 of the label's words of three letters or more are, or a line is the question's
+# "<header>: ..." record (see the top of this file). Read here, uncut: the verdict
 # pass above cuts results to 400 characters, past which an answer is lost.
 if [[ $VERDICT == pickcheck ]]; then
   VERDICT=$(python3 "$READER" "$TRANSCRIPT" --kinds user,assistant,agents,calls,tools --json --max-chars 0 2>/dev/null | jq -rs --arg last "$LAST" '
@@ -333,22 +341,27 @@ if [[ $VERDICT == pickcheck ]]; then
     # The payload has the final reply when the transcript does not yet (2026-12-24: two closes that named the pick refused).
     | ([ $rows[$lastOther + 1:][] | select(.label == "ASSISTANT") | .text // "" ] + [ $last ] | join("\n") | ascii_downcase) as $close
     | ([ $close | scan("[a-z0-9]{3,}") ] | unique) as $closeWords
+    | [ $close | split("\n")[] | sub("^[\\s>#|*_`-]*([0-9]+[.)]\\s*)?"; "") | gsub("[*_`]"; "") ] as $closeLines
     | def named: (ascii_downcase | gsub("\\s*\\(recommended\\)\\s*"; "")) as $x
         | ($close | contains($x))
           or (([ $x | scan("[a-z0-9]{3,}") ] | unique) as $w
               | ($w | length) > 0 and ((($w - ($w - $closeWords)) | length) / ($w | length)) >= 0.6);
+      def headed: (ascii_downcase | gsub("[*_`]"; "")) as $h | $h != "" and any($closeLines[]; startswith($h + ":"));
       [ range($from; $n) as $i | $rows[$i] | select(.label == "RESULT AskUserQuestion") as $r
         | select(($r.text // "") | test("doesn.t want to proceed") | not)
-        | ([ $rows[] | select(.label == "ASK" and .tool_use_id == $r.tool_use_id) | .input.questions[]?.options[]?.label ]) as $labels
         | ([ $r.text | scan("\"=\"([^\"]*)\"") | .[0] ]) as $answers
-        | [ $labels[] | select(. as $l | ($l | test("^stop here"; "i") | not)
-                               and any($answers[]; (", " + . + ", ") | contains(", " + $l + ", "))) ] as $picked
+        # Each pick with the header of its question, when it was the only pick of that question.
+        | [ $rows[] | select(.label == "ASK" and .tool_use_id == $r.tool_use_id) | .input.questions[]?
+            | (.header // "") as $h
+            | [ .options[]?.label | select(. as $l | ($l | test("^(stop here|leave it)\\b"; "i") | not)
+                                  and any($answers[]; (", " + . + ", ") | contains(", " + $l + ", "))) ] as $mine
+            | $mine[] | { label: ., header: (if ($mine | length) == 1 then $h else "" end) } ] as $picked
         | select($picked | length > 0)
         | ($r.time // "") as $t
         # A pick refused once is not refused again: a "Stop hook feedback" row naming its time is in the transcript.
         | select(($t != "" and any($rows[$i + 1:][]; .group == "user" and .meta == true
                                    and ((.text // "") | startswith("Stop hook feedback")) and ((.text // "") | contains($t)))) | not)
-        | [ $picked[] | select(named | not) ] as $missing
+        | [ $picked[] | select(((.label | named) or (.header | headed)) | not) | .label ] as $missing
         | select($missing | length > 0)
         | "picked\t\($t)\t\($missing | join("\", \""))" ] | last // "pass"' 2>/dev/null)
   [[ -n $VERDICT && $VERDICT != pass ]] || exit 0
