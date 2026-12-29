@@ -19,8 +19,8 @@
 #     transcript alone cannot tell a live old shell from one that never reported, 2026-10-28), and no last line
 #     "Nothing left …" or "Done: … Open: …" (the closing line when something of the session is still open).
 # It lets the stop through when
-#   - the reply's last text is a fenced block holding only a /compact command: the user copies it, so nothing may follow
-#     it (claude/skills/compact-time),
+#   - the reply's last text is a fenced block holding only a /compact command, over one line or several, with no prose
+#     offer above it: the user copies it, so nothing may follow it (claude/skills/compact-time),
 #   - the user typed a slash command during this turn (a USER(queued) row starting with "/"): Claude Code holds
 #     such a message until the turn ends, while plain text is folded in mid-turn, so a refused stop keeps the
 #     user waiting on their own command (2026-11-01: a /be-literal question sat queued 20+ minutes, and a refusal
@@ -303,12 +303,13 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
              reduce ($r.text // "" | scan("<task-id>([^<]+)</task-id>") | .[0]) as $id (.; .[$id] = $i) end)) as $taskAt
     | ([ $workflows[] | select(($taskAt[.id] // -1) <= .i) ]
        | length) as $workflowsPending
-    | ([ $text | split("\n")[] | select(test("\\S")) ] | last // "") as $lastLine
+    # "Safe to close." or "Yours by ..." set on its own line under the closing line belongs to it.
+    | ([ $text | split("\n")[] | select(test("\\S")) ]
+       | until(length < 2 or (.[-1] | test("^[\\s*_>#`-]*((not )?safe to close|yours by)\\b"; "i") | not); .[:-1])
+       | last // "") as $lastLine
     | (([ $turn[] | select(.label == "USER(queued)" and ((.text // "") | test("^\\s*/[A-Za-z]"))) ] | length > 0)
        or ([ $rows[] | select(.label == "USER(queued)" and (.text // "") == "" and .delivered == false) ] | length > 0)) as $slashQueued
     | if $slashQueued then "pass"
-      # A reply whose last text is a ready /compact command ends the turn: nothing may follow the block the user copies.
-      elif ($text | test("(^|\\n)[ \\t]*```[^\\n]*\\n[ \\t]*/compact\\b[^\\n]*\\n[ \\t]*```\\s*$")) then "pass"
       elif ($text | .[(length - 600 | if . < 0 then 0 else . end):] | test("\\b(type|run|enter)s?\\s+`?/[a-z][\\w:-]*(?![\\w:-]|[/.][\\w~])"; "i")) then "pass"
       elif $phrase == "" and $promise != "" and $pending == 0 and $workflowsPending == 0 then "offer\t\($promise)"
       elif $phrase != "" then
@@ -319,6 +320,8 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
           else "closed\t\($phrase)" end
         elif $rejected then "offerRejected\t\($phrase)"
         else "offer\t\($phrase)" end
+      # A reply whose last text is a ready /compact command ends the turn: nothing may follow the block the user copies.
+      elif ($text | test("(^|\\n)[ \\t]*```[^\\n]*\\n[ \\t]*/compact\\b(?:(?!\\n[ \\t]*```)[\\s\\S])*\\n[ \\t]*```\\s*$")) then "pass"
       elif ($prompt | length) < 60 and ($prompt | test("^\\s*(stop|stop here|that.?s (all|it)|enough|nothing else|pause|hold on|wait|no more|done for (now|today))\\b"; "i")) then "pass"
       elif $rejected then "pass"
       # A reply straight after an answered question has to account for what was just picked.
