@@ -221,6 +221,31 @@ class GitTests(Case):
         self.assertIn("maybe another session's: b.js, new.txt, tool.sh", out)
         self.assertIn("close check: not clear (changes that may be yours)", out)
 
+    def test_a_repository_an_agent_brief_or_report_names_is_checked(self):
+        brief, sent, told, returned = (self.repo(x) for x in ("brief", "sent", "told", "returned"))
+        for repo in (brief, sent, told, returned):
+            (repo / f"{repo.name}-new.txt").write_text("x")
+        uid = self.t.spawn("a1", prompt=f"Change {brief}/cart.js, then report.")
+        self.t.notify("a1", uid)
+        self.t.call("SendMessage", {"to": "a1", "message": f"also look in `{sent}`"}, '{"success":true}')
+        self.t.row("user", f'<agent-message from="a1">\nI wrote a file in {told}.\n</agent-message>',
+                   origin={"kind": "peer"})
+        self.t.call("Agent", {"description": "look", "prompt": "look", "run_in_background": False},
+                    f"Done. See {returned}/cart.js:3")
+        out = self.run_script()
+        for name in ("brief", "sent", "told", "returned"):
+            self.assertIn(f"maybe another session's: {name}-new.txt", out)
+
+    def test_agents_that_ran_are_said_and_leave_the_check_clear(self):
+        line = "agents ran; folders their briefs do not name are not checked"
+        self.assertNotIn(line, self.run_script())
+        self.t.call("Agent", {"description": "d", "prompt": "p"},
+                                        "PreToolUse:Agent hook error: BLOCKED", error=True)
+        self.assertNotIn(line, self.run_script())
+        self.t.notify("a1", self.t.spawn("a1"))
+        out = self.run_script()
+        self.assertIn(line + "\nclose check: clear", out)
+
     def test_a_file_written_through_bash_is_to_be_judged(self):
         repo = self.repo()
         self.t.call("Bash", {"command": f"cd {repo} && print x > gen.txt"}, "")

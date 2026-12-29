@@ -22,7 +22,8 @@ running: its own list, `lost` in the JSON; where nothing says when that process 
 and `agents` is not checked), wakeups and cron jobs armed, per repository the session touched what is
 uncommitted or not pushed (yours: files written with Edit, Write or NotebookEdit, and commits its own git
 commands made; maybe yours: any other file changed, or commit not pushed and made, since the session began,
-which a subagent, a script or a shell command of this session may have made, as may another session),
+which a subagent, a script or a shell command of this session may have made, as may another session; the
+repositories looked at include those an agent's brief or report names),
 questions with no pick, picks since the last list, the last list of open items, notes and pull requests
 written. `close check: clear` when nothing of this session runs, waits, is armed, is uncommitted or
 unpushed, nothing may be, and nothing was left unchecked.
@@ -65,6 +66,9 @@ COMMIT_HASH = re.compile(r"^\[[^\]\n]*?\b([0-9a-f]{7,40})\] ", re.M)
 NO_SUBJECT = re.compile(r"\bcommit\b[^\n;&|]*?\s(?:-F\b|--file\b|--no-edit\b|--reuse-message\b)")
 PR_CALL = re.compile(r"\bgh\s+pr\s+(create|edit|ready|merge|comment|review|close|reopen)\b")
 PR_URL = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/pull/\d+")
+# an absolute or home path in prose; not the path part of a URL, a relative path or $VAR/...
+PATH_IN_TEXT = re.compile(r"(?<![\w.~$:/}-])~?/(?:[\w.@%+-]+/)*[\w.@%+-]+")
+AGENTS_RAN = "agents ran; folders their briefs do not name are not checked"
 DIR_IN_COMMAND = re.compile(
     r"""(?:\bgit\s+(?:--[\w-]+\s+)*-C\s+|(?:^|[;&|(]|\n)\s*cd\s+)("[^"\n]*"|'[^'\n]*'|[^\s;&|()<>]+)""")
 SCRATCH = re.compile(r"/claude-\d+/.*/scratchpad(/|$)")
@@ -338,6 +342,22 @@ class Session:
                             "hashes": COMMIT_HASH.findall(result["text"])})
         return out
 
+    def agents_ran(self):
+        return any(r["label"] == "AGENT-SPAWN" and not refused(self.results.get(r["tool_use_id"]))
+                   or r["label"] == "TOOL-RESULT Workflow" and "Task ID: " in r["text"] for r in self.rows)
+
+    def agent_texts(self):
+        """What agents were told and what they answered: what they changed is in no tool call of this transcript."""
+        for r in self.rows:
+            inp = r.get("input") or {}
+            if r["label"] == "AGENT-SPAWN":
+                yield str(inp.get("prompt") or "")
+            elif r["label"] == "SENDMSG":
+                yield str(inp.get("message") or "")
+            elif r["label"] == "RESULT Agent" or (r["group"] == "user" and r["text"].lstrip().startswith(
+                    ("<agent-message", "<task-notification>"))):
+                yield r["text"]
+
     def repositories(self):
         dirs = {os.path.dirname(p) for p in self.written()}
         dirs.update(r["cwd"] for r in self.rows if r["cwd"])
@@ -348,6 +368,8 @@ class Session:
                 if "$" in path or "*" in path or path == "-":
                     continue
                 dirs.add(os.path.join(r["cwd"] or "/", path))
+        for text in self.agent_texts():
+            dirs.update(os.path.expanduser(x.rstrip(".")) for x in PATH_IN_TEXT.findall(text))
         roots, self.skipped = set(), set()
         for d in dirs:
             path = Path(os.path.realpath(d))
@@ -911,6 +933,8 @@ def main():
     if facts.get("skipped"):
         lines.append("skipped, under a session scratchpad: " + ", ".join(facts["skipped"]))
     lines += ["not checked: " + text for _, text in not_checked]
+    if "git" in facts and session.agents_ran():
+        lines.append(AGENTS_RAN)
     if whole:
         lines.append("close check: " + (f"not clear ({', '.join(because)})" if because else "clear"))
     print("\n".join(lines))
