@@ -15,6 +15,9 @@ word", "let me know if"). Content they asked to see comes first, as the last tex
 - **Do ask** before anything outward-facing or hard to reverse; for a yes your own work needs (say what you would
   open and take); for a fact only the user holds, never reported as unknowable; and for names they will type or
   see. Every name says what the thing does.
+  A walk-through is the one exception, since a question dialog hides the steps they asked to see: there nothing is
+  asked, a choice of theirs is a numbered step, and a yes your work needs is a lettered line under `On your yes, I do
+  these:` ([walk-me-through](../skills/walk-me-through/SKILL.md)).
 - **A file this session did not create** is removed (the Trash counts), moved or committed only after the user
   picks that action, told what it holds. "Clean up" is not a pick.
 - **Uploading, posting or sending the result** is the user's: never offered. What a rule forbids stays forbidden.
