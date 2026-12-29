@@ -32,9 +32,9 @@ It never holds your conclusion, recommendation, suspicion or "we decided".
 - A question about which fix to build: add `$AGENTS_SHARED/docs/on-demand/choose-the-fix-for-a-pattern.md`,
   as an absolute path.
 - **A plan that exists only in chat** is saved to a file word for word. Cut whole paragraphs only: those that
-  address the user or put a decision to them, and unrelated sections. The brief says how many were cut, puts
-  each open decision as a neutral question, and says the text is a message to the user, so its tone can be
-  discounted.
+  address the user or put a decision to them (a recommendation on a decision included), and unrelated
+  sections. Add nothing of your own. The brief says how many were cut, puts each open decision as a neutral
+  question, and says the text is a message to the user, so its tone can be discounted.
 
 ## 2. Spawn a fresh agent, never a fork
 
@@ -42,6 +42,7 @@ It never holds your conclusion, recommendation, suspicion or "we decided".
   about 40% smaller than the other. `general-purpose` only when the answer lies in a connector, the web or a
   skill, or when the type is not listed; fetch one missing page or thread to a file yourself instead.
 - `model`: the one the user names, else what `"${CLAUDE_SKILL_DIR}/pick-model.zsh"` prints. No `effort`.
+  A `fable` spawn that fails on quota is retried once on `opus`: the cache the script reads can hold no figure.
 
 **Right after the spawn, write your position to a scratchpad file**, before any answer can colour it: what you
 would do and why, each claim marked **checked** (and how) or **assumed**; one stated from memory is assumed.
@@ -60,9 +61,9 @@ Then check in the source every claim that would change what you do.
 The user has not read either report. The relay is the last text of its turn, in this order:
 
 1. **The verdict**, one or two sentences that answer their question. Uncertainty goes here.
-2. **Where we differed**: one line per disagreement, every one: what I held, what the reviewer holds, what I
-   hold now and why. A view you changed is named as changed; one you keep against the reviewer is named as
-   kept. No disagreement: "We agree on all of it", with the one check that carries that.
+2. **Where we differed**: one line per disagreement, every one, each at most 25 words: what I held, what the
+   reviewer holds, what I hold now and why. A view you changed is named as changed; one you keep against the
+   reviewer is named as kept. No disagreement: "We agree on all of it", with the one check that carries that.
 3. **What to change**: up to five findings, one line each with how it was checked. More: the count of the
    smaller ones and what they concern.
 4. **Not checked**, one line, when it matters.
