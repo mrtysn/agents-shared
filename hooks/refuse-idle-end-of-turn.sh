@@ -109,6 +109,14 @@
 # so only reports after the launch count. A call that a PreToolUse hook refused is not a launch (2026-11-15, session
 # febd9451-1577-4fe8-a9c6-0aac5065db7b: two Agent calls refused by require-subagent-sizing.sh counted as running
 # agents for five days, and every idle stop of the session passed).
+# A close that passes (a last line "Nothing left …" or "Done: … Open: …") is also checked against exact facts, from
+# scripts/collect-session-facts.py --exact-for-close: a file this session wrote that is uncommitted, or a commit of its
+# own that is not pushed, in a repository of the owner's (the account of this checkout's origin, or no remote). A live
+# shell is not one: a server the user is looking at is meant to stay up. It passes a reply that already says so (it
+# names the file, or "uncommitted", "not committed", "not pushed"), paths it reported before in this session, and any
+# failure of the script. LOG ONLY for now: what it would refuse is appended to close-check.jsonl (session, paths, the
+# closing line) and the stop passes; CLOSE_CHECK=refuse refuses, once per set of paths. It is switched on only if every
+# logged case of the trial sessions is right (git's past state cannot be replayed, so this is the only check of it).
 # No network, no model call.
 #
 # Covers claude/rules/end-every-turn-with-a-next-step.md. Cases: hooks/tests/run-refuse-idle-end-of-turn.sh.
@@ -116,6 +124,53 @@
 HERE=${0:A:h}
 READER=${TRANSCRIPT_READER:-$HERE/../scripts/extract-session-text.py}
 OBLIGATION=${AWAY_OBLIGATION:-$HERE/../scripts/away-obligation}
+
+FACTS=${SESSION_FACTS:-$HERE/../scripts/collect-session-facts.py}
+CLOSE_CHECK=${CLOSE_CHECK:-log}
+
+# The account a remote URL belongs to: the folder above the repository, in any URL form.
+account_of() {
+  local u=${1%/}
+  u=${u%.git}; u=${u%/*}
+  print -r -- "${(L)u##*[/:]}"
+}
+
+# The exact-facts check of a close (see the top of this file). Prints a block decision, or nothing.
+close_check() {
+  local line facts mine kind repo item url said log record
+  local -a found
+  line=$(print -r -- "$LAST" | grep -v '^[[:space:]]*$' | tail -n1)
+  print -r -- "$line" | grep -Eiq '^[[:space:]*_>#-]*(nothing (else |more )?(is )?left([^[:alnum:]_]|$)|done:.*open:)' || return 0
+  [[ -n $SESSION && -x $FACTS ]] || return 0
+  # "nothing uncommitted" claims the opposite, so it is cut before looking for a reply that says so.
+  said=$(print -r -- "$LAST" | sed -E 's/([Nn]othing|[Nn]o|[Nn]one)( [a-z]+){0,3} (uncommitted|not committed|not pushed)//g')
+  print -r -- "$said" | grep -Eiq 'uncommitted|not committed|not pushed' && return 0
+  facts=$("$FACTS" --session "$SESSION" --transcript "$TRANSCRIPT" --exact-for-close 2>/dev/null) || return 0
+  mine=${CLOSE_CHECK_ACCOUNT:-$(account_of "$(git -C $HERE/.. remote get-url origin 2>/dev/null)")}
+  while IFS=$'\t' read -r kind repo item; do
+    [[ -n $item ]] || continue
+    if [[ -n $(git -C "$repo" remote 2>/dev/null) ]]; then
+      url=$(git -C "$repo" remote get-url origin 2>/dev/null)
+      [[ -n $mine && $(account_of "$url") == ${(L)mine} ]] || continue
+    elif [[ $kind == unpushed ]]; then
+      continue
+    fi
+    [[ $LAST == *"${item:t}"* ]] && continue
+    found+=("$repo: $kind $item")
+  done < <(print -r -- "$facts" | jq -r '(.uncommitted[]? | .repo as $r | .files[] | "uncommitted\t\($r)\t\(.)"),
+    (.unpushed[]? | .repo as $r | .commits[] | "unpushed\t\($r)\t\(.)")' 2>/dev/null)
+  (( ${#found} )) || return 0
+  log=${CLOSE_CHECK_LOG:-${HOOK_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/agents-shared}/close-check.jsonl}
+  record=$(jq -cn --arg s "$SESSION" --arg at "$(date +%Y-%m-%dT%H:%M:%S%z)" --arg mode "$CLOSE_CHECK" \
+    --arg line "${line[1,300]}" --args '{at: $at, session: $s, mode: $mode, items: $ARGS.positional, line: $line}' "${found[@]}")
+  # Once per set: every item already reported for this session means the reply was judged on them before.
+  [[ -r $log ]] && jq -se --argjson r "$record" \
+    '($r.items - [ .[] | select(.session == $r.session) | .items[] ]) | length == 0' $log >/dev/null 2>&1 && return 0
+  mkdir -p ${log:h} && print -r -- "$record" >> $log
+  [[ $CLOSE_CHECK == refuse ]] || return 0
+  jq -cn --arg r "Your closing line says the work is finished, but this session's own changes are not: ${(j:; :)found}. Commit and push them if they are finished (claude/rules/commit-atomically-as-you-build.md). If they are left on purpose, add one line saying so. Your reply stays on screen: do not send it again." \
+    '{decision: "block", reason: $r}'
+}
 
 INPUT=$(cat)
 command -v jq >/dev/null 2>&1 || exit 0
@@ -326,7 +381,8 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
     end' 2>/dev/null) || exit 0
 DRAFTS=0
 if [[ $VERDICT == *$'\001drafts' ]]; then DRAFTS=1; VERDICT=${VERDICT%$'\001drafts'}; fi
-[[ -n $VERDICT && $VERDICT != pass ]] || exit 0
+[[ $VERDICT == pass ]] && { close_check; exit 0 }
+[[ -n $VERDICT ]] || exit 0
 # Every option picked since the last typed prompt has to be named in a reply that follows the answer with no work done, so
 # the reply says what became of it (2026-12-21: picked fixes stalled behind a second question). Named means the option's
 # label is in the reply, or at least 0.6 of the label's words of three letters or more are, or a line is the question's
@@ -367,7 +423,8 @@ if [[ $VERDICT == pickcheck ]]; then
         | [ $picked[] | select(((.label | named) or (.header | headed)) | not) | .label ] as $missing
         | select($missing | length > 0)
         | "picked\t\($t)\t\($missing | join("\", \""))" ] | last // "pass"' 2>/dev/null)
-  [[ -n $VERDICT && $VERDICT != pass ]] || exit 0
+  [[ $VERDICT == pass ]] && { close_check; exit 0 }
+  [[ -n $VERDICT ]] || exit 0
 fi
 # A background shell launched in an earlier turn and still alive is pending work; only the process table knows.
 SHELLS=${SESSION_SHELLS_LISTER:-$HERE/../scripts/list-session-background-shells.sh}

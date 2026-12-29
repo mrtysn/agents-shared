@@ -27,6 +27,9 @@ export AWAY_OBLIGATION=$work/away-closed
 # sessions (a session id that contains "s") would turn every idle case into a pass.
 print -r -- $'#!/bin/zsh\nexit 0' > $work/no-shell && chmod +x $work/no-shell
 export SESSION_SHELLS_LISTER=$work/no-shell
+# No session facts and no write to the real log, unless a case says so (the close-check cases below).
+print -r -- $'#!/bin/zsh\nprint "{}"' > $work/no-facts && chmod +x $work/no-facts
+export SESSION_FACTS=$work/no-facts CLOSE_CHECK_LOG=$work/close-check.jsonl
 
 row() {  # type json-content [origin-kind]
   jq -cn --arg t $1 --argjson c "$2" --arg o "${3:-human}" '{parentUuid: null, isSidechain: false, uuid: "u",
@@ -435,6 +438,56 @@ if reason_of "$(prompt 'build it')" "$(skill_call)" "$(bash_call 1)" "$(say 'Bui
 then fail=$(( fail + 1 )); print "FAIL  a reply with no draft block gets no drafts prefix"; fi
 
 AWAY_OBLIGATION=$work/away-open check "away stretch open"  pass  false "$(prompt 'build it')" "$(say $REPORT)"
+
+# A close checked against exact facts: real repositories, the real facts script. Each case has its own log.
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+G=(git -c user.name=t -c user.email=t@t -c init.defaultBranch=main -c commit.gpgsign=false)
+mkrepo() {  # name [remote-url]: a repository with one committed file
+  local r=$work/repos/$1; mkdir -p $r; $G -C $r init -q; print a > $r/base.txt
+  $G -C $r add base.txt; $G -C $r commit -qm base; [[ -n ${2:-} ]] && $G -C $r remote add origin $2; print -r -- ${r:A}
+}
+wrote() {  # id path: the Write call that made the file, and the file
+  print -r -- hi > $2
+  print -r -- "$(call toolu_w$1 Write "$(jq -cn --arg p $2 '{file_path: $p, content: "hi"}')")"$'\n'"$(result toolu_w$1 'File created')"
+}
+check_last_close() {  # name want log-name reply transcript-lines...: the closing line is read from the payload
+  local name=$1 want=$2 log=$work/close-$3.jsonl reply=$4; shift 4
+  SESSION_FACTS=$HERE/../../scripts/collect-session-facts.py CLOSE_CHECK_LOG=$log check_last "$name" $want $reply "$@"
+}
+logged() {  # name log-name count
+  total=$(( total + 1 ))
+  local n=0; [[ -r $work/close-$2.jsonl ]] && n=$(wc -l < $work/close-$2.jsonl)
+  if (( n == $3 )); then (( verbose )) && print "ok    $1"
+  else fail=$(( fail + 1 )); print "FAIL  $1: $n records in the log, want $3"; fi
+}
+CLOSE='Nothing left: the file is written.'
+export CLOSE_CHECK_ACCOUNT=Own-Account
+ask_close=( "$(prompt 'write it')" )
+
+R=$(mkrepo local); DIRTY=( $ask_close "$(wrote 1 $R/new.txt)" )
+check_last_close "log only: own uncommitted file passes"       pass  log "$CLOSE" $DIRTY
+logged "log only: and is recorded" log 1
+CLOSE_CHECK=refuse check_last_close "own uncommitted file, no remote: refused" block once "$CLOSE" $DIRTY
+CLOSE_CHECK=refuse check_last_close "the same paths a second time pass"       pass  once "$CLOSE" $DIRTY
+logged "and are recorded once" once 1
+CLOSE_CHECK=refuse check_last_close "a Done and Open close is checked too"    block done 'Done: the file is written. Open: the release.' $DIRTY
+CLOSE_CHECK=refuse check_last_close "the reply says it is uncommitted"        pass  said $'new.txt stays uncommitted until Dana has read it.\n\n'"$CLOSE" $DIRTY
+CLOSE_CHECK=refuse check_last_close "the reply names the file"                pass  named $'new.txt is a scratch copy.\n\n'"$CLOSE" $DIRTY
+CLOSE_CHECK=refuse check_last_close "\"nothing uncommitted\" excuses nothing"  block claim $'There is nothing uncommitted.\n\n'"$CLOSE" $DIRTY
+CLOSE_CHECK=refuse check_last_close "no closing line: not checked"            pass  none 'ok' "$(prompt 'write it')" "$(wrote 1 $R/new.txt)" "$(prompt 'say ok')"
+logged "and nothing recorded" none 0
+R=$(mkrepo stranger); MINE=$(wrote 4 $R/mine.txt); $G -C $R add mine.txt; $G -C $R commit -qm mine; print hi > $R/theirs.txt
+CLOSE_CHECK=refuse check_last_close "a file this session did not write"       pass  stranger "$CLOSE" $ask_close "$MINE"
+R=$(mkrepo foreign https://github.com/someone-else/x.git)
+CLOSE_CHECK=refuse check_last_close "another account's repository"            pass  foreign "$CLOSE" $ask_close "$(wrote 2 $R/new.txt)"
+R=$(mkrepo owned git@github.com:own-account/x.git)
+CLOSE_CHECK=refuse check_last_close "the owner's repository, by account"      block owned "$CLOSE" $ask_close "$(wrote 3 $R/new.txt)"
+print more >> $R/base.txt; $G -C $R commit -qam more; H=$($G -C $R rev-parse --short=7 HEAD); $G -C $R status --porcelain >/dev/null
+COMMITTED=( $ask_close "$(call toolu_c Bash "{\"command\":\"git -C $R commit -am more\"}")" "$(result toolu_c "[main $H] more")" )
+CLOSE_CHECK=refuse check_last_close "own commit not pushed"                   block unpushed "$CLOSE" $COMMITTED
+CLOSE_CHECK=refuse check_last_close "the reply says it is not pushed"         pass  unpushed-said $'The commit is not pushed, the remote is down.\n\n'"$CLOSE" $COMMITTED
+print -r -- $'#!/bin/zsh\nexit 1' > $work/broken-facts && chmod +x $work/broken-facts
+SESSION_FACTS=$work/broken-facts CLOSE_CHECK=refuse check_last "the facts script fails: passes" pass "$CLOSE" $DIRTY
 
 # Real tails: cut the recorded transcript at the last line of the turn and run the hook on it.
 if [[ -r $REAL ]]; then

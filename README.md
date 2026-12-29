@@ -124,6 +124,13 @@ the same piece of work.
 | `hooks/note-lesson-on-revised-draft.sh` | Stop | Blocks once (`{"decision":"block"}`) when the last reply holds a message-shaped fenced block (first line a greeting or an @-mention followed by words, no code punctuation) and the reply before the user's last typed prompt held one too: a revised draft. The reason asks the agent, if the user's answer corrected the draft, to add or sharpen a row or rule where the listed private `message-style-*` skill for that reader says corrections go, verbatim and dated, and never in this repo, whose `draft-message-for-user` skill holds the procedure only (2026-12-11). The reason asks for the draft to be repeated only if recording the lesson took tool calls (2026-12-19). A second check, which runs even when `stop_hook_active` is true, refuses once a turn whose message drafts sit above a Stop-hook feedback row with a tool call between a draft and the final text (the payload's `last_assistant_message`, else the last reply), when the final reply does not hold every draft that has a tool call after it; a note after the drafts with no tool call between passes (2026-12-19); a draft is also an untagged, text, markdown or md block of plain prose when the session loaded the drafting skill (2026-12-06). Passes on any read failure; reads the transcript with `scripts/extract-session-text.py`. Added 2026-11-12. Covers `claude/rules/drafting-messages-for-the-user.md`; cases in `hooks/tests/run-note-lesson-on-revised-draft.sh` |
 | `hooks/note-unrecorded-setting-fix.sh` | Stop | Blocks once per session (`{"decision":"block"}`) when the turn changed an app or system preference (`defaults write`, `PlistBuddy`, an `agent-ui-clicker` click, a System Settings pane) and no call touched a fix note (`/fixes/`, `check-fixes.py`): the reason asks that the fix be recorded as `docs/on-demand/fix-notes.md` says, or the turn ended unchanged when nothing was fixed for the user. Cases: `hooks/tests/run-note-unrecorded-setting-fix.sh`. |
 
+### The close check of refuse-idle-end-of-turn.sh
+
+A closing line that the Stop hook would pass is also checked with `scripts/collect-session-facts.py --exact-for-close`
+for this session's uncommitted files and unpushed commits in the owner's repositories (the account of this
+checkout's `origin`, or no remote). It is in log-only mode: what it would refuse is appended to `close-check.jsonl`
+in the state folder, and the stop passes. `CLOSE_CHECK=refuse` refuses, once per set of paths.
+
 ### memory-lint.sh
 
 `MEMORY.md` loads into every session in its project; the memory files load only

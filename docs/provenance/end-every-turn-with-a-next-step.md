@@ -300,6 +300,14 @@ a text-only turn through when the user asked to see content, unless the prompt s
 written ahead of a question, skill or agent call, and a copy-ready draft (a fenced block) written ahead of any tool call; it also refuses, once, the first Edit, Write or state-changing Bash call of a turn whose prompt asked to see content that is not delivered yet (a one-line announcement is not delivery; reads that gather the data are fine); on a choice question (`hooks/either-or-question-pattern.txt`) it refuses, once, an AskUserQuestion after the answer, and the Stop hook lets the answer end the turn as text; `hooks/end-turn-for-queued-slash-command.py`
 says when a slash command is queued and refuses the question or the skill call meanwhile.
 
+## A close checked against git, log only
+
+Dec 29 2026: `/closing-time` committed leftovers in 20 of 92 runs, so a closing line can be wrong about the one
+thing a script knows exactly. Matching the words of a reply against a list had failed before (see the pick check),
+so the new check refuses on exact facts only: an uncommitted file this session wrote, or a commit of its own not
+pushed, in the owner's repositories. It starts in log-only mode, since past git state cannot be replayed, and is
+switched on only if every logged case is right.
+
 ## A single open part is asked as a plain question
 
 Dec 29 2026: with one unfinished part the proceed question was still a multiSelect of that part and "Stop here".
