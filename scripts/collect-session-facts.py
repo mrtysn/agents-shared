@@ -605,6 +605,10 @@ def running_lines(blocks):
         lines.append(f"  {kind} {b['pid']}{with_kids} {b['elapsed']}  {one_line(b['command'], 80)}{listen}")
         form = next((m for c in b["commands"] for m in [re.search(r"decision-wait\s+(\S+?)\.html\b", c)] if m), None)
         stop = f"kill {pids}, then run this again." + (" Children outlive the shell, so name every pid." if kids else "")
+        ports = list(dict.fromkeys(x.rsplit(":", 1)[-1] for x in b["listen"]))
+        if ports:  # "gone" from the list is not enough: a child that redirected its output is not listed
+            checks = " and ".join(f"`lsof -nP -iTCP:{p} -sTCP:LISTEN`" for p in ports)
+            stop += f" Still alive after 2 s: kill -KILL. Then {checks} must print nothing: a process or port that survives is a blocker."
         if b["kind"] == "inherited":
             hint = f"started by session {b['from']} before this one was forked from it: leave it running."
         elif form:

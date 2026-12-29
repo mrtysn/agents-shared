@@ -467,6 +467,11 @@ print -r -- "    started by session abc-123 before this one was forked from it; 
         out = self.run_script()
         self.assertIn("shell 4711 (child 4712) 38m  python3 -m http.server 8737  LISTEN 127.0.0.1:8737", out)
         self.assertIn("stop: kill 4711 4712, then run this again. Children outlive the shell", out)
+        guard = ("Still alive after 2 s: kill -KILL. Then `lsof -nP -iTCP:{} -sTCP:LISTEN` must print nothing: a process"
+                 " or port that survives is a blocker.")
+        lines = out.split("\n")
+        self.assertIn(guard.format(8737), lines[lines.index(next(x for x in lines if "shell 4711" in x)) + 1])
+        self.assertNotIn("kill -KILL", lines[lines.index(next(x for x in lines if "orphan 4900" in x)) + 1])
         self.assertIn("monitor 4800 1h02m", out)
         self.assertIn("stop: TaskStop by its task id", out)
         self.assertIn("orphan 4900 2d03h", out)
