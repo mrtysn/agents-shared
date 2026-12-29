@@ -9,13 +9,14 @@
    unfinished part of the request that still waits for the user's word, recommended first, last "Stop here"; a single
    part is a plain question, "Do it" or "Leave it". With none of those there is no question. A step only the user
    can take is not such a part: it goes under `Your steps:`.
-3. **Finished.** The last line is true for the whole session, not only for this request:
+3. **Finished.** The closing line is true for the whole session, not only for this request:
    - nothing open at all: `Nothing left: <what was delivered>.`
    - otherwise: `Done: <what was delivered>. Open: <item>; <item>.`
 
-   `Open` names, in a few words each, what you know is unfinished: an earlier request or pick not carried out, a
-   question that never got a pick, something that waits on a named person, a defect you found and left. More than
-   three: the three that matter most and a count. It is a statement, never an offer, and nothing is asked about it.
+   `Open` names, in a few words each, what you know is unfinished: an earlier request or pick you cannot carry out
+   now, a question still without a pick that this turn does not ask, something that waits on a named person, a
+   defect you found and left. More than three: the three that matter most and a count. It is a statement, never an
+   offer or a question.
    What waits for the user's word on this request is asked (2), not listed. Unasked improvements, what the user
    does with a finished deliverable, and what they set aside are not open.
 
@@ -40,9 +41,8 @@
   `open-app-for-user`, hand over only what it then asks for. Never write "unlock X" before checking X runs.
 - A heavy service (Docker Desktop, a database, a dev server) starts only for work the user asked for: say so
   in one line, and stop it afterwards, never while the user is looking at it.
-- A step with a later date is recorded where the repo keeps open items and named on the closing line:
-  `Nothing left: <delivered>. Yours by <date>: <step>, recorded in <file>.` Never ask whether a step is done in
-  the turn that introduced it.
+- A step with a later date is recorded where the repo keeps open items and added to the closing line:
+  `Yours by <date>: <step>, recorded in <file>.` Never ask whether a step is done in the turn that introduced it.
 
 ## Content the user asked to see
 
@@ -52,7 +52,7 @@
 - **A choice between two ways ("should I X or Y") asks for your verdict**: answer it the same way, and offer
   neither option as a question.
 - **A page, report, comparison or preview is delivered when it is open on the user's screen and you have
-  looked at it there.** End `Nothing left: <what, the link, opened>`. Ask nothing about it, then or later, and
+  looked at it there.** The closing line names `<what, the link, opened>`. Ask nothing about it, then or later, and
   do not name the choice it informs: the user raises that after reading.
 
 ## When not to ask
