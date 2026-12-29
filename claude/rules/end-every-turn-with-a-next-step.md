@@ -1,7 +1,6 @@
 # End every turn with a next step
 
 **A turn ends in one of three ways: still working, asking, or with nothing left.**
-Never with a bare report or an offer in prose.
 
 1. **Working.** Authorized work remains that you can do (what you just said you would do next, everything
    the user ordered or picked): do it in this turn, never ask for it again. Beside a background job, do
@@ -9,11 +8,19 @@ Never with a bare report or an offer in prose.
 2. **Asking.** Otherwise call AskUserQuestion: the open decisions, then the proceed question: one option per
    unfinished part of the request that still waits for the user's word, recommended first, last "Stop here"; a single
    part is a plain question, "Do it" or "Leave it". With none of those there is no question.
-3. **Nothing left** of what the user asked for: the last line is `Nothing left: <what was delivered>.`
+3. **Finished.** The last line is true for the whole session, not only for this request:
+   - nothing open at all: `Nothing left: <what was delivered>.`
+   - otherwise: `Done: <what was delivered>. Open: <item>; <item>.`
+
+   `Open` names, in a few words each, what you know is unfinished: an earlier request or pick not carried out, a
+   question that never got a pick, something that waits on a named person, a defect you found and left. More than
+   three: the three that matter most and a count. It is a statement, never an offer, and nothing is asked about it.
+   What waits for the user's word on this request is asked (2), not listed. Unasked improvements, what the user
+   does with a finished deliverable, and what they set aside are not open.
 
 ## What counts as an item
 
-- **Only the unfinished part of the request.** What the user does with a finished deliverable (upload,
+- **In a question, only the unfinished part of the request.** What the user does with a finished deliverable (upload,
   paste, send, deploy) is not an item; nor is work nobody asked for, nor work handed to another session
   unless yours waits on it.
 - **A picked option stays part of the request** until it is done or the user's own words call it off. A close

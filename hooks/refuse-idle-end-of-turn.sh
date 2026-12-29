@@ -17,7 +17,7 @@
 #     no background work launched since that prompt still unreported, no background shell of this session still
 #     running (scripts/list-session-background-shells.sh: a watcher launched turns ago is pending work too; the
 #     transcript alone cannot tell a live old shell from one that never reported, 2026-10-28), and no last line
-#     "Nothing left …".
+#     "Nothing left …" or "Done: … Open: …" (the closing line when something of the session is still open).
 # It lets the stop through when
 #   - the reply's last text is a fenced block holding only a /compact command: the user copies it, so nothing may follow
 #     it (claude/skills/compact-time),
@@ -187,11 +187,11 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
     # another session, not an offer the user is asked to answer: the offer patterns never see them.
     | ($text | gsub("(^|\\n)[ \\t]*(?<m>```|~~~)[\\s\\S]*?(\\n[ \\t]*\\k<m>[^\\n]*|$)"; "\n")
        | .[(length - 600 | if . < 0 then 0 else . end):] | gsub("\"[^\"]*\"|`[^`]*`|“[^”]*”"; " ")) as $tail
-    # The closing "Nothing left" line and the numbered items of a "Your steps:" list are formats the rule asks for,
+    # The closing "Nothing left" or "Done: … Open:" line and the numbered items of a "Your steps:" list are formats the rule asks for,
     # never offers ("Nothing left: the question is answered", "3. Tell me when it is done"). "If you want" offers
     # only in a sentence where the agent speaks of itself ("If you want, I can..."), not in a description ("the
     # slider is there if you want an offset"). 2026-12-06: 12 false offers made the agent re-send whole replies.
-    | ($tail | gsub("(^|\\n)[ \\t*_>#-]*nothing (else |more )?(is )?left\\b[^\\n]*"; ""; "i")
+    | ($tail | gsub("(^|\\n)[ \\t*_>#-]*(nothing (else |more )?(is )?left\\b|done:[^\\n]*\\bopen:)[^\\n]*"; ""; "i")
        | if test("(^|\\n)[ \\t*_]*your steps:"; "i") then gsub("(^|\\n)[ \\t]*[0-9]+[.)][^\\n]*"; "") else . end) as $scan
     | ([ $scan | match(offer; "gi") | .string ] | last
        // ([ $scan | splits("(?<=[.!?])\\s+|\\n") | select(test("\\b(I|I.(ll|d|m)|me)\\b"))
@@ -276,8 +276,9 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
       # Drafts for the user in the final reply are on screen: the turn ends on them, whatever note follows the fence.
       elif $skill and ($text | fences | any(.[]; draftblock($skill))) then "pass"
       # A closing line that names drafts over a reply with no fenced block points at text the user cannot see.
-      elif $skill and ($lastLine | test("^[\\s*_>#-]*nothing (else |more )?(is )?left\\b"; "i"))
-           and ($lastLine | gsub("\\bdraft (pr|pull request)s?\\b|#[0-9]+ (is|stays|remains) (still )?(a|in) draft\\b|\\bwait(s|ing)? (on|for) [^.;:]*"; ""; "i")
+      elif $skill and ($lastLine | test("^[\\s*_>#-]*(nothing (else |more )?(is )?left\\b|done:.*\\bopen:)"; "i"))
+           # What follows "Open:" is not delivered, so it names no draft the user should see here.
+           and ($lastLine | sub("\\bopen:.*$"; ""; "i") | gsub("\\bdraft (pr|pull request)s?\\b|#[0-9]+ (is|stays|remains) (still )?(a|in) draft\\b|\\bwait(s|ing)? (on|for) [^.;:]*"; ""; "i")
                 | test("\\bdrafts?\\b|\\brepl(y|ies)\\b"; "i"))
            and ($lastLine | test("\\b(sent|recorded|filed|posted|logged|committed|opened|pushed)\\b"; "i") | not) and ($text | contains("```") | not) then "draftsNamed"
       elif $show != "" and ($prompt | test($show)) and ($text | length) >= 40 then
@@ -307,6 +308,8 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
         # A "Nothing left" line that itself says something is undone, blocked or refused is not that: 2026-11-15,
         # "Nothing left ... Only the opening of the browser is undone" passed while the link the user asked for was never opened.
         if ($lastLine | test("\\b(undone|not (yet )?(done|opened|deployed|built|delivered|shown)|blocked|refused|could not|couldn.t)\\b"; "i")) then "undone" else "pass" end
+      # "Done: … Open: …" names what is left, so a blocked or refused item on it is stated, not hidden.
+      elif ($lastLine | test("^[\\s*_>#-]*done:.*\\bopen:"; "i")) then "pass"
       else "idle" end
     # A draft written in this turn and followed by a tool call is collapsed on the screen of the user; unless the final reply
     # holds it again, the refusal asks for it to be repeated.
@@ -394,7 +397,7 @@ elif [[ $VERDICT == offer* ]]; then
 else
   KEEP=""
   (( DRAFTS )) || KEEP=" Your reply stays on screen as written: do not send it again."
-  REASON="You are ending the turn idle: nothing was asked since the user's last prompt (or work followed the answer), no background work is pending, and the reply does not end with a 'Nothing left' line (claude/rules/end-every-turn-with-a-next-step.md).$KEEP The user does not want turns that stop for no reason. Do one of these: (1) if authorized work remains that you can do, including anything you said you would do next, do it now; (2) otherwise $ASK (3) if nothing of what the user asked for is left, end with one line: 'Nothing left: <what was delivered>.' Do not list the user's own use of the deliverable before it."
+  REASON="You are ending the turn idle: nothing was asked since the user's last prompt (or work followed the answer), no background work is pending, and the reply does not end with a 'Nothing left' line (claude/rules/end-every-turn-with-a-next-step.md).$KEEP The user does not want turns that stop for no reason. Do one of these: (1) if authorized work remains that you can do, including anything you said you would do next, do it now; (2) otherwise $ASK (3) if nothing the user asked for is left, end with one line: 'Nothing left: <what was delivered>.' when nothing at all is open in this session, or 'Done: <what was delivered>. Open: <item>; <item>.' when something is. Do not list the user's own use of the deliverable before it."
 fi
 if (( DRAFTS )) && [[ $VERDICT == idle || $VERDICT == offer* ]]; then
   REASON="A message draft you wrote earlier in this turn sits above a tool call, where the user's screen collapses it. Whatever else you do, repeat every such draft, each in its own fenced block, in your final reply, with no tool call after them. $REASON"

@@ -304,3 +304,12 @@ says when a slash command is queued and refuses the question or the skill call m
 
 Dec 29 2026: with one unfinished part the proceed question was still a multiSelect of that part and "Stop here".
 It is now a plain question, "Do it" or "Leave it", and the hook does not count "Leave it" as a pick to account for.
+
+## The closing line says what is still open
+
+Dec 29 2026, counted over 44 days of this Mac's transcripts: of 212 typed `/outstanding` and `/ask-open-decisions`
+runs whose previous turn ended "Nothing left", 100 found something. Of 147 items listed in `/outstanding` runs, 2
+were uncommitted work and none a running process, so checking git could not fix it. The rule had defined "Nothing
+left" as nothing left of what the user asked for and told the agent to leave side findings out; the line then read as
+"the session is empty", and the command was typed to hear the rest. The line now names what is open, as a statement:
+`Done: <what>. Open: <items>.` `Nothing left:` is kept for a session with nothing open.

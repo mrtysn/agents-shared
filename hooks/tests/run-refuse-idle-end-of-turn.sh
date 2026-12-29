@@ -276,6 +276,14 @@ check "earlier-turn workflow still running"          pass  false "$(prompt 'run 
 check "earlier-turn workflow reported, nothing asked" block false "$(prompt 'run the loop')" "$(wf_launch 1)" "$(say 'It runs.')" "$(wf_notify 1)" "$(prompt 'how is it going?')" "$(bash_call 1)" "$(say 'The loop finished.')"
 check "wakeup armed"                                pass  false "$(prompt 'check at 9')" "$(call toolu_w ScheduleWakeup '{"delaySeconds":600,"prompt":"check the job"}')" "$(say 'I will check at 09:00.')"
 check "nothing left line"                            pass  false "$(prompt 'commit it')" "$(bash_call 1)" "$(say $DONE)"
+OPEN_DONE=$'Committed and pushed (ab12cd3).\n\nDone: the fix is in. Open: the old importer still reads cents as euros; the release waits on Dana.'
+check "Done and Open line"                           pass  false "$(prompt 'commit it')" "$(bash_call 1)" "$(say $OPEN_DONE)"
+check "Done and Open line, bold and in a list"       pass  false "$(prompt 'commit it')" "$(bash_call 1)" "$(say $'- **Done:** the fix is in. **Open:** the release is blocked on Dana.')"
+check_last "Done and Open in payload, transcript behind" pass "$OPEN_DONE" "$(prompt 'commit it')" "$(bash_call 1)"
+check "an open item worded like an offer"            pass  false "$(prompt 'commit it')" "$(bash_call 1)" "$(say 'Done: the fix is in. Open: whether to ship today is your call, asked of Dana.')"
+check "Done line without Open"                       block false "$(prompt 'commit it')" "$(bash_call 1)" "$(say 'Done: the fix is in.')"
+check "Done and Open above a report"                 block false "$(prompt 'commit it')" "$(bash_call 1)" "$(say $'Done: the fix. Open: the release.\n\nThe tests pass.')"
+check "Done and Open under a prose offer"            block false "$(prompt 'commit it')" "$(say $'Want me to also add a test?\n\nDone: the fix. Open: the release.')"
 check "nothing left line under a prose offer"        block false "$(prompt 'commit it')" "$(say $DONE_OFFER)"
 check "trigger phrase in double quotes"              pass  false "$(prompt 'why did the hook fire?')" "$(say $'It matched "tell me to" in my last answer.\n\nNothing left: that was all you asked.')"
 check "trigger phrase in backticks"                  pass  false "$(prompt 'why did the hook fire?')" "$(say $'It matched `want me to` in my last answer.\n\nNothing left: that was all you asked.')"
@@ -393,6 +401,8 @@ check "nothing left naming drafts, none shown, skill loaded"      block false "$
 check "same, no tool call after the skill"                        block false "$(prompt 'draft the replies')" "$(skill_call)" "$(say 'Nothing left: all three drafts are written.')"
 check "nothing left naming replies, none shown, skill loaded"     block false "$(prompt 'draft the replies')" "$(skill_call)" "$(bash_call 1)" "$(say 'Nothing left: the replies are written.')"
 check "nothing left naming drafts, drafts fenced above it"        pass  false "$(prompt 'draft the replies')" "$(skill_call)" "$(bash_call 1)" "$(say "$D_ALL"$'\n\nNothing left: both drafts are written.')"
+check "Done line naming drafts, none shown, skill loaded" block false "$(prompt 'draft the replies')" "$(skill_call)" "$(bash_call 1)" "$(say 'Done: both drafts are written. Open: the invoice.')"
+check "drafts named only after Open, skill loaded"       pass  false "$(prompt 'draft the replies')" "$(skill_call)" "$(bash_call 1)" "$(say 'Done: the notes are filed. Open: the reply from Dana.')"
 check "nothing left naming other work, skill loaded"              pass  false "$(prompt 'draft the replies')" "$(skill_call)" "$(bash_call 1)" "$(say 'Nothing left: the messages are filed.')"
 check "nothing left naming drafts already sent"                  pass  false "$(prompt 'record what I sent')" "$(skill_call)" "$(bash_call 1)" "$(say 'Nothing left: the three drafts are sent and recorded.')"
 check "nothing left naming document drafts committed and opened" pass  false "$(prompt 'draft the pages')" "$(skill_call)" "$(bash_call 1)" "$(say 'Nothing left: the four page drafts are committed, and the review page is open in Firefox.')"
@@ -417,6 +427,7 @@ reason_has "draft above a tool call: idle reason asks for the repeat" "$DRAFT_PR
 reason_has "draft above a tool call: offer reason asks for the repeat" "$DRAFT_PREFIX" "$(prompt 'draft the replies')" "$(skill_call)" "$(say "$D_ALL")" "$(bash_call 1)" "$(say 'Filed. Want me to also send the summary?')"
 if reason_of "$(prompt 'draft the replies')" "$(skill_call)" "$(bash_call 1)" "$(say $'Want me to also file them?\n\n'"$D_ALL")" | grep -qF "$DRAFT_PREFIX"
 then fail=$(( fail + 1 )); print "FAIL  an offer with the drafts in the final reply asks for no repeat"; fi
+reason_has "idle reason gives both closing lines" "'Done: <what was delivered>. Open: <item>; <item>.' when something is." "$(prompt 'build it')" "$(bash_call 1)" "$(say 'Built and installed.')"
 reason_has "plain idle reason says not to send the reply again" "Your reply stays on screen as written: do not send it again." "$(prompt 'build it')" "$(bash_call 1)" "$(say 'Built and installed.')"
 if reason_of "$(prompt 'draft the replies')" "$(skill_call)" "$(say "$D_ALL")" "$(bash_call 1)" "$(say 'Both drafts are written.')" | grep -qF "do not send it again"
 then fail=$(( fail + 1 )); print "FAIL  an idle reason that asks for a repeat does not also say not to send again"; fi

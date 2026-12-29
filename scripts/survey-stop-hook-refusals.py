@@ -21,6 +21,7 @@ HOOK = "hooks/refuse-idle-end-of-turn.sh"
 QUESTION = re.compile(r"\?|^\s*(why|what|how|where|when|who|which|is|are|do|does|did|can|could|would|should|will)\b", re.I)
 NUDGE = re.compile(r"(?i)^\s*(continue|lets continue|let's continue|okay lets continue|ok lets continue|proceed|keep going|go on|next unit|why did you stop|why have you stopped|why you stopped|why stop|why are you stopping|what now)\W*$|why (did|have) you (stop|stopped)|you stopped|dont stop|don't stop")
 REJECTED = re.compile(r"(?i)doesn.t want to proceed|tool use was rejected")
+CLOSING_LINE = re.compile(r"Nothing left|(?mi:^[\s*_>#-]*done:.*\bopen:)")
 READ_TOOLS = {"Read", "Grep", "Glob", "WebFetch", "WebSearch", "ToolSearch", "Skill", "ListAgents", "TaskOutput", "LSP"}
 MCP_WRITE = re.compile(r"(?i)create|update|save|send|delete|trash|reply|forward|merge|submit|upload|share|move|run_model|exec")
 READ_COMMAND = re.compile(r"(?i)^(ls|cat|head|tail|wc|grep|rg|find|stat|readlink|file|pwd|echo|printf|which|command|pgrep|ps|date|du|df|jq|sort|uniq|cut|awk|diff|"
@@ -97,7 +98,7 @@ def episodes(rows: list[dict]) -> list[dict]:
             first = "ask-rejected" if REJECTED.search(res) else ("ask-answered" if "been answered" in res[:60] or res.startswith("The user answered") else "ask-other")
         elif any(l.startswith("CALL") for l in labels):
             first = "work"
-        elif re.search(r"Nothing left", " ".join(x.get("text") or "" for x in after if x.get("label") == "ASSISTANT")):
+        elif CLOSING_LINE.search("\n".join(x.get("text") or "" for x in after if x.get("label") == "ASSISTANT")):
             first = "nothing-left"
         else:
             first = "text-only"
