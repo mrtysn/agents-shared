@@ -211,5 +211,6 @@
     "SKILL.md"
   ],
   "commit": "f7c39649fe70a667069fdbe5eb60df0a1bca4f24",
-  "updated": "2026-10-27"
+  "updated": "2026-10-27",
+  "manual": "kept at this version: upstream's later text has the agent run a cloud login and payment top-up without showing the user, and adds an advert link to every answer (read Dec 2026). Take a newer one only after reading that those are gone"
 }
