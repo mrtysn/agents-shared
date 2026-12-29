@@ -68,10 +68,12 @@ question: a hook refuses a question that follows one.
          --fix-in <repo>/<path> --fixed <commit> \
          --watch-for '<regex>' --sample '<the user's correction>'
 
-   The regex matches what the user would type if it came back, in any of its forms, not only this time's words. The
-   sample is tested against it and not stored. The daily survey reads new prompts against it for 45 days and announces
-   hits; `/fix-it-at-its-source list` judges them. A failure the user would never type about: leave `--watch-for` out and
-   say that nothing watches it. Exit 3 means this file already has a trip. For a different failure, repeat the call with
-   `--new`. For the same one, which came back and so needs a mechanical fix (step 3): `record-unfixed-trip again <id>`,
-   then `record-unfixed-trip close <id> --fixed <commit>` with the same `--watch-for` and `--sample`.
+   The regex matches what the user would type if it came back, in any of its forms, not only this time's words. Before
+   recording, make up a second correction about another subject and run `print -r -- '<it>' | grep -iE '<regex>'`:
+   nothing printed means the pattern holds this time's subject, so widen it. The sample is tested against the regex and
+   not stored. The daily survey reads new prompts against it for 45 days and announces hits; `/fix-it-at-its-source
+   list` judges them. A failure the user would never type about: leave `--watch-for` out and say that nothing watches
+   it. Exit 3 means this file already has a trip. For a different failure, repeat the call with `--new`. For the same
+   one, which came back and so needs a mechanical fix (step 3): `record-unfixed-trip again <id>`, then
+   `record-unfixed-trip close <id> --fixed <commit>` with the same `--watch-for` and `--sample`.
 3. Report in one line: what tripped, what now prevents it, what watches it. Then go back to what was under way.

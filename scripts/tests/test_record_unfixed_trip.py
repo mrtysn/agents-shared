@@ -53,6 +53,7 @@ class RecordUnfixedTrip(unittest.TestCase):
         second = self.record()
         self.assertEqual(second.returncode, 3)
         self.assertIn("#1", second.stderr)
+        self.assertIn("then `close <id> --fixed", second.stderr)
         self.assertEqual(self.record("repo/hooks/a.sh", "--new").stdout, "recorded #2\n")
 
     def test_again_counts_and_reopens_a_fixed_trip(self):

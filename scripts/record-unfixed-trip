@@ -4,8 +4,9 @@
 record-unfixed-trip: the list behind claude/rules/fix-what-tripped-you-at-its-source.md.
 
 A trip is what slowed an agent down: a wrong refusal, a flaky check, a stale doc. One fixed
-during the task is never recorded. /fix-it-at-its-source list works through the open ones,
-and jobs/rule-failure-survey counts them each morning.
+during the task is recorded only to watch it for a return (`record --fixed`).
+/fix-it-at-its-source list works through the open ones, and jobs/rule-failure-survey counts them
+each morning.
 
 A fixed trip can hold a watch: regexes for what the user would type if it came back. `recheck`,
 which the survey runs first, reads the prompts typed since the fix against it and notes each match
@@ -256,7 +257,8 @@ def main(argv):
             same = [t for t in trips.values() if t["fix_in"] == values["fix_in"] and t["state"] != "dropped"]
             if same and not args.new:
                 print("Not recorded: %s already has the trips below. The same one: "
-                      "`record-unfixed-trip again <id>`. A different one: repeat the call with --new.\n" % values["fix_in"],
+                      "`record-unfixed-trip again <id>` (fixed already: then `close <id> --fixed <commit>`). "
+                      "A different one: repeat the call with --new.\n" % values["fix_in"],
                       file=sys.stderr)
                 print("\n\n".join(show(t) for t in same), file=sys.stderr)
                 return 3
