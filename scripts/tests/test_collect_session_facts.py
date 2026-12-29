@@ -4,6 +4,7 @@
 import datetime
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -115,12 +116,12 @@ class Case(unittest.TestCase):
         path.chmod(0o755)
         self.env["SESSION_SHELLS_LISTER"] = str(path)
 
-    def run_script(self, *args, transcript=True, write=True):
+    def run_script(self, *args, transcript=True, write=True, cwd=None):
         if write:
             self.t.write()
         extra = ["--transcript", str(self.t.path)] if transcript else []
         done = subprocess.run([sys.executable, str(SCRIPT), *extra, *args], env=self.env, capture_output=True, text=True,
-                              timeout=30)
+                              timeout=30, cwd=cwd)
         self.assertEqual(done.returncode, 0, done.stderr)
         return done.stdout
 
@@ -575,6 +576,21 @@ class ModeTests(Case):
         self.t.spawn("a9")
         self.env.update(CLAUDE_CODE_SESSION_ID="s9", CLAUDE_CONFIG_DIR=str(self.tmp / "cfg"), HOME=str(self.tmp))
         self.assertIn("agent a9", self.run_script(transcript=False))
+
+    def test_the_working_folder_names_the_transcript_where_listing_finds_nothing(self):
+        """A sandbox can refuse to list ~/.claude/projects and still open a file in it."""
+        work = self.tmp / "my.work" / "sub"
+        work.mkdir(parents=True)
+        projects = self.tmp / "cfg" / "projects"
+        folder = projects / re.sub(r"[^A-Za-z0-9]", "-", str(work.parent))
+        folder.mkdir(parents=True)
+        self.t.path = folder / "s9.jsonl"
+        self.t.spawn("a9")
+        self.t.write()
+        self.env.update(CLAUDE_CODE_SESSION_ID="s9", CLAUDE_CONFIG_DIR=str(self.tmp / "cfg"), HOME=str(self.tmp))
+        projects.chmod(0o311)
+        self.addCleanup(projects.chmod, 0o755)
+        self.assertIn("agent a9", self.run_script(transcript=False, write=False, cwd=work))
 
     def test_pending_work_wrapper(self):
         self.t.spawn("a1")

@@ -743,7 +743,17 @@ def public(block):
 
 
 def find_transcript(session_id):
-    found = [p for cfg in config_dirs() for p in glob.glob(f"{cfg}/projects/*/{session_id}.jsonl")]
+    """The working folder's own project (or a parent's: the shell may have moved down) is opened by name first:
+    a sandbox can refuse to list the projects folder and still open a file in it."""
+    folders = dict.fromkeys([*config_dirs(), os.path.expanduser("~/.claude")])
+    here = Path.cwd()
+    for folder in (here, *here.parents):
+        slug = re.sub(r"[^A-Za-z0-9]", "-", str(folder))
+        found = [p for cfg in folders for p in [f"{cfg}/projects/{slug}/{session_id}.jsonl"] if os.path.isfile(p)]
+        if found:
+            break
+    else:
+        found = [p for cfg in folders for p in glob.glob(f"{cfg}/projects/*/{session_id}.jsonl")]
     return max(found, key=os.path.getmtime) if found else None
 
 
