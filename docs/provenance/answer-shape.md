@@ -11,8 +11,7 @@ of them retracted the following turn, three rounds of pushback, and finally a
 The fourth, *verify before excluding*, came on 2026-11-12 while pricing earbuds across
 Turkish shops. A music shop was written off as selling no earbuds after one search for
 AirPods and a read of a page that had not finished loading. Its menu had a consumer
-headphone category, and it stocked two of the Marshall models being priced. The user:
-"zuhal sells a lot of goodies. learn to read it!!!" A
+headphone category, and it stocked two of the Marshall models being priced. A
 pattern-discovery run found no earlier instance in the logs from 2026-09-11 on, and no
 rule covered a claim that a source lacks something. The fix is that paragraph, plus a
 line in the search-turkish-shops skill.
