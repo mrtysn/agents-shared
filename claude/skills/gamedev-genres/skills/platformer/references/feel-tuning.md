@@ -1,8 +1,19 @@
 # Platformer feel tuning (depth)
 
-Deeper detail behind the controller in `SKILL.md`. All snippets are engine-neutral
-pseudocode; the math is standard kinematics and ports to any engine. Tune by *outcome*
-(tiles of height, seconds to apex), then read off the physics values.
+Depth behind `SKILL.md`. Engine-neutral pseudocode; the math is standard kinematics. Tune by
+outcome (tiles of height, seconds to apex), then read off the physics values with
+`scripts/jump_tuner.py`.
+
+Contents:
+1. Deriving jump physics and the half-step integrator
+2. Variable jump height: the hold (sustain) model
+3. Apex hang and fast-fall
+4. Corner correction
+5. One-way platforms and drop-through
+6. Moving platforms per engine
+7. Camera follow (pointer)
+8. Teaching and pacing
+9. Wall slide and wall jump
 
 ## 1. Deriving jump physics
 
@@ -38,21 +49,31 @@ position.y += velocity.y * dt       # or move_and_slide() / CharacterController.
 velocity.y += 0.5 * g * dt
 ```
 
-## 2. Full feel knob reference
+## 2. Variable jump height: the hold (sustain) model
 
-| Knob | What it changes | Typical range | Notes |
-|------|-----------------|---------------|-------|
-| Jump height | vertical reach | 2–5 tiles | Keep below the player's *commit* comfort. |
-| Time to apex | weight/snappiness | 0.25–0.45 s | Lower = snappier, "tighter". |
-| Fall multiplier | floatiness on descent | 1.3–2.2× | The single biggest "feel" lever. |
-| Coyote time | post-ledge grace | 0.05–0.15 s | ~3–9 frames at 60 Hz. |
-| Jump buffer | pre-land grace | 0.08–0.18 s | Forgive early presses. |
-| Variable-jump cut | tap vs hold height | ×0.3–0.6 of vy | Cut only while rising. |
-| Apex hang | air control at top | ×0.4–0.6 g near apex | Define apex as `|vy| < hang_threshold`. |
-| Max fall speed | terminal velocity | clamp | Prevents tunneling and runaway speed. |
-| Ground accel | time to top speed | 0.03–0.12 s | Instant = arcadey; longer = momentum. |
-| Air control | steering mid-jump | 0.5–1.0× ground | <1 gives committed arcs. |
-| Coyote-after-jump lockout | prevents double jumps | consume timers | Zero both timers on jump. |
+The release cut in `SKILL.md` is the default. Precision platformers (Celeste is the usual
+reference) instead hold the launch speed while the button is held, for a capped time, and end
+the hold on release or on a ceiling hit. Tap height then comes from gravity alone, so it stays
+small (about 25% of a full jump with Celeste's numbers) and the full height depends on the hold
+time as much as on gravity.
+
+```python
+# On jump: start the hold.
+velocity.y = -LAUNCH_SPEED
+hold_ticks = round(HOLD_TIME * TICK_RATE)        # Celeste: 0.2 s
+
+# Every tick, after applying gravity:
+if hold_ticks > 0:
+    if jump_held and not hit_ceiling:
+        velocity.y = min(velocity.y, -LAUNCH_SPEED)  # keep rising at launch speed
+        hold_ticks -= 1
+    else:
+        hold_ticks = 0                           # release or bonk ends the hold for good
+```
+
+With this model, full height = `LAUNCH_SPEED * HOLD_TIME` plus the free rise
+`LAUNCH_SPEED^2 / (2g)` (less with apex hang), so `jump_tuner.py`'s height-and-time solution
+does not apply directly. Tune hold time for full height and gravity for tap height.
 
 ## 3. Apex hang and fast-fall
 
@@ -97,7 +118,8 @@ The same idea on landing edges (a few px of "ledge grab"/snap) makes platforms f
 - Mark the platform's collision as one-directional (solid only when the player is above and
   moving down). Engines expose this directly — do not hand-roll it (Godot
   `CollisionShape2D.one_way_collision`, Unity `PlatformEffector2D` **Use One Way**, Phaser Arcade
-  `body.checkCollision.down = false` on the platform).
+  `body.checkCollision.down`, `.left` and `.right` set to false on the platform, or its sides still
+  block).
 - **Drop-through:** when the player holds Down + Jump on a one-way platform, disable that
   collision for ~0.1–0.2 s (or until the player's top passes below the platform), then re-enable.
   In Godot, clear the platform's layer from the player's `collision_mask` for that window rather
@@ -118,16 +140,12 @@ The same idea on landing edges (a few px of "ledge grab"/snap) makes platforms f
   moving (`body.friction`, default `(1, 0)`); a static body does not. Unity's
   `CharacterController` does not carry riders; add the delta yourself.
 
-## 7. Camera follow
+## 7. Camera follow (pointer)
 
-- **Deadzone:** a rectangle the player can move within before the camera reacts; stops jitter.
-- **Look-ahead:** offset the camera target in the direction of motion / facing so the player
-  sees what's coming. Lerp the offset; don't snap it.
-- **Smoothing:** move the camera toward its target with an exponential `lerp(cam, target,
-  1 - exp(-k*dt))` rather than a fixed fraction, so it is frame-rate independent.
-- **Clamp:** keep the camera rect inside the level bounds so you never show out-of-level space.
-- **Vertical care:** lock or slow vertical follow during normal jumps; only follow Y on large
-  height changes (falling into a pit, climbing) to avoid bobbing on every hop.
+Platformer cameras need a deadzone, look-ahead in the facing direction, frame-rate
+independent smoothing and level-bounds clamping, with vertical follow locked or slowed during
+ordinary hops. The `camera-systems` skill owns that code; load it rather than rebuilding it
+here.
 
 ## 8. Teaching and pacing (hand-off to `level-design`)
 
@@ -136,3 +154,96 @@ The same idea on landing edges (a few px of "ledge grab"/snap) makes platforms f
 - Place the first instance of any lethal hazard where failure is cheap (near a checkpoint,
   no long re-traversal).
 - Keep checkpoint-to-checkpoint segments short early, longer later; respawn must be instant.
+
+## 9. Wall slide and wall jump
+
+Treat wall traversal as part of the existing jump resolver, not a second independent jump
+script. Use fixed physics ticks and latched input edges. The following is engine-neutral
+pseudocode for static, vertical walls with positive Y downward; names are controller state,
+not engine APIs. Bind contact detection to the project's collision system. Distinguish walls
+from floors/ceilings using contact normals, and use contacts from the latest completed physics
+step or an explicit probe. Collision flags may disappear when the player stops pushing.
+
+Remember the last valid wall side (`-1` left, `+1` right) for a short **wall-coyote** window.
+Do not use the remembered contact to apply slide friction after the player has left the wall.
+For a narrow passage with both sides touching, pick one side deterministically, such as the
+side the player presses toward. Clear wall state on respawn, teleport, and scene changes.
+
+| Knob | Starting experiment, not a universal default |
+|------|---------------------------------------------|
+| Wall-coyote window | 0.08–0.12 s |
+| Wall jump height | about 0.8 × ground jump height |
+| Horizontal kick speed | about 1.25 × run speed |
+| Steering lock after kick | 0.10–0.15 s |
+| Slide max fall speed | about 0.2 × normal terminal speed |
+| Refresh air jumps on wall contact | explicit boolean; false preserves limited midair jumps |
+
+Derive upward kick speed from height: `-sqrt(2 * rise_gravity * WALL_JUMP_HEIGHT)`.
+Tune these values in the level's world units. Refreshing air jumps on each wall contact
+enables longer climbing routes; not refreshing them makes the existing air-jump budget matter.
+In this example a wall jump itself does **not** spend an air jump.
+
+```python
+# At each fixed tick, before moving. side is current contact; 0 means no wall.
+# Grace windows are tick stamps as in SKILL.md Pattern 1 (X_TICKS = round(X * TICK_RATE));
+# stamps start at NEVER and, with air_jumps_left, persist between ticks.
+tick += 1
+steering = tick > steer_lock_until
+if jump_pressed_this_tick:
+    last_press_tick = tick
+if on_floor:
+    last_ground_tick = tick
+    air_jumps_left = MAX_AIR_JUMPS
+    last_wall_tick = NEVER
+elif side != 0 and steering:
+    wall_side = side
+    last_wall_tick = tick
+    if REFRESH_AIR_JUMPS_ON_WALL:
+        air_jumps_left = MAX_AIR_JUMPS
+
+# Run normal horizontal steering only when steering is true.
+# After steering, remove only velocity INTO a current wall; retain velocity away.
+if side != 0 and velocity.x * side > 0:
+    velocity.x = 0
+
+jumped = False
+if tick - last_press_tick <= BUFFER_TICKS:
+    if on_floor or tick - last_ground_tick <= COYOTE_TICKS:        # ground/coyote wins
+        velocity.y = jump_velocity
+        jumped = True
+    elif tick - last_wall_tick <= WALL_COYOTE_TICKS and steering:  # then wall, remembered side
+        velocity.x = -wall_side * WALL_KICK_SPEED
+        velocity.y = -sqrt(2 * rise_gravity * WALL_JUMP_HEIGHT)
+        steer_lock_until = tick + WALL_STEER_LOCK_TICKS
+        jumped = True
+    elif air_jumps_left > 0:                  # finally air jump
+        velocity.y = air_jump_velocity
+        air_jumps_left -= 1
+        jumped = True
+if jumped:
+    last_press_tick = last_ground_tick = last_wall_tick = NEVER    # consume the press once
+
+# Apply the existing variable-height/gravity rules once, then cap wall descent.
+# Keep the cap after gravity so gravity does not immediately exceed it.
+if not on_floor and side != 0 and velocity.y > 0 and input_x * side > 0:
+    velocity.y = min(velocity.y, WALL_SLIDE_MAX_FALL)
+# Move/collide once; refresh contacts for the next tick.
+```
+
+The lock prevents normal steering from cancelling the kick on its first frames. It also
+prevents the previous contact from immediately refreshing wall grace. Collision response still
+applies while locked. Landing restores the normal ground/air-jump state; clear stale grounded
+flags through the normal physics update after a jump. If a game forbids repeated jumps from
+the same wall until landing or reaching another wall, track wall identity separately.
+
+Test both left and right walls: ground jump beside a wall; jump one tick after losing wall
+contact; hold toward the wall through a kick; release direction while falling; double jump
+before/after wall contact under both refresh policies; one press with every jump eligible.
+Only one branch may fire per press. A weak kick usually means steering overwrote its X
+velocity; an unexplained launch after leaving a wall often means stored into-wall velocity
+was never removed. A slide while rising or away from a wall means the cap predicate is too broad.
+
+For an example of contact-query semantics, the primary
+[Godot CharacterBody2D reference](https://docs.godotengine.org/en/stable/classes/class_characterbody2d.html)
+documents wall normals and contact flags from the last movement call. Verify equivalent
+semantics against the actual engine/version before translating this pseudocode.
