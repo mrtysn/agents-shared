@@ -17,8 +17,9 @@ pattern-discovery run found no earlier instance in the logs from 2026-09-11 on, 
 rule covered a claim that a source lacks something. The fix is that paragraph, plus a
 line in the search-turkish-shops skill.
 
-## say-it-simpler (2026-12-29)
+## Say what it means for the reader, and say-it-simpler (2026-12-29)
 
+The new section of the rule asks of the first answer what the rewrite was asked for.
 [say-it-simpler](../../claude/skills/say-it-simpler/SKILL.md) was read from two Macs' transcripts, where the reader
 asked for a simpler or higher-level answer about twice a day: the rewrites they accepted gave the answer first and then
 a short plain map; the ones that drew another ask kept the first reply's outline, answered a question they had not
