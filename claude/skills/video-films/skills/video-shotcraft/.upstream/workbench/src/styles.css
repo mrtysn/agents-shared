@@ -145,6 +145,7 @@ body {
 .lib-foot {
   padding: 10px 14px; font-size: 11px; border-top: 1px solid var(--line); line-height: 1.6;
 }
+.lib-foot a { color: var(--accent); }
 
 /* 分类标题：纯文字行，无框 */
 .lib-cat-toggle {
@@ -365,6 +366,15 @@ body {
 }
 .trim-l::after { left: 3px; }
 .trim-r::after { right: 3px; }
+
+.cut-marker {
+  position: absolute; top: 1px; z-index: 3; transform: translateX(-50%);
+  display: grid; place-items: center; width: 19px; height: 17px; padding: 0;
+  border: 1px solid #63636f; border-radius: 4px;
+  background: #292930; color: #f3f3f8; font-family: inherit; font-size: 11px; line-height: 1; cursor: pointer;
+}
+.cut-marker:hover, .cut-marker:focus-visible { border-color: #fff; }
+.cut-marker.active { background: #0b5eb5; border-color: #459eff; color: #fff; }
 
 /* 播放头（Apple 系统红） */
 .playhead {

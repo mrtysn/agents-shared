@@ -8,9 +8,11 @@
 
 # video-shotcraft
 
-**English** | [中文](README_CN.md) | [日本語](README_JA.md) | [Русский](README_RU.md)
+<a href="#support"><img src="https://img.shields.io/badge/%E2%98%95%20Support%20author-16803C?style=for-the-badge" alt="☕ Support author" height="32"></a>
 
-[![Gallery](https://img.shields.io/badge/Gallery-live%20previews-d3923c)](https://vincentwei1021.github.io/video-shotcraft/)
+**English** | [中文](README_CN.md) | [繁體中文](README_TW.md) | [日本語](README_JA.md) | [Русский](README_RU.md) | [Türkçe](README_TR.md) | [العربية](README_AR.md)
+
+[![Gallery](https://img.shields.io/badge/Gallery-live%20previews-d3923c)](https://vincentwei1021.github.io/video-shotcraft/) <a href="#wechat-community"><img src="https://img.shields.io/badge/WeChat%20community-07C160?style=flat&amp;logo=wechat&amp;logoColor=white" alt="WeChat community" height="20"></a>
 [![Showcase](https://img.shields.io/badge/Showcase-community%20videos-7c3aed)](https://vincentwei1021.github.io/video-shotcraft/showcase.html)
 
 [![GitHub stars](https://img.shields.io/github/stars/Vincentwei1021/video-shotcraft)](https://github.com/Vincentwei1021/video-shotcraft/stargazers)
@@ -61,22 +63,23 @@ sharp, on-brand and fully editable.
 <table>
 <tr>
 <td align="center" valign="middle" width="25%">
-  <a href="https://go.apimart.ai/tw-video-shotcraft"><img src="./assets/readme/sponsors/apimart.png" width="200" alt="APIMart logo"></a><br>
-  <a href="https://go.apimart.ai/tw-video-shotcraft"><b>APIMart</b></a>
+  <a href="https://hiapi.ai/invite/shotcraft?utm_source=github&amp;utm_medium=sponsor&amp;utm_campaign=video-shotcraft&amp;utm_content=readme_en"><picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/sponsors/hiapi-logo-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="./assets/readme/sponsors/hiapi-logo-light.svg">
+    <img src="./assets/readme/sponsors/hiapi-logo-light.svg" width="180" alt="HiAPI logo">
+  </picture></a><br>
+  <a href="https://hiapi.ai/invite/shotcraft?utm_source=github&amp;utm_medium=sponsor&amp;utm_campaign=video-shotcraft&amp;utm_content=readme_en"><b>HiAPI</b></a>
 </td>
 <td>
-  <p>Thanks to APIMart for sponsoring this project! APIMart is a low-cost API platform for AI image &amp; video generation — GPT-Image-2 from $0.006/image, 160+ images per dollar. One async API covers both image and video: submit a task, get an ID, fetch results via polling or callback. Batch tens of thousands of images without timeouts, switch models without changing code. Pay-as-you-go with no monthly fee — <a href="https://go.apimart.ai/tw-video-shotcraft">sign up here</a> to get started.</p>
-</td>
-</tr>
-<tr>
-<td align="center" valign="middle" width="25%">
-  <a href="https://www.packyapi.ai/register?aff=l9IZ"><img src="./assets/readme/sponsors/packycode.png" width="200" alt="PackyCode logo"></a><br>
-  <a href="https://www.packyapi.ai/register?aff=l9IZ"><b>PackyCode</b></a>
-</td>
-<td>
-  <p>Access leading AI models through PackyCode with one API endpoint and one API key. Enjoy fast, reliable access with automatic failover and dedicated high-speed routes for Codex and Claude Code.</p>
-  <p>Get started with $1 in free credits, a discount on your first top-up, and savings of up to 80% on eligible routes. Pay in RMB with no currency conversion markups or extra top-up fees.</p>
-  <p><a href="https://www.packyapi.ai/register?aff=l9IZ">Get started with PackyCode →</a></p>
+  <p><b>HiAPI | Images, B-roll, Voiceover, Music &amp; SFX for Your Promo, All on One API Key</b></p>
+  <p>video-shotcraft handles the shots and motion. HiAPI supplies whatever else your promo is missing. Connect HiAPI's <b>hosted MCP</b> (<code>https://mcp.hiapi.sh/mcp</code>) to Claude Code or Codex and generate assets as you go, with no separate accounts for image, video and audio tools.</p>
+  <p>🖼️ <b>Images &amp; backgrounds</b>: Seedream 5.5 (from &#36;0.0156/img), Nano Banana 3 (from &#36;0.0286/img), GPT Image 2.6<br>
+  🎬 <b>B-roll</b>: Seedance 2.0-mini (from &#36;0.0177/s), Kling 4.5 (from &#36;0.0631/s), Veo 3.1<br>
+  🎙️ <b>Voiceover &amp; SFX</b>: ElevenLabs (sound effects &#36;0.0029/s)<br>
+  🎵 <b>Music</b>: MiniMax Music 3 (about &#36;0.16 per minute)</p>
+  <p>150+ models on one balance. Pay as you go, no monthly fee, and <b>failed tasks are refunded automatically</b>.</p>
+  <p>🎁 <b>video-shotcraft exclusive</b>: sign up via <a href="https://hiapi.ai/invite/shotcraft?utm_source=github&amp;utm_medium=sponsor&amp;utm_campaign=video-shotcraft&amp;utm_content=readme_en">this link</a> for <b>200 free credits</b>, plus an <b>extra 5% on your first top-up</b> (the extra part is capped at &#36;5), on top of HiAPI's standard bonus of up to 12%.</p>
+  <p><a href="https://hiapi.ai/invite/shotcraft?utm_source=github&amp;utm_medium=sponsor&amp;utm_campaign=video-shotcraft&amp;utm_content=readme_en">Try HiAPI →</a></p>
 </td>
 </tr>
 <tr>
@@ -181,7 +184,7 @@ drag in any of the 150 library shots, then export with Remotion. Preview and ren
 | JianYing draft | Optional: an editable JianYing (CapCut CN) project with per-shot clips, captions and audio tracks |
 | Social publishing | Optional, when you ask: publish the finished film via Upload-Post to TikTok, Instagram, YouTube, LinkedIn, X and more. Confirm caption and platforms, then dry-run before posting ([guide](references/publish-upload-post.md)) |
 
-Also in the box: reusable Remotion components (2.5D page camera, captions, flash cuts, digit rolls), 149 SFX and
+Also in the box: reusable Remotion components (2.5D page camera, captions, flash cuts, digit rolls), Freesound SFX search/download tools and
 5 BGM tracks, page-capture scripts, and the production method itself (capture, visual direction, storyboarding,
 sound design, beat sync, final QA) in [references/](references/pipeline.md).
 
@@ -232,6 +235,7 @@ video-shotcraft/
 │   ├── aesthetic-rules.md   # Visual QA criteria
 │   ├── music-beat-sync.md   # BGM analysis and beat-sync methodology
 │   ├── sound-design.md      # Sound-design guidance and examples
+│   ├── sfx-sourcing.md      # Freesound search, download, analysis and credits
 │   ├── jianying-export.md   # JianYing (CapCut CN) project-export guide
 │   ├── publish-upload-post.md # Optional social publishing (Upload-Post API)
 │   └── workbench.md         # Motion workbench: manifest contract + editability rules
@@ -243,10 +247,9 @@ video-shotcraft/
 ├── workbench/               # Post-delivery motion workbench (Vite + Remotion Player)
 └── assets/
     ├── lib/                 # Reusable Remotion components
-    ├── scripts/             # Page-asset capture scripts
-    └── audio/               # Audio assets
-        ├── bgm/             # 5 BGM options
-        └── sfx/<category>/  # 149 SFX across 16 scene categories
+    ├── scripts/             # Page capture + Freesound CLI and offline tests
+    └── audio/
+        └── bgm/             # 5 BGM options; SFX downloaded per project
 ```
 
 For the full workflow see [SKILL.md](SKILL.md), the [production pipeline](references/pipeline.md) and the
@@ -256,10 +259,13 @@ For the full workflow see [SKILL.md](SKILL.md), the [production pipeline](refere
 
 ## Audio and assets
 
-SFX are organized into 16 scene and material categories (`transition` `impact` `riser` `camera` `ui` `text`
-`paper` `film` `light` `data` `scifi` `mech` `glass` `fluid` `crowd` `counter`): pick the category first, then
-the timbre. See [sound-design.md](references/sound-design.md) for the index and per-file usage, and
-[ATTRIBUTION.md](assets/audio/ATTRIBUTION.md) for sources and licenses.
+SFX come directly from [Freesound](https://freesound.org), downloaded into each video's project.
+The shared SFX library has been removed. The [sourcing guide](references/sfx-sourcing.md) covers search,
+CC0 / CC BY filtering, MP3 preview downloads, measurements and source/credit manifests. The Python CLI
+uses the standard library; downloading and analysis require FFmpeg. No API key is needed.
+[Sound design](references/sound-design.md) covers timing and mixing. The template retains its fixed
+historical audio for playback and regression checks; new product videos source their SFX from Freesound.
+BGM options remain in `assets/audio/bgm/`.
 
 Product screenshots bundled with the template are demonstration assets. Replace them with screenshots of your
 product before publishing, and check whether any product, customer or personal data needs to be anonymized.
@@ -267,7 +273,8 @@ product before publishing, and check whether any product, customer or personal d
 ## License
 
 - Code and docs: [Apache-2.0](LICENSE).
-- Audio under `assets/audio/`: each file under its own license, see [ATTRIBUTION.md](assets/audio/ATTRIBUTION.md).
+- Freesound audio: each file under its recorded license; retain the project manifest and publish required CC BY credits.
+- BGM: see [ATTRIBUTION.md](assets/audio/ATTRIBUTION.md). Historical template audio: see [template credits](template/public/audio/ATTRIBUTION.md).
 - [Remotion](https://www.remotion.dev/) has its own
   [license](https://github.com/remotion-dev/remotion/blob/main/LICENSE.md): free for individuals and small
   teams, companies may need a paid license.
@@ -280,10 +287,31 @@ Loom**. The cards document techniques (timing, easing, choreography) re-implemen
 artwork or brand assets from these films are included. All trademarks belong to their owners, and none of these
 companies are affiliated with or endorse this project.
 
+The Freesound sourcing workflow was inspired by **[vibe-motion/sound](https://github.com/vibe-motion/sound)**.
+Thanks to its authors for sharing the approach of selecting sounds by source descriptions, duration,
+download counts, rating counts and licenses. Video Shotcraft's search/download CLI is independently implemented.
+
 Thanks also to **[Remotion](https://www.remotion.dev/)**, which powers every demo and template here;
-**[Mixkit](https://mixkit.co/)**, the source of the bundled SFX and music under its free license; the game-feel
+**[Freesound](https://freesound.org)** and its contributors for project SFX;
+**[Mixkit](https://mixkit.co/)** for BGM and historical template audio; the game-feel
 and animation communities whose published principles inform several cards; and **Claude Code**, with which this
 library was built, iterated and QA'd using the same workflow the skill teaches.
+
+<a id="support"></a>
+
+## ☕ Support this project
+
+If this project helped you, you're welcome to buy me a coffee and support its continued development and maintenance.
+
+<a href="https://ko-fi.com/vincentwei"><img src="https://storage.ko-fi.com/cdn/kofi2.png?v=6" alt="Buy me a coffee on Ko-fi" height="40"></a>
+
+One-time tip on Ko-fi with a card or PayPal. In mainland China? Use WeChat below:
+
+<img src="assets/wechat-sponsor.jpg" alt="WeChat sponsorship QR code" width="280">
+
+Scan with WeChat; any amount is appreciated. On a phone, save the image and select it from your album in WeChat's Scan feature.
+
+Sponsorship is entirely optional. Stars, feedback, and sharing are just as welcome. Sponsorship does not change this project's license terms.
 
 ## Follow me
 
@@ -302,3 +330,15 @@ library was built, iterated and QA'd using the same workflow the skill teaches.
     <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=Vincentwei1021/video-shotcraft&type=date&legend=top-left&sealed_token=DQ8_yn0k8in6tP80CRd9Ghuk1fcdEW7poFh9ticGB3wMNO-E_i6g51sUiQWCAQYP0u0bjRweuIfGoRS8FnrIz86oFp1lcl5zu2vrEJrQOoNvwdUSwmm8XNPkAiln1o-EBAX0uU8k6ReIlSRufGLqpoxsWshMSZ9mmok6ox5XXIUO77b7zOgp2yRIH6yR" />
   </picture>
 </a>
+
+<a id="wechat-community"></a>
+
+## 💬 WeChat community
+
+To join Vincent’s AI community, scan the QR code below with WeChat and add “宇宙常数” as a contact. This account will then invite you to the group to chat about AI applications, coding, and video creation.
+
+<a href="assets/wechat-group.png?v=contact-eb806142-v2"><img src="assets/wechat-group.png?v=contact-eb806142-v2" alt="WeChat QR code to add 宇宙常数 as a contact" width="400"></a>
+
+This QR code adds a contact; it does not join the group directly. On a phone, save the image, then open WeChat’s Scan feature and select it from your album.
+
+If you have trouble adding the contact or joining the group, [contact Vincent on X](https://x.com/VincentWei93).

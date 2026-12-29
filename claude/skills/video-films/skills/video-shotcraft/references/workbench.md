@@ -85,7 +85,9 @@ demo 里的场景常量（`CONFIG` / 顶部 `const`）照这个模式提成 `DEF
 后出现的组加 `~2` 后缀并在控制台警告——请给单元换 id 或写显式 `cardId`，别依赖后缀。
 
 **素材路径**：`sfx[].src` 等一律相对工程 `public/`（工作台把工程 `public/*` 链接进自己的
-`public/`）。字幕/字卡文案里的 `*词*` 记法是 Ink Press 字卡的强调词 DSL（`parseWords`），
+`public/`；Windows 目录用 junction，文件链接报 `EPERM` 时复制接入并记录归属）。切换工程只删除
+未被修改或替换的托管副本，保留用户真实文件；同名冲突会报错。复制后的源文件更新需重新运行
+`open.mjs <工程目录>`。字幕/字卡文案里的 `*词*` 记法是 Ink Press 字卡的强调词 DSL（`parseWords`），
 其他工程可以自定 DSL，只要 props 是字符串/数字/布尔就能进属性面板。
 
 ## 3. 制作新片时怎么写镜头（让它"未来可编辑"）
@@ -131,6 +133,10 @@ demo 全部 schema 为空（时间/图层可编辑，属性不可编辑）——
 - **导出成片**：顶栏「导出成片」→ dev server 内起 Remotion CLI 渲当前工程（`workbench/exports/`）。
   渲染前会把 `public/` 解引用同步到 `.render-public/`（Remotion 静态服务器拒绝服务符号链接）。
   `remotion.config.ts` 与 template 同口径：jpeg 帧、ANGLE GL、并发 4。
+  导出 API 的错误格式为 `{ error: { code, details? } }`；失败任务的轮询结果也包含 `error`。
+  `code` 为 `alreadyRunning`、`invalidProject`、`syncFailed`、`spawnFailed`、`notFound` 或
+  `renderFailed`（见 `workbench/src/export-errors.ts`）。客户端按当前 English / 中文 / Русский / Português (Brasil)
+  翻译提示，保留原始技术详情；`lastLine` / `logTail` 仍为原始渲染日志。
 - **Remotion Studio**：`cd workbench && npm run studio`——`Main`（贴工程 JSON）、`ProjImported`
   （刚导入的成片）、`ProjOriginal`（原合成）+ 每张卡一个合成（schema 自动转 Zod，官方 Inspector 调参）。
 - **无损校验**：`npm run parity -- --frames 150,240,470,1000` 渲 `ProjImported` 与 `ProjOriginal`
@@ -139,6 +145,11 @@ demo 全部 schema 为空（时间/图层可编辑，属性不可编辑）——
 
 ## 6. 已知边界
 
+- **接缝转场**与成片清单里可独立拖动的转场卡是两种东西。接缝上的「＋」作用于
+  同轨精确相接的两个视觉片段，支持叠黑、叠白、黑场擦除；不跨轨、不作用于有空隙或有重叠冲突的剪点。
+  转场分摊在剪点两侧，每侧最多占用对应片段的一半（至少 2 帧），不需要额外素材、也不改音频。
+  只处理这两个片段的画面，保留透明度与变换，不会盖住下层轨道。
+  两个片段移开后转场暂停，相同一对重新首尾相接时恢复；工程 JSON 和撤销记录会保存关系。
 - 同轨允许 clip 重叠（层级用多轨表达）；变速为匀速重映射（无曲线变速）。
 - 卡片库（demo / 原生卡）按 30fps 编排（`CARD_FPS`），成片单元卡按成片清单的 fps（`CardDef.sourceFps`）；
   工程 fps 不同时，拖卡上轨按 `clipDefaultsFor` 换算时长并反向变速，播放速度不变；媒体卡
