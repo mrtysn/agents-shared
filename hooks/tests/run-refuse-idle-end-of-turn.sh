@@ -487,6 +487,12 @@ check "simpler after shell work that left a push undone"     block false "$(prom
 check "a build turn that loads the simpler skill itself"     block false "$(prompt 'build it')" "$(bash_call 1)" "$(simpler_skill)" "$(say $SIMPLE)"
 check "simpler that promises the next piece of work"         block false "$(prompt 'SIMPLER')" "$(simpler_skill)" "$(say 'The parser is in. Next, I will split the file.')"
 check "simpler typed as a command, then shell work"          block false "$(prompt $SIMPLER_CMD)" "$(bash_call 1)" "$(say $SIMPLE)"
+LATER_OFFER=$'The branch is ready.\n\nLater:\n- Want me to merge it now?'
+check "follow-up of a walk-through, an offer under Later"    block false "$(prompt $WALK)" "$(say $NONE_NOW)" "$(prompt 'and the merge')" "$(say $LATER_OFFER)"
+check "follow-up of a walk-through, an edit then nothing now" block false "$(prompt $WALK)" "$(say $NONE_NOW)" "$(prompt 'fix it')" "$(call toolu_e Edit '{"file_path":"/tmp/x"}')" "$(say $NONE_NOW)"
+check "follow-up of a walk-through, a write then nothing now" block false "$(prompt $WALK)" "$(say $NONE_NOW)" "$(prompt 'fix it')" "$(call toolu_e Write '{"file_path":"/tmp/x"}')" "$(say $NONE_NOW)"
+check "follow-up of a walk-through, a read then nothing now" pass  false "$(prompt $WALK)" "$(say $NONE_NOW)" "$(prompt 'and now')" "$(call toolu_r Read '{"file_path":"/tmp/x"}')" "$(say $NONE_NOW)"
+check "follow-up of a walk-through, a Later list, nothing now" pass false "$(prompt $WALK)" "$(say $NONE_NOW)" "$(prompt 'and later')" "$(say $LATER_ONLY)"
 
 # Real tails: cut the recorded transcript at the last line of the turn and run the hook on it.
 if [[ -r $REAL ]]; then

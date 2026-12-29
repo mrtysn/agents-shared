@@ -57,9 +57,10 @@
 #     ("1."), with no prose offer after it. Such steps are text on the user's screen, never a question
 #     (claude/rules/asking-for-decisions.md; 2026-11-27: a refusal here turned a walk-through into "Where are you?"
 #     questions with the steps folded inside). A bulleted report under the same heading is still judged. In such a
-#     list, and after a walk-through, the bullets under "Later:" are not read for offers either,
+#     list, and over a walk-through's "Nothing for you now:" line, the bullets under "Later:" are not read for offers,
 #   - a walk-through was asked anywhere in the session (the walk-me-through skill or command) and the last line is
-#     "Nothing for you now: <who or what it waits on>", bold or not, with no work of the agent's own named as undone,
+#     "Nothing for you now: <who or what it waits on>", bold or not, with no work of the agent's own named as undone and
+#     no Edit or Write in the turn,
 #   - say-it-simpler was loaded by a Skill call or typed this turn, the turn made no other call than Read, Grep or Glob,
 #     no prose offer is made and no work of the agent's own is named as next ("still open" is read as the subject's):
 #     the restatement ends the turn, also on "Left out: ...",
@@ -208,12 +209,15 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
     | (any($rows[];
          (((.label // "") | test("^USER")) and ((.text // "") | test("<command-name>/?walk-me-through<")))
          or (.group == "calls" and .tool == "Skill" and ((.input.skill // "") | tostring | test("walk-me-through"))))) as $walked
+    | ([ $text | split("\n")[] | select(test("\\S")) ] | last // "") as $lastLine
+    | ($walked and ($lastLine | test("^[\\s*_>#-]*nothing for you (right )?now[*_]*:[\\s*_]*\\S"; "i"))) as $nothingNow
     # The closing "Nothing left" line, the numbered items of a "Your steps:" list and the bullets under "Later:" in such
-    # a list or a walk-through are formats the rules ask for, never offers ("Nothing left: the question is answered",
+    # a list, or over the "Nothing for you now:" line of a walk-through, are formats the rules ask for, never offers
+    # ("Nothing left: the question is answered",
     # "3. Tell me when it is done", "- After the login: let me know when the page loads"). "If you want" offers
     # only in a sentence where the agent speaks of itself ("If you want, I can..."), not in a description ("the
     # slider is there if you want an offset"). 2026-12-06: 12 false offers made the agent re-send whole replies.
-    | ((if $walked or ($text | steplist) then ($unfenced | blanklater | lastpart) else $tail end)
+    | ((if $nothingNow or ($text | steplist) then ($unfenced | blanklater | lastpart) else $tail end)
        | gsub("(^|\\n)[ \\t*_>#-]*nothing (else |more )?(is )?left\\b[^\\n]*"; ""; "i")
        | if ($text | steplist) then gsub("(^|\\n)[ \\t]*[0-9]+[.)][^\\n]*"; "") else . end) as $scan
     | ([ $scan | match(offer; "gi") | .string ] | last
@@ -271,7 +275,6 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
              reduce ($r.text // "" | scan("<task-id>([^<]+)</task-id>") | .[0]) as $id (.; .[$id] = $i) end)) as $taskAt
     | ([ $workflows[] | select(($taskAt[.id] // -1) <= .i) ]
        | length) as $workflowsPending
-    | ([ $text | split("\n")[] | select(test("\\S")) ] | last // "") as $lastLine
     | (([ $turn[] | select(.label == "USER(queued)" and ((.text // "") | test("^\\s*/[A-Za-z]"))) ] | length > 0)
        or ([ $rows[] | select(.label == "USER(queued)" and (.text // "") == "" and .delivered == false) ] | length > 0)) as $slashQueued
     | if $slashQueued then "pass"
@@ -295,8 +298,8 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
       # Steps for the user end the turn.
       elif ($text | steplist) then "pass"
       # "Walk me through" with no step of theirs: the reply says so and what it waits on ("Nothing for you now: ...").
-      elif $walked and $ownwork != "" and ($lastLine | test("^[\\s*_>#-]*nothing for you (right )?now[*_]*:[\\s*_]*\\S"; "i"))
-           and ($tail | test($ownwork) | not) then "pass"
+      elif $nothingNow and $ownwork != "" and ($tail | test($ownwork) | not)
+           and ([ $turn[] | select(.group == "calls" and (.tool == "Edit" or .tool == "Write" or .tool == "NotebookEdit")) ] | length) == 0 then "pass"
       # say-it-simpler restates an earlier answer: the turn that loaded it, or was typed as it, ends on the restatement,
       # which may close on "Left out: ...". Only when the turn did nothing but load it and read: after shell work, an
       # edit or a launch it is an ordinary ending. Work of its own that the reply names as next still counts; "still
