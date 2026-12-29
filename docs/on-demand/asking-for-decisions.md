@@ -20,14 +20,18 @@ has not been communicated.
 
 - **Explain each option inside the option**, briefly — what it means and what
   follows from picking it. Not "A or B?" but one line of substance per choice.
-- **Lay the question text out in lines.** The topic on line 1, a blank line, one fact per
-  line (numbered when they are items), a blank line, then the question alone on the last
-  line. Line breaks render in the terminal, and a long paragraph with (1), (2), (3) inline is
-  the hard-to-read shape this replaces (the user, Nov 2026, after seeing a break-up question:
-  "IT IS MUCH MORE BEAUTIFUL").
-- **Put exact wording, diffs and layouts in `preview`.** Each option carries its artifact in a
-  side-by-side panel the user compares at a glance; it works for single-choice questions
-  only, so a multi-select shows the artifact in the text above the question instead.
+- **Lay the question text out in lines, and keep it short.** What the thing is and what goes wrong or gets
+  better, in words the user would use; a blank line; at most three facts, one per line, only those that would
+  change the pick; a line saying what happens if it is left alone; a blank line; the question alone. About 80
+  words before the options. A number, path, ID or PR goes in only when the choice turns on it. Line breaks
+  render in the terminal, and a long paragraph with (1), (2), (3) inline is the hard-to-read shape this
+  replaces (the user, Nov 2026, after seeing a break-up question: "IT IS MUCH MORE BEAUTIFUL").
+- **An option starts with its result**, not its mechanism, and stays under about 20 words.
+- **What does not fit is explained first**, as text in a turn of its own, and asked afterwards.
+- **A design or rule choice the facts do not settle says so**, and has the option "Get a second opinion first",
+  which runs `/vet-fable` on it.
+- **Exact wording goes in the question text, or in the reply before it.** Some clients show only labels and
+  descriptions, and reject a call that carries `preview`.
 - **Name things, never their session labels.** A letter given on a form or in
   earlier prose ("pair A", "B or C", "option B") means nothing in the prompt, and
   neither does a phrase coined earlier in this conversation ("the quick path", "the
@@ -43,6 +47,52 @@ has not been communicated.
 - **At most four options per question.** A long list inside one question (a
   multi-select of dozens of packages) is the thing that reads as "asked in bulk":
   group it into categories, one question each, or move it to an HTML decision form.
+
+## Two made-up examples
+
+Too much, and nothing about what happens if it waits:
+
+> PR #212: `rate_limit.py` token bucket vs sliding window
+>
+> 1. `TokenBucket.refill()` uses wall clock; CI job 8841 flaked twice on `test_burst`.
+> 2. The sliding window needs `ZREMRANGEBYSCORE` per request, about 0.4 ms at p95.
+> 3. RFC section 3.2 says bursts are "acceptable"; the gateway caps at 50.
+> 4. Changing it touches `limits.yaml` and two callers.
+>
+> Which limiter do we keep?
+> - Token bucket (Recommended): keep refill(), switch to monotonic
+> - Sliding window: exact, needs Redis sorted sets
+
+The same decision:
+
+> How strictly the public API limits a caller to 100 requests a minute.
+>
+> Today a caller who was idle can send up to 150 in one minute. Nobody has complained.
+> Left alone, that stays.
+>
+> Is a short burst over the limit acceptable?
+> - Yes, allow bursts (Recommended): nothing changes for callers. I only fix the unreliable test.
+> - No, never above 100: exact for everyone. Each request gets slightly slower.
+
+A closing question made of session labels:
+
+> Proceed (choose any)
+>
+> Remaining: (a) R4 follow-up from the review, (b) lessons row, (c) the stale line in setup.md:40, (d) option B
+> from earlier.
+>
+> - R4 follow-up (Recommended) / Lessons row (Recommended) / setup.md / Stop here
+
+The same, once the agent has done its own housekeeping (the notes row and the stale line) and said so in one line:
+
+> The invoice export drops the last row when a file has exactly 1,000 rows.
+>
+> The review of the export found it; it is older than today's work. Customers with exactly 1,000 invoices get 999.
+> Left alone, it stays wrong for them.
+>
+> Should I fix it now?
+> - Fix it (Recommended): a small change and a test, on the same branch.
+> - Leave it: I write it in TODO.md with how to reproduce it.
 
 ## Pick the medium by the decision, not by habit
 

@@ -177,6 +177,27 @@ nudge 'short question is quiet' 0 '[{"question":"Build it?","header":"h","option
 nudge 'line break inside a description nudges' 1 '[{"question":"Build it?","header":"h","options":[{"label":"a","description":"one\ntwo"}]}]'
 nudge 'description over 240 characters nudges' 1 "$(jq -cn --arg d "$LONGDESC" '[{question:"Build it?", header:"h", options:[{label:"a", description:$d}]}]')"
 nudge 'description at 200 characters is quiet' 0 "$(jq -cn --arg d "${LONGDESC:0:200}" '[{question:"Build it?", header:"h", options:[{label:"a", description:$d}]}]')"
+# More than the choice needs: words, codes, preview.
+one() { jq -cn --arg q "$1" '[{question:$q, header:"h", options:[{label:"a", description:"short"}]}]'; }
+W109=$(printf 'word %.0s' $(seq 1 109))
+nudge 'question of 111 words nudges' 1 "$(one "$W109"$'\n\nBuild it?')"
+nudge 'question of 110 words is quiet' 0 "$(one "${W109#word word }"$'\n\nOne two three?')"
+nudge 'five codes nudge' 1 "$(one 'PR #212 closes ABC-41: `refill` in src/limit/rate.py, noted in ~/notes/today. Merge it?')"
+nudge 'four codes are quiet' 0 "$(one 'PR #212 closes ABC-41: `refill` in src/limit/rate.py. Merge it?')"
+nudge 'slashes in prose are no codes' 0 "$(one 'Yes/no and/or 1/2, on/off, read/write, in/out: keep both?')"
+nudge 'a preview on an option nudges' 1 '[{"question":"Which wording?","header":"h","options":[{"label":"a","description":"short","preview":"text"}]}]'
+says() {  # name phrase questions-json
+    local name=$1 phrase=$2 out
+    out=$(jq -cn --argjson q "$3" '{tool_name:"AskUserQuestion", transcript_path:"/nonexistent", tool_input:{questions:$q}}' | "$HOOK" 2>/dev/null) || true
+    total=$((total + 1))
+    if printf '%s' "$out" | grep -qF -- "$phrase"; then
+        if [ "$VERBOSE" = 1 ]; then printf 'ok    %s\n' "$name"; fi
+    else
+        failed=$((failed + 1)); printf 'FAIL  %s: the note lacks "%s"\n' "$name" "$phrase"
+    fi
+}
+says 'the note says what to keep' 'at most three facts, what happens if it is left alone' "$(one "$W109"$'\n\nBuild it?')"
+
 got=0; printf '%s' "{\"tool_name\":\"AskUserQuestion\",\"transcript_path\":\"/nonexistent\",\"tool_input\":{\"questions\":[{\"question\":\"Pair B or C?\",\"header\":\"h\",\"options\":[{\"label\":\"a\",\"description\":\"$(printf 'x%.0s' $(seq 1 260))\"}]}]}}" | "$HOOK" >/dev/null 2>&1 || got=$?
 total=$((total + 1))
 if [ "$got" = 2 ]; then [ "$VERBOSE" = 1 ] && echo 'ok    a refusal stays a refusal when the layout also nudges'; else failed=$((failed + 1)); echo "FAIL  refusal with nudge: got $got"; fi

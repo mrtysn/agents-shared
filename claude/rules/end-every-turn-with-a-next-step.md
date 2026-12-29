@@ -6,9 +6,9 @@ Never with a bare report or an offer in prose.
 1. **Working.** Authorized work remains that you can do (what you just said you would do next, everything
    the user ordered or picked): do it in this turn, never ask for it again. Beside a background job, do
    whatever else is in scope.
-2. **Asking.** Otherwise call AskUserQuestion: the open decisions, then the proceed question (multiSelect),
-   one option per unfinished part of the request that still waits for the user's word, recommended first,
-   last "Stop here". With none of those there is no question.
+2. **Asking.** Otherwise call AskUserQuestion: the open decisions, then the proceed question: one option per
+   unfinished part of the request that still waits for the user's word, recommended first, last "Stop here"; a single
+   part is a plain question, "Do it" or "Leave it". With none of those there is no question.
 3. **Nothing left** of what the user asked for: the last line is `Nothing left: <what was delivered>.`
 
 ## What counts as an item
