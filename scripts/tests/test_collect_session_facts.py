@@ -195,10 +195,31 @@ class GitTests(Case):
         (repo / "old" / "draft.txt").write_text("someone else")
         for path in (repo / "notes.txt", repo / "old" / "draft.txt", repo / "old"):
             os.utime(path, (time.time() - 9000,) * 2)
-        self.t.call("Bash", {"command": f"cd {repo} && ls"}, "cart.js")
+        # no call can set a file's inode time back, so the session of this test begins after the files were made
+        self.t.rows[0]["timestamp"] = stamp(time.time() + 10)
+        self.t.call("Bash", {"command": f"cd {repo} && ls"}, "cart.js", at=time.time() + 10)
         out = self.run_script()
         self.assertNotIn("notes.txt", out)
         self.assertIn("close check: clear", out)
+
+    def test_an_older_file_moved_or_marked_runnable_here_is_to_be_judged(self):
+        """git mv, chmod and cp -p leave the modification time as it was."""
+        repo = self.repo()
+        for name in ("old.txt", "tool.sh"):
+            (repo / name).write_text(name)
+        self.git(repo, "add", ".")
+        self.git(repo, "commit", "-qm", "two more", at=time.time() - 9000)
+        self.git(repo, "push", "-q")
+        for name in ("old.txt", "tool.sh", "cart.js"):
+            os.utime(repo / name, (time.time() - 9000,) * 2)
+        self.t.call("Bash", {"command": f"cd {repo} && git mv old.txt new.txt && chmod +x tool.sh && cp -p cart.js b.js"}, "")
+        self.git(repo, "mv", "old.txt", "new.txt")
+        (repo / "tool.sh").chmod(0o755)
+        shutil.copy2(repo / "cart.js", repo / "b.js")
+        self.git(repo, "add", "b.js")
+        out = self.run_script()
+        self.assertIn("maybe another session's: b.js, new.txt, tool.sh", out)
+        self.assertIn("close check: not clear (changes that may be yours)", out)
 
     def test_a_file_written_through_bash_is_to_be_judged(self):
         repo = self.repo()

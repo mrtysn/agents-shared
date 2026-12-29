@@ -434,10 +434,16 @@ def is_own(commit, calls):
     return False
 
 
+def touched(path):
+    """When the file's content or inode last changed: a rename, chmod or cp -p leaves the modification time."""
+    st = os.lstat(path)
+    return max(st.st_mtime, st.st_ctime)
+
+
 def changed_since(path, start, limit=200):
     """True when the file (for a folder, anything in it) changed at or after `start`, or that cannot be told."""
     try:
-        if start is None or os.lstat(path).st_mtime >= start:
+        if start is None or touched(path) >= start:
             return True
         if os.path.islink(path) or not os.path.isdir(path):
             return False
@@ -445,7 +451,7 @@ def changed_since(path, start, limit=200):
         for top, dirs, files in os.walk(path):
             for name in dirs + files:
                 seen += 1
-                if seen > limit or os.lstat(os.path.join(top, name)).st_mtime >= start:
+                if seen > limit or touched(os.path.join(top, name)) >= start:
                     return True
         return False
     except OSError:  # deleted, or unreadable
