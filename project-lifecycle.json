@@ -358,6 +358,12 @@
       ]
     },
     {
+      "name": "external skill sync",
+      "run": [
+        "scripts/tests/test_sync_external_skills.py"
+      ]
+    },
+    {
       "name": "external skill links",
       "run": [
         "bash",

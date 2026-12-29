@@ -389,9 +389,9 @@ Updates preserve local edits the way oh-my-zsh's `upgrade_oh_my_zsh_custom` does
 bash scripts/sync-external-skills.sh            # all external skills → upstream HEAD
 bash scripts/sync-external-skills.sh caveman     # specific skill only
 bash scripts/sync-external-skills.sh --dry-run [name]  # preview: behind upstream? merge clean? writes nothing
-bash scripts/sync-external-skills.sh --adopt-listing name  # make source.json's file list match upstream's skill dir, then sync
+bash scripts/sync-external-skills.sh --finish [name]  # after resolving a conflict: advance base and pin, no network
 bash scripts/sync-external-skills.sh --check-links [name]  # no network: relative links whose target is not vendored
 bash scripts/sync-external-skills.sh --establish-base [name]  # (re)build base + patch from the pin
 ```
 
-The `/update-external-skills` skill runs the whole procedure (preview, sync, resolve conflicts, commit). See CLAUDE.md → *External (Third-Party) Skills* for the full model.
+The `/update-external-skills` skill runs the whole procedure (sync in a worktree, resolve conflicts, read what upstream changed, land). See CLAUDE.md → *External (Third-Party) Skills* for the full model.

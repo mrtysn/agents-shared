@@ -125,8 +125,9 @@ as conflict markers in the working file and reported — never silently lost.
 }
 ```
 - `path` — upstream-repo path of the primary file. Its dirname is the upstream skill directory.
-- `files` — optional, skill-dir-relative list of every vendored file. Defaults to `["SKILL.md"]`. List only upstream-tracked files; local-only artifacts (`.venv/`, gitignored) are never listed and never touched.
-- `ignore` — optional, skill-dir-relative globs for upstream files deliberately not vendored. They stay out of the drift report and out of `--adopt-listing`. A file already in `files` is never dropped by `ignore`.
+- `files` — skill-dir-relative list of what is vendored. A sync keeps it equal to upstream's skill directory; local-only artifacts (`.venv/`, gitignored) are never listed and never touched. A skill whose `SKILL.md` sits at the repo root keeps a hand-made list, since its directory is the whole repo.
+- `ignore` — optional, skill-dir-relative globs for upstream files deliberately not vendored. Upstream's test files (`*.test.mjs`, `test_*.py`, …) are left out without being listed here. A file already in `files` is never dropped by `ignore`.
+- `manual` — optional, the reason this skill cannot be merged by the script (generated files, a build step). A sync reports it as behind and never writes it; the steps are in the skill's `LOCAL.md`.
 
 **Adding a new external skill.** This is the only way a third-party skill is installed: never
 upstream's plugin or installer, never a repo's `.claude/skills/`. The procedure, with its safety
@@ -139,24 +140,24 @@ does all of this in one go; by hand:)
 
 **Updating external skills:** run `/update-external-skills`. `~/.claude/skills` links into this
 checkout, so a sync that writes here is live in every session at once: the skill runs it in a
-worktree through `scripts/sync-external-skills-reviewed.zsh` (`start`, `diff`, `land`, `abort`) and
-lands it after review. `--dry-run`, `--check-links` and `--establish-base` on a single skill may run
-here. The underlying script:
+worktree through `scripts/sync-external-skills-reviewed.zsh` (`start`, `finish`, `drop`, `review`, `diff`,
+`land`, `abort`); `land` refuses content that `review` has not shown. `--dry-run`, `--check-links` and
+`--establish-base` on a single skill may run here. The underlying script:
 ```bash
 bash scripts/sync-external-skills.sh --dry-run [<name>]  # preview only, writes nothing
 bash scripts/sync-external-skills.sh            # all → upstream HEAD
-bash scripts/sync-external-skills.sh <name>      # one
-bash scripts/sync-external-skills.sh --adopt-listing <name>  # make `files` match upstream's skill dir, then sync
+bash scripts/sync-external-skills.sh <name>      # one skill or group
+bash scripts/sync-external-skills.sh --finish [<name>]   # after resolving a conflict; no network
+bash scripts/sync-external-skills.sh --list-new-skills   # all, with every new upstream skill's path
 ```
 `--dry-run` trial-merges each behind skill on temp copies, reporting `merges clean`
 or `CONFLICT`.
-Every run also compares upstream's skill directory with `files` and reports files added
-upstream (never fetched otherwise) and listed files deleted upstream (which stop that skill).
-`--adopt-listing` takes a name on purpose: lists are often deliberately partial, so adopting
-is a per-skill decision.
-A full run (no name) also lists `SKILL.md` files in the upstream repos that no `source.json`
-vendors (new upstream skills such as a repo's new sibling skills), one path per line
-(`--new-skills-summary` prints per-repo counts instead). Decide them in the **Upstream** view of the Skill Tree
+Files added to upstream's skill directory come in and files deleted there are dropped, except a deleted
+file that was edited here, which stops that skill. So does a skill that is gone upstream, or a folder over
+500 files or 20 MB.
+A full run (no name) also counts, per upstream repo, the `SKILL.md` files that no `source.json`
+vendors (new upstream skills such as a repo's new sibling skills); `--list-new-skills` prints every
+path. Decide them in the **Upstream** view of the Skill Tree
 app (the `dev-repos-skills` repo, `apps/skill-tree`; the third switch in its main window, or ⌘U). It is drawn
 like the Graph: each repository is a node that opens to its skills, and the right-hand panel shows the picked
 skill's description with a Copy / Undecided / Ignore choice. Where an installed skill came from (repo, pinned
@@ -178,9 +179,10 @@ upstream repo (trees only, no file contents). It compares each listed file's ups
 blob SHA with its `.upstream/` copy locally, so only files that actually changed are
 downloaded; a skill whose files are identical stays "up to date" and its pin is not
 bumped, even when the repo's HEAD moved. Changed files are 3-way merged, `.upstream/`
-advanced, `override.patch` refreshed, and `commit`/`updated` bumped. On conflict it stops for that skill,
-leaves markers in the working file, and does not advance the base; resolve the
-markers and re-run, or `git checkout` the skill dir to abort.
+advanced, `override.patch` refreshed, and `commit`/`updated` bumped. `scripts/merge-skill-file.py` does the
+merge; it lifts a local `disable-model-invocation` line and its LOCAL comment out first and puts them back
+after, so a reworded description is no conflict. A real conflict leaves markers in the working file and
+upstream's files in `.sync-pending/`; resolve the markers, then `--finish <name>` advances the base.
 
 After a sync, review the diff (the working files **and** `override.patch`) and commit.
 
