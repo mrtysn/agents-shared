@@ -11,7 +11,8 @@ The reader arrives from another tab. Go one level up: drop how it works, keep wh
    last answer. When it is not the last answer, line 1 names it. If that answer missed the question it was for, answer
    the question.
 2. **Line 1 is the verdict:** yes, no, the value, or done / on plan / blocked.
-3. **Then what it means for them:** what they have to do, or "Nothing for you to do: it waits on <who or what>".
+3. **Then what it means for them:** what they have to do, or "Nothing for you to do: it waits on <who or what>"; a
+   report of mail, invitations or notices says what arrived, never what to do about it.
 4. **Then what happened or what it is,** in two to four plain sentences: before and after, what is decided, what is left and
    the next idea.
 5. **Then why,** in one or two reasons, only where it changes what they do.
