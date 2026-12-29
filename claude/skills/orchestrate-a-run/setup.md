@@ -22,9 +22,9 @@ without git names what stands in for commits and worktrees.
 
 ## `NEEDS guard`: the spawn guard would stop an unattended run
 
-`hooks/subagent-guard.sh` asks once past its budget. Setup lifts it by itself when the user typed
-`/orchestrate-a-run` as an instruction, alone or inside a longer message, or approved this same run in an earlier
-session. Otherwise ask how to lift it:
+`hooks/subagent-guard.sh` asks once past its budget. Setup lifts it by itself when the latest message the user
+typed is the `/orchestrate-a-run` command or opens with it, or they approved this same run in an earlier session.
+A mention anywhere else asks. Otherwise ask how to lift it:
 
 - **This session only (recommended):** run setup again with `--approve-spawns session`.
 - **Every session on this machine:** `--approve-spawns all`; it stays until removed in CC Sessions' Guards menu.
@@ -32,6 +32,11 @@ session. Otherwise ask how to lift it:
   `cd <root> && CLAUDE_SUBAGENT_GUARD_BYPASS=1 claude --resume <id>`, for a separate terminal. Never a `clo` line.
 
 The flag is passed only for the option the user picked.
+
+## `NEEDS run`: a session that is gone left the run unfinished
+
+A new title never joins it. Say which run it is and ask: go on with it (`setup --resume`), or end it and start the
+new one (`setup --resume`, `close`, then setup with the new title).
 
 ## `NEEDS marker`: another running session holds the run
 

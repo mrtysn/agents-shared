@@ -19,11 +19,11 @@ what a rule needs is written here, not assumed.
 - Keep every file you write outside the project in your own scratch folder, `<path>`.
 - **Windows:** open none, activate no app, send no synthetic click or key, open no menu; test controls
   headlessly.
-- **Waiting:** a slow command you must wait for (a check run, a commit) runs in the foreground with a
-  600000 ms timeout: a hook refuses a hand-back while a background command runs. One that runs in the
-  background is waited on by its completion notice only; never an `until`, `while` or `sleep`
-  loop. With nothing else to do, end your turn in one line naming what you wait on. Hand back only once
-  every command you started has ended and its result is read.
+- **Waiting:** run a slow command (a check run, a commit) in the foreground with a 600000 ms timeout; one
+  longer than 10 minutes dies there, so start it in the background. A foreground call also moves to the
+  background after about 3 minutes. Wait for a background command by ending your turn in one line that names
+  it: a hook refuses that once, and the notice still comes. Never an `until`, `while` or `sleep` loop.
+  Report only once every command you started has ended and its result is read.
 - A question the design, the decisions file and the standards do not settle: stop and report it. Never
   guess a name the user or a client will see.
 - **A failure is reported, never absorbed:** a check that could not run, a command that failed, a step you

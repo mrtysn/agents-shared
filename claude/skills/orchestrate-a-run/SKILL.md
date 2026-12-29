@@ -23,7 +23,7 @@ written `<state>`.
    <root> --resume`; a branch of its own: `--worktree <branch>`). One call makes or repairs every piece of state
    and prints what it did.
 3. **Exit 0:** start the serve command it prints as a background command, create the heartbeat with the prompt it
-   prints (`CronList` first: never two), give the user the page's address once, and begin.
+   prints (`CronList` first: never two; renew it before it expires), give the user the page's address once, and begin.
 4. **Exit 3:** it names what only the user can settle (no section, the spawn guard, or a marker another running
    session holds). Read `setup.md` beside this skill, ask, then run setup again. **No agent starts before setup
    exits 0.** The user is present now, so these are the questions that may hold the turn.
@@ -44,7 +44,7 @@ that test and fix. Build work also reads `build-runs.md`.
 - **While a task waits, start the next that does not depend on it.** Only the orchestrator edits the ledger,
   decisions, standards and log.
 - **`<state>/session-log.md`** has one entry per task, `### <date> · <task> · <status>`: changes, choices, results,
-  every `Stopped for the user:` line. A compacted or resumed session continues from it, never from a summary.
+  every `Stopped for the user:` line. A task ends `done`, `dropped` or `waiting on the user`. A compacted or resumed session continues from it, never from a summary.
 - **Waiting is on completion notices only**: no `while`, `until` or `sleep`. With nothing to do, end the turn with
   the line `RUN tick --root <root>` prints.
 
@@ -72,16 +72,19 @@ that test and fix. Build work also reads `build-runs.md`.
 
 Asked how the run stands, what waits on them, why nothing moves or when it ends: run `RUN status --root <root>` and
 answer from it, in its order: **waiting on you** (each question itself, with the form's address), **running now**,
-**next**, **done N of M**. A question about a ticket's state means the local work first, not the tracker's label. An
+**next**, **done N of M**, the progress page's address. A question about a ticket's state means the local work first, not the tracker's label. An
 ETA is a time only where the script prints a measured rate; for steps it is what is done, what is left and what it
-waits on. Answering does not stop the run. A line that names a wait always carries the question or the form's
+waits on. Answering does not stop the run: with nothing running, then start a task that does not need the open answer, or
+can go on with the recommended one. A line that names a wait always carries the question or the form's
 address, never "held for you" or "see above".
 
 ## 4. After a compaction, a restart, or a heartbeat
 
 - **Heartbeat:** its prompt says all it needs. This skill is loaded only when it reports a stall.
-- **Compaction:** read the project's section and the last log entries, then `RUN status`; go on.
-- **Restart:** `/orchestrate-a-run resume`: section 1 with `--resume`, then the first task not recorded as finished.
+- **Compaction:** read the project's section, `running.md` (build work: `build-runs.md` too) and the last log
+  entries, then `RUN status`; go on.
+- **Restart:** `/orchestrate-a-run resume`: section 1 with `--resume`, brief again what it lists as lost, then the
+  first task not recorded as finished.
 
 ## 5. Close, and work after the close
 
@@ -89,6 +92,7 @@ When every task is done or waits on the user: the section's final checks, every 
 in `running.md`, then `RUN close --root <root>`. It refuses while an agent or command of this session still runs,
 freezes the progress page and marks the run closed. Then `CronDelete` the heartbeat, remove finished worktrees,
 open the pending form if it holds questions, and name the frozen page, the open complaints and what still runs.
+Why each rule exists: [provenance](../../../docs/provenance/orchestrate-a-run.md).
 
 **New work after the close, in the same session, is the same run:** `RUN setup --root <root> --resume --item
 <id>="<task>"` and a new heartbeat, before its first agent.

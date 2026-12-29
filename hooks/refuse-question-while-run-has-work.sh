@@ -13,7 +13,8 @@
 #     run leaves it behind. A closed run keeps its marker, with a `closed=` line, so agents started after the
 #     close are covered too,
 #   - the session has pending background work (scripts/session-pending-work.sh: an agent or workflow that has not
-#     reported, a live background shell or monitor). The heartbeat's cron is not counted.
+#     reported, a live background shell or monitor). The heartbeat's cron is not counted. After the close only
+#     agents and workflows count: the run's own open form is a live shell.
 # Passed otherwise, and always when the payload, jq or the checker is missing (it fails open).
 #
 # A session marker with no `run=` line is malformed: passed, with one stderr line.
@@ -64,7 +65,10 @@ if [ -z "$MARKER" ]; then
     if [ -n "$OWNER" ] && [ -n "$SESSION" ] && [ "$OWNER" != "$SESSION" ]; then exit 0; fi
 fi
 
-PENDING=$("$CHECK" --session "$SESSION" --transcript "$TRANSCRIPT" 2>/dev/null | head -n 3) || exit 0
+PENDING=$("$CHECK" --session "$SESSION" --transcript "$TRANSCRIPT" 2>/dev/null) || exit 0
+# A closed run: its form and page servers must not refuse every later question.
+if grep -q '^closed=' "$MARKER" 2>/dev/null; then PENDING=$(printf '%s\n' "$PENDING" | grep -E '^(agent|workflow) '); fi
+PENDING=$(printf '%s\n' "$PENDING" | head -n 3)
 [ -n "$PENDING" ] || exit 0
 
 [ -n "${STATE:-}" ] || STATE=$(dirname "$MARKER")
@@ -74,7 +78,7 @@ PENDING=$("$CHECK" --session "$SESSION" --transcript "$TRANSCRIPT" 2>/dev/null |
     echo "An AskUserQuestion holds the turn until the user answers, and nothing wakes the session meanwhile (no agent notice, no heartbeat)."
     echo "Do not ask now. Write 'Stopped for the user: <question>; options <...>; recommended <...>' into the task's entry in $STATE/session-log.md,"
     echo "add the question to the run's pending form ($STATE/decisions/pending.json, or pending.md without project-lifecycle), and go on with the recommended answer or with other work."
-    echo "The form is opened when no work is left that does not wait on an answer (claude/skills/orchestrate-a-run/SKILL.md, Never block on the user)."
+    echo "Open the form as soon as its questions are ready, while other work goes on: it holds no turn (claude/skills/orchestrate-a-run/SKILL.md, Never block on the user)."
     echo "If this run is over and only leftover work is pending, stop that work or wait for its notice, then ask. A marker of a run that will never continue: delete $MARKER."
 } >&2
 exit 2

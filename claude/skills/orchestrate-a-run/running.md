@@ -17,11 +17,12 @@ table.
 **A brief is assembled, never retyped:** the task's text quoted; the design's path with the sections the piece needs;
 the project's rules file; `<state>/briefs/parts/common.md`; the kind's part; the files the agent may not edit; its own
 `progress-write` line; a report of about 250 words. Setup fills the slots of `common.md` it can and lists the rest:
-fill them before the first brief. A brief for work that opens windows carries the window rules.
+those filled once before the first brief, the per-brief ones in each brief's text. A brief for work that opens
+windows carries the window rules.
 
 ## Progress and the log
 
-- One item per task, counted in steps. Move it at every step written into the log (`--step-state`, `--note` naming what
+- One item per task, counted in steps (one you add takes `--stall-after 7200 --stale-after 7200`). Move it at every step written into the log (`--step-state`, `--note` naming what
   runs now); an item ends with `--state done`. Added work goes in with `--stage "<what was added>"`. `--finished` is
   written by `close` alone, since it stops the server.
 - Send log and progress writes in a message of their own after an Agent or Write call: a Bash call batched with one
