@@ -8,7 +8,8 @@ For decisions that turn on more context than AskUserQuestion holds.
 Each form the user called too long was over one of these. Before writing a question, ask what would change if the
 answer were different, and whether only the user can give it. If nothing would change, or the files, the plan or
 their earlier messages settle it, take the recommended answer and list it in one reading section, "Settled without
-you", one line each. More than seven that survive: the ones the next step waits on go now, the rest on a later form.
+you", one line each. More than seven that survive: the ones the next step waits on go first, others fill the form to
+seven, and the rest go on a later form.
 Only a request for everything on one form (/open-decisions-form is one) lifts the limit and this filter.
 
 - **"Do it / Not yet" and "Keep / Change" are not questions:** one answer is real and the other says nothing. Show the

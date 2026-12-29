@@ -15,7 +15,8 @@ with a contents column on the left. Pages are local files: never publish one to 
 
    | The page is | Mode | Read |
    |---|---|---|
-   | findings, a comparison, a plan, a write-up | `report` (default) | nothing more |
+   | findings, a plan, a write-up, a comparison that picks nothing | `report` (default) | nothing more |
+   | a recommendation among options, for the reader to act on | `decision-brief` | nothing more |
    | questions the user answers | `decision-form` | `decision-form.md` |
    | work still running that they will watch ("progress page") | `progress` | `progress.md` |
    | videos or pictures built from their files | `media` | `media.md` |
@@ -23,27 +24,28 @@ with a contents column on the left. Pages are local files: never publish one to 
 
 2. **Write for one read.** The first section answers what the user asked, in a few lines; each later one earns its
    place by changing what they do or think. Two to eight sections, each heading a noun phrase. A long table, a log or
-   the evidence behind a claim goes in `<details>` or a last section. A page that grew past about 1,500 words before
-   its details is cut before it is handed over, not explained.
+   the evidence behind a claim goes in `<details>` or a last section.
 3. **Scaffold** in the repo or folder the page belongs in (notebook pages are `YYYY-MM-DD-slug.html`). Writing the
    text as Markdown first is the short way:
 
        project-lifecycle page-new --from-markdown <FILE>.md --repo <repo> --session <this session's id> --out <FILE>.html
 
-   The title comes from its `#` heading, the sections from its `##` headings, and `--replace` rebuilds the page after
-   an edit to the Markdown (what was added to the HTML by hand is then lost). Without Markdown, give
-   `--title "<two to four words>" --section "<Heading>" …` in its place and fill the file by hand; such a page is edited
-   in place, never scaffolded again. In a folder git ignores add `--inline`: without it `page-new` writes `ws/` into
-   the repo. `--tickable` makes `- [ ]` boxes tickable on the page. A palette is not chosen unless asked for.
+   A `decision-brief` adds `--mode decision-brief`. The title comes from its `#` heading, the sections from its `##`
+   headings, and `--replace` rebuilds the page after an edit to the Markdown (what was added to the HTML by hand is then
+   lost). Without Markdown, give `--title "<two to four words>" --section "<Heading>" …` in its place and fill the file
+   by hand; such a page is edited in place, never scaffolded again. In a folder git ignores add `--inline`: without it
+   `page-new` writes `ws/` into the repo. `--tickable` makes `- [ ]` boxes tickable on the page. A palette is not chosen
+   unless asked for.
 4. **Fill it** with plain semantic HTML; the scaffold's comments say how. Useful in any mode: `ws-callout` for the
    verdict, `ws-facts`, `ws-stats--tiles`, `<h3>` inside a section. A table whose cells hold sentences takes
    `class="ws-table--wrap"`; the plain one is for figures.
 5. **Check it and look at it:** `project-lifecycle page-check FILE --shots DIR` (DIR in the scratchpad). Fix every
-   finding, then read the PNGs.
-6. **Hand over** the absolute path on its own line, then the finding in a line or two. Two things about the page
-   itself may be said: a problem the render showed, with its fix, and a check that could not run. Not how it was
-   checked or built, where the file lives, or its list of sections. Where a rule names a publishing tool for this
-   machine, mention it once; never run it unprompted.
+   finding, then read the PNGs. At 375 px, a column holding the answer that is off screen is a finding too: put that
+   column first.
+6. **Hand over** the absolute path on its own line, then the finding in a line or two, with no table that retells the
+   page. Two things about the page itself may be said: a problem the render showed, with its fix, and a check that could
+   not run. Not how it was checked or built, where the file lives, or its list of sections. Where a rule names a
+   publishing tool for this machine, mention it once; never run it unprompted.
 
 ## Pitfalls
 

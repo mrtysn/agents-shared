@@ -5,6 +5,6 @@ Why [the skill](../../claude/skills/new-html-page/SKILL.md) and its
 
 ## A served form is the user's
 
-Nov 28 2026, a client repo: an agent stopped and rebuilt a served form to fix a
-label while the user was filling it in, and the answers typed after that went to a server that
-no longer existed. The user: "why did you touch what i was working on?"
+Nov 28 2026: an agent stopped and rebuilt a served form to fix a label while it was being
+filled in, and the answers typed after that went to a server that no longer existed. From the
+moment its address is handed over, a form holds work that only its reader can see.
