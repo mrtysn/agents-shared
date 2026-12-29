@@ -26,12 +26,12 @@ where it happened.
 
 | Date | What went wrong | Now |
 |---|---|---|
-| 2026-12-08 | Asked for a walk-through of a reply, step by step, the agent handed over a finished draft with sources and open choices | Step 3, Walk-through: one piece at a time |
+| 2026-12-08 | Asked for a walk-through of a reply, step by step, the agent handed over a finished draft with sources and open choices | Step 2, Walk-through: one piece at a time |
 | 2026-12-08 | A reply around two drafts read as if the agent had posted them to the chat tool | Never: no wording that says a message went out |
-| 2026-12-09 | Asked to put the user's own text in their style, the agent began searching notes for the thread it belonged to | Step 3, Restyle: the given text is the only source of content |
+| 2026-12-09 | Asked to put the user's own text in their style, the agent began searching notes for the thread it belonged to | Step 2, Restyle: the given text is the only source of content |
 | 2026-12-11 | The agent argued that the always-loaded drafting rule already described the user's voice; that rule is what the user tells agents, not how they write to people | The second bullet at the top of the skill: voice comes only from sent messages and corrections |
-| 2026-12-15 | A counter-offer pasted with no words was met with a recommendation and a question on how to answer it, before the user had taken it in | Step 3, Inbound message pasted with no ask: explain, ask nothing |
-| 2026-12-22 | Three first messages to people the user had no history with each opened with an invented connection (having read the reader's work, which the agent had done) and a joining date copied from a sample, and asked questions the agent had chosen | Step 4: samples give shape, never facts; an empty slot is left out or asked |
+| 2026-12-15 | A counter-offer pasted with no words was met with a recommendation and a question on how to answer it, before the user had taken it in | Step 2, Inbound message pasted with no ask: explain, ask nothing |
+| 2026-12-22 | Three first messages to people the user had no history with each opened with an invented connection (having read the reader's work, which the agent had done) and a joining date copied from a sample, and asked questions the agent had chosen | Steps 3 and 4: samples give shape, never facts; an empty slot is left out or asked |
 
 ## 2026-12-29: shorter, and the record moved before the draft
 

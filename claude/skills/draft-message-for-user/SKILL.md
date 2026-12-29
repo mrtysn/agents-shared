@@ -12,13 +12,13 @@ Every word goes out under the user's name.
   skill overrides it.
 - **How the user writes:** the `message-style-*` skills (private, one per workplace or group of readers). Their voice
   comes only from messages they sent and from their corrections, never from this skill or the rules, which are written
-  for agents. The narrower style skill wins over a wider one.
+  for agents. The narrower style skill wins over a wider one, and any style skill over this procedure.
 
 ## Steps
 
 1. **Read what-a-draft-may-say.md in full, then load every listed skill whose name starts with `message-style-`**, with
-   the Skill tool, before anything else. What this session already loaded is not loaded again. None listed: say so, and
-   draft from the user's own messages in the thread.
+   the Skill tool, before anything else, and say in one line which loaded. What this session already loaded is not
+   loaded again. None listed: say so, and draft from the user's own messages in the thread.
 2. **Which case is it?**
    - **Restyle: the user gave the text.** That text is the only source of content. Read no thread, note or history about
      its subject. Keep every thing it says, its tags and its order; change only wording and shape. Add no greeting,
