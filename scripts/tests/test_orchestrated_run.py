@@ -91,9 +91,9 @@ class Case(unittest.TestCase):
         return subprocess.run(["git", "-C", self.repo, "-c", "user.name=t", "-c", "user.email=t@example.com",
                                *args], capture_output=True, text=True, check=True).stdout
 
-    def facts(self, agents=(), running=(), not_checked=()):
+    def facts(self, agents=(), running=(), not_checked=(), lost=()):
         self.put("facts.json", json.dumps({"agents": list(agents), "running": list(running),
-                                           "not_checked": list(not_checked)}))
+                                           "not_checked": list(not_checked), "lost": list(lost)}))
 
     def said(self, content, offset=-60, session=ME, meta=False):
         row = {"type": "user", "uuid": f"u{offset}", "timestamp": stamp(offset), "sessionId": session,
@@ -169,7 +169,9 @@ class Setup(Case):
         self.assertIn('"7,32,57 * * * *"', out)
         self.assertIn("Load no skill.", out)
         self.assertIn(f"tick --root {self.repo}", out)
-        self.assertIn("fill before the first brief: <role>", out)
+        self.assertIn("filled in each brief, never in this file: <role> <task>", out)
+        for item in items:
+            self.assertEqual((item["stall_after"], item["stale_after"]), (7200, 7200), item)
 
     @needs_page
     def test_twice_changes_nothing(self):
@@ -239,6 +241,77 @@ class Setup(Case):
         self.assertIn(f"(was session {EARLIER})", out)
         self.assertEqual(self.get("repo/.private/run-active").splitlines()[0], f"session={ME}")
 
+    def test_brief_slots_filled_once_are_told_from_those_filled_per_brief(self):
+        out = self.set_up(env={"PATH": BARE_PATH})
+        line = next(x for x in out.splitlines() if "common.md" in x)
+        once, _, each = line.partition("filled in each brief, never in this file: ")
+        for slot in ("<role>", "<task>", "<id>", "<piece>"):
+            self.assertIn(slot, each)
+            self.assertNotIn(slot, once)
+        self.assertIn("fill once, before the first brief: ", once)
+        self.assertIn("<standards>", once)
+        build = next(x for x in out.splitlines() if "build.md" in x)
+        once, _, each = build.partition("filled in each brief, never in this file: ")
+        self.assertIn("<paths>", each)
+        self.assertIn("<the project's gate command>", once)
+
+    def old_project_marker(self):
+        """A marker as the earlier text wrote it: no session= line, the session is the file's name."""
+        run_dir = self.at("record/projects/demo/runs/r1")
+        os.makedirs(run_dir)
+        return run_dir, self.put("markers/" + EARLIER, f"project=demo\nrun={run_dir}\n")
+
+    def test_a_live_holders_old_project_marker_is_never_taken(self):
+        _, marker = self.old_project_marker()
+        self.put("cfg/sessions/1.json", json.dumps({"pid": os.getpid(), "sessionId": EARLIER}))
+        self.said(tag(args="resume demo"))
+        done = self.run_it("setup", "--project", "demo", "--resume", "--title", "Demo", env={"PATH": BARE_PATH})
+        self.assertEqual(done.returncode, 3, done.stdout + done.stderr)
+        self.assertIn(EARLIER, done.stdout)
+        self.assertTrue(os.path.exists(marker))
+        self.assertFalse(os.path.exists(self.at("markers", ME)))
+
+    def test_a_dead_holders_old_project_marker_carries_its_approval(self):
+        run_dir, marker = self.old_project_marker()
+        self.put(f"guard/sessions/{EARLIER}.asked", "")
+        self.said("resume the demo run")
+        out = self.ok("setup", "--project", "demo", "--resume", "--title", "Demo", env={"PATH": BARE_PATH})
+        self.assertIn(f"approved in {EARLIER}", out)
+        self.assertIn(f"run={run_dir}", self.get(f"markers/{ME}"))
+        self.assertFalse(os.path.exists(marker))
+
+    def dead_run(self):
+        self.set_up(env={"PATH": BARE_PATH})
+        self.put("repo/.private/run-active", f"session={EARLIER}\n2026-12-20\n")
+
+    def test_a_new_title_over_a_dead_sessions_run_asks(self):
+        self.dead_run()
+        before = self.tree()
+        done = self.run_it("setup", "--title", "Brand new run", "--item", "n1=new task", env={"PATH": BARE_PATH})
+        self.assertEqual(done.returncode, 3, done.stdout + done.stderr)
+        self.assertIn('NEEDS  run: ', done.stdout)
+        self.assertIn('"Ship the reader"', done.stdout)
+        self.assertIn("--resume", done.stdout)
+        self.assertIn("close", done.stdout)
+        self.assertEqual(self.tree(), before)
+        self.ok("setup", "--resume", env={"PATH": BARE_PATH})
+
+    def test_resume_lists_worktrees_and_agents_that_did_not_report(self):
+        self.set_up("--worktree", "feature/reader", env={"PATH": BARE_PATH})
+        self.facts(lost=[self.agent("a1", "build the reader", -7200)], agents=[self.agent("a2", "review it", quiet=5)],
+                   running=[self.shell()])
+        out = self.ok("setup", "--resume", env={"PATH": BARE_PATH})
+        self.assertRegex(out, r'(?m)^lost   agent "build the reader"')
+        self.assertRegex(out, r'(?m)^found  agent "review it"')
+        self.assertRegex(out, r"(?m)^found  command 4711")
+        self.assertRegex(out, r"(?m)^found  worktree: .*feature-reader-worktree")
+
+    def test_resume_in_a_new_session_lists_the_dead_ones_agents_as_lost(self):
+        self.dead_run()
+        self.facts(agents=[self.agent("a1", "build the reader", -7200)])
+        out = self.ok("setup", "--resume", "--approve-spawns", "session", env={"PATH": BARE_PATH})
+        self.assertRegex(out, r'(?m)^lost   agent "build the reader"')
+
     def test_the_sections_limits_are_read(self):
         self.put("repo/CLAUDE.md", SECTION + "\n**Machine limits:** A command is stuck after `30` minutes, a "
                                              "silent agent after `10`.\n\n## Other\n")
@@ -301,10 +374,20 @@ class Guard(Case):
         self.assertIn("you typed /orchestrate-a-run", done.stdout)
         self.assertTrue(os.path.exists(self.mark()))
 
-    def test_the_command_inside_a_longer_message_approves(self):
-        self.said("Work through TASKS.md. Be thorough. /orchestrate-a-run")
+    def test_a_message_that_opens_with_the_command_approves(self):
+        self.said("/orchestrate-a-run work through TASKS.md")
         self.assertEqual(self.attempt().returncode, 0)
         self.assertTrue(os.path.exists(self.mark()))
+
+    def test_every_other_mention_asks(self):
+        for n, text in enumerate(("Please do not start this with /orchestrate-a-run",
+                                  "Does it work with /orchestrate-a-run?",
+                                  "Work through TASKS.md. Be thorough. /orchestrate-a-run")):
+            self.said(text, offset=-50 + n)
+            done = self.attempt()
+            self.assertEqual(done.returncode, 3, text + done.stdout)
+            self.assertIn("NEEDS  guard", done.stdout)
+        self.assertFalse(os.path.exists(self.mark()))
 
     def test_a_question_naming_the_command_does_not(self):
         self.said("Why did /orchestrate-a-run stop?")
@@ -345,14 +428,15 @@ class Guard(Case):
 
     def test_which_messages_are_an_instruction(self):
         instructs = load().instructs
-        for text in (tag(), "/orchestrate-a-run resume", "do the open units with /orchestrate-a-run",
-                     "read the plan, then /orchestrate-a-run", "please /orchestrate-a-run the units",
-                     "What is left. /orchestrate-a-run", "two tasks:\n/orchestrate-a-run",
-                     tag("handoff", "read it. /orchestrate-a-run")):
+        for text in (tag(), tag(args="resume"), "/orchestrate-a-run resume", "  /orchestrate-a-run\nthe units",
+                     "<command-name>/orchestrate-a-run</command-name>"):
             self.assertTrue(instructs(text), text)
-        for text in ("Why did /orchestrate-a-run stop?", "the /orchestrate-a-run skill is long",
-                     "how does it go with /orchestrate-a-run?", "do not use /orchestrate-a-run-old",
-                     "see `/orchestrate-a-run`", tag("handoff", "about the /orchestrate-a-run skill")):
+        for text in ("Please do not start this with /orchestrate-a-run", "Does it work with /orchestrate-a-run?",
+                     "read the plan, then /orchestrate-a-run", "What is left. /orchestrate-a-run",
+                     "two tasks:\n/orchestrate-a-run", "Why did /orchestrate-a-run stop?",
+                     "the /orchestrate-a-run skill is long", "/orchestrate-a-run-old", "/orchestrate-a-run/SKILL.md",
+                     "see `/orchestrate-a-run`", tag("handoff", "/orchestrate-a-run the units"),
+                     tag("handoff", "pasted: <command-name>/orchestrate-a-run</command-name>")):
             self.assertFalse(instructs(text), text)
 
 
@@ -383,7 +467,24 @@ class Tick(Case):
     def test_waiting_names_every_question_and_the_address(self):
         self.facts(running=[self.form("Keep the old import format?", "Which store holds it?")])
         self.assertEqual(self.tick(), "waiting: Keep the old import format? (recommended: Yes) | "
-                                      "Which store holds it? (recommended: Yes) http://127.0.0.1:51234/")
+                                      "Which store holds it? (recommended: Yes) http://127.0.0.1:51234/ "
+                                      "(not started: build the CSV reader, 1 more)")
+
+    def test_waiting_names_no_task_when_every_one_is_done(self):
+        self.put("repo/.private/progress.md", "- [x] one: build the CSV reader\n")
+        self.facts(running=[self.form("Keep it?")])
+        self.assertEqual(self.tick(), "waiting: Keep it? (recommended: Yes) http://127.0.0.1:51234/")
+
+    def test_the_prompt_says_what_each_word_asks(self):
+        prompt = self.set_up(env={"PATH": BARE_PATH})
+        lines = {x.split(":")[0]: x for x in prompt.splitlines() if x.startswith("- ")}
+        self.assertIn("does not need the answer, or can go on with the recommended one", lines["- waiting"])
+        self.assertIn("start it", lines["- waiting"])
+        self.assertIn("look first", lines["- stuck"])
+        self.assertIn("only if it makes no progress", lines["- stuck"])
+        self.assertIn("- unchecked", lines)
+        status = f"status --root {self.repo}"
+        self.assertIn(status, prompt.split("how the run stands")[1])
 
     def test_moving_wins_over_waiting(self):
         self.facts(agents=[self.agent(quiet=5)], running=[self.form("Keep it?")])
@@ -391,12 +492,14 @@ class Tick(Case):
 
     def test_an_old_command_is_stuck(self):
         self.facts(agents=[self.agent(quiet=5)], running=[self.shell("npm test", "52m")])
-        self.assertEqual(self.tick(), "stuck: command 4711, 52 min: npm test")
+        self.assertEqual(self.tick(), "stuck: command 4711, 52 min: npm test. Look first; stop it only if it "
+                                      "makes no progress.")
 
     def test_a_silent_agent_is_stuck_only_with_no_command_running(self):
         silent = self.agent(quiet=25 * 60, since=-3600)
         self.facts(agents=[silent])
-        self.assertEqual(self.tick(), 'stuck: agent "review the parser" has written nothing for 25 min')
+        self.assertEqual(self.tick(), 'stuck: agent "review the parser" has written nothing for 25 min. Look first; '
+                                      "stop it only if it makes no progress.")
         self.facts(agents=[silent], running=[self.shell()])
         self.assertTrue(self.tick().startswith("moving:"))
 
@@ -411,6 +514,25 @@ class Tick(Case):
         self.assertEqual(self.tick(), "stalled: nothing runs and nothing waits on you. Last log entry: "
                                       "2026-12-29 · two · running")
 
+    def test_an_agent_from_before_the_process_started_is_not_moving(self):
+        """The real facts script: the session record says the process started after the agent was launched."""
+        rows = [{"type": "assistant", "uuid": "a", "timestamp": stamp(-10800), "sessionId": ME, "cwd": self.repo,
+                 "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_a1", "name": "Agent",
+                             "input": {"description": "build the reader", "prompt": "do it"}}]}},
+                {"type": "user", "uuid": "b", "timestamp": stamp(-10799), "sessionId": ME, "cwd": self.repo,
+                 "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_a1",
+                             "content": "Async agent launched successfully.\nagentId: a1 (internal ID)"}]}}]
+        with open(self.at("cfg/projects/-p", f"{ME}.jsonl"), "a", encoding="utf-8") as handle:
+            handle.write("".join(json.dumps(row) + "\n" for row in rows))
+        self.put("cfg/sessions/1.json", json.dumps({"pid": os.getpid(), "sessionId": ME,
+                                                   "startedAt": int((time.time() - 300) * 1000)}))
+        lister = self.put("lister", "#!/bin/sh\nexit 0\n", mode=0o755)
+        env = {"ORCHESTRATE_FACTS": "", "SESSION_SHELLS_LISTER": lister, "HOME": self.tmp}
+        line = self.tick(env=env)
+        self.assertTrue(line.startswith("stalled:"), line)
+        out = self.ok("setup", "--resume", env={**env, "PATH": BARE_PATH})
+        self.assertRegex(out, r'(?m)^lost   agent "build the reader"')
+
     def test_closed_and_unmarked(self):
         self.ok("close", env={"PATH": BARE_PATH})
         self.facts(agents=[self.agent(quiet=5)])
@@ -421,12 +543,18 @@ class Tick(Case):
     def test_unreadable_facts_are_never_a_stall(self):
         self.put("facts.json", "not json")
         line = self.tick()
-        self.assertTrue(line.startswith("moving:"), line)
+        self.assertTrue(line.startswith("unchecked:"), line)
         self.assertIn("not checked: running and agents", line)
         self.facts(not_checked=["running (the shell lister exited 1)"])
         line = self.tick()
-        self.assertNotIn("stalled", line)
+        self.assertTrue(line.startswith("unchecked:"), line)
         self.assertIn("not checked: running (the shell lister exited 1)", line)
+
+    def test_a_facts_script_that_fails_is_not_believed(self):
+        failing = self.put("fails", '#!/bin/sh\necho \'{"agents": [], "running": []}\'\nexit 1\n', mode=0o755)
+        line = self.tick(env={"ORCHESTRATE_FACTS": failing})
+        self.assertTrue(line.startswith("unchecked:"), line)
+        self.assertIn("the facts script exited 1", line)
 
     def test_the_real_facts_script_reports_a_part_it_could_not_check(self):
         lister = self.put("lister", "#!/bin/sh\nexit 1\n", mode=0o755)
@@ -439,7 +567,7 @@ class Tick(Case):
         self.facts(running=[self.form(*[f"Question number {n} about a long matter " * 4 for n in range(7)])])
         line = self.tick()
         self.assertLessEqual(len(line), 400)
-        self.assertTrue(line.endswith("http://127.0.0.1:51234/"), line)
+        self.assertIn("http://127.0.0.1:51234/ (not started: ", line)
         for n in range(7):
             self.assertIn(f"Question number {n}", line)
 
@@ -459,7 +587,7 @@ class Tick(Case):
                 "http://127.0.0.1:5/")
         self.said("Heartbeat of the orchestrated run", offset=30, meta=True)
         self.assertEqual(self.tick(), "waiting: Plug in the drive? options: now, later; recommended: now "
-                                      "http://127.0.0.1:5/")
+                                      "http://127.0.0.1:5/ (not started: build the CSV reader, 1 more)")
         self.said("done, it is plugged in", offset=60)
         self.assertTrue(self.tick().startswith("stalled:"))
 
@@ -505,7 +633,20 @@ class Status(Case):
             "  command: npm test, 3 min",
             "Next: write the docs",
             "Done: 7 of 14 steps (1 of 3 tasks). No measured rate for steps, so no time.",
+            f"Progress page: {self.repo}/.private/live-progress/ship-the-reader.html (no server of this session)",
         ]) + "\n")
+
+    def test_status_gives_the_pages_address(self):
+        self.set_up(env={"PATH": BARE_PATH})
+        self.put("repo/.private/live-progress/ship-the-reader.html", "<p></p>")
+        self.put("repo/.private/live-progress/ship-the-reader.progress.json", json.dumps({"items": []}))
+        page = f"{self.repo}/.private/live-progress/ship-the-reader.html"
+        command = f"project-lifecycle progress-serve --until-finished {page}"
+        other = self.shell("project-lifecycle progress-serve /elsewhere/copy.html", pid="8",
+                           listen=["127.0.0.1:40000"])
+        # the lister cuts a command at 100 characters
+        self.facts(running=[other, self.shell(command[:100], listen=["127.0.0.1:40001"])])
+        self.assertIn("Progress page: http://127.0.0.1:40001/", self.ok("status"))
 
     def test_a_time_appears_only_from_two_samples(self):
         self.set_up(env={"PATH": BARE_PATH})
@@ -542,6 +683,19 @@ class Close(Case):
         self.assertIn("2026-12-29 · one · running", done.stdout)
         with open(self.at("repo/.private/session-log.md"), "a", encoding="utf-8") as handle:
             handle.write("### 2026-12-30 · one · done\n")
+        self.ok("close", env={"PATH": BARE_PATH})
+
+    def test_refused_while_an_entry_has_any_unfinished_status(self):
+        self.set_up(env={"PATH": BARE_PATH})
+        self.put("repo/.private/session-log.md", "### 2026-12-29 · one · build\n### 2026-12-29 · two · in progress\n"
+                                                 "### 2026-12-29 · three · waiting for the build\n")
+        done = self.run_it("close", env={"PATH": BARE_PATH})
+        self.assertEqual(done.returncode, 3, done.stdout)
+        for heading in ("one · build", "two · in progress", "three · waiting for the build"):
+            self.assertIn(heading, done.stdout)
+        with open(self.at("repo/.private/session-log.md"), "a", encoding="utf-8") as handle:
+            handle.write("### 2026-12-30 · one · done, two commits\n### 2026-12-30 · two · dropped\n"
+                         "### 2026-12-30 · three · waiting on the user\n")
         self.ok("close", env={"PATH": BARE_PATH})
 
     def test_the_marker_is_kept_and_marked(self):

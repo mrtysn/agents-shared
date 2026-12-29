@@ -315,6 +315,37 @@ class BackgroundTests(Case):
         self.assertNotIn("a1", out)
         self.assertIn("a2", out)
 
+    def test_an_agent_from_before_the_process_started_is_lost_not_running(self):
+        self.t.spawn("a1")
+        self.t.spawn("a2")
+        self.t.write()
+        cfg = self.tmp / "cfg"
+        (cfg / "projects").mkdir(parents=True)
+        (cfg / "sessions").mkdir()
+        self.env.update(CLAUDE_CONFIG_DIR=str(cfg), HOME=str(self.tmp))
+
+        def record(pid, started):
+            (cfg / "sessions" / "1.json").write_text(json.dumps(
+                {"pid": pid, "sessionId": "s1", "startedAt": int(started * 1000)}))
+
+        def names(key):
+            return [a["id"] for a in self.facts("--session", "s1").get(key, [])]
+
+        self.assertEqual(names("agents"), ["a1", "a2"], "no record: nothing is known to be lost")
+        record(os.getpid(), time.time() - 86400)
+        self.assertEqual(names("agents"), ["a1", "a2"], "launched under this process")
+        record(2 ** 22 + 1, time.time() + 60)
+        self.assertEqual(names("agents"), ["a1", "a2"], "the record of a process that is gone says nothing")
+        record(os.getpid(), time.time() + 60)
+        self.assertEqual(names("agents"), [])
+        self.assertEqual(names("lost"), ["a1", "a2"])
+        out = self.run_script("--session", "s1")
+        self.assertIn("lost when the session restarted", self.section(out, "agents:"))
+        self.assertIn("close check: clear", out)
+        wrapper = subprocess.run([str(WRAPPER), "--session", "s1", "--transcript", str(self.t.path)], env=self.env,
+                                 capture_output=True, text=True, timeout=30)
+        self.assertEqual((wrapper.returncode, wrapper.stdout), (0, ""))
+
     def test_refused_and_foreground_spawns_are_not_pending(self):
         self.t.call("Agent", {"description": "x", "prompt": "y"}, "PreToolUse:Agent hook error: name a model",
                     error=True)

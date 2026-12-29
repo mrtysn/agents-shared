@@ -17,7 +17,8 @@ Prints the facts of one session as plain text and exits 0. A part that failed or
                      session-pending-work.sh; takes no default from the environment
 
 Sections: live background shells (list-session-background-shells.sh; SESSION_SHELLS_LISTER replaces it),
-agents and workflows not reported, wakeups and cron jobs armed, per repository the session touched what is
+agents and workflows not reported (one launched before the session's present process started is lost, not
+running: its own list, `lost` in the JSON), wakeups and cron jobs armed, per repository the session touched what is
 uncommitted or not pushed (yours: files written with Edit, Write or NotebookEdit, and commits its own git
 commands made), questions with no pick, picks since the last list, the last list of open items, notes and
 pull requests written. `close check: clear` when nothing of this session runs, waits, is armed, is
@@ -85,6 +86,36 @@ def clock(stamp):
         return "?"
     then = datetime.datetime.fromtimestamp(seconds)
     return then.strftime("%H:%M" if then.date() == datetime.date.today() else "%b %d %H:%M")
+
+
+def process_started(session_id):
+    """When the running process of this session started, from its session record, or None. Agents and workflows
+    live inside that process, so one launched earlier is gone. With several live records, the earliest."""
+    found = []
+    for folder in config_dirs():
+        for record in glob.glob(os.path.join(glob.escape(folder), "sessions", "*.json")):
+            try:
+                with open(record, encoding="utf-8") as handle:
+                    data = json.load(handle)
+                if data["sessionId"] != session_id:
+                    continue
+                started = float(data["startedAt"]) / 1000
+                os.kill(int(data["pid"]), 0)
+            except PermissionError:
+                pass
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            found.append(started)
+    return min(found, default=None)
+
+
+def split_lost(launched, started):
+    """(running, lost): lost was launched before `started` and nothing of the same id runs since."""
+    if started is None:
+        return launched, []
+    running = [a for a in launched if (epoch(a["since"]) or started) >= started]
+    alive = {a["id"] for a in running}
+    return running, [a for a in launched if a not in running and a["id"] not in alive]
 
 
 def refused(result):
@@ -526,6 +557,9 @@ def render_bodies(facts):
                          + f"  since {clock(a['since'])}" for a in facts["agents"]]
         if out["agents"]:
             out["agents"].append("    not reported: wait for the notice, or TaskStop it if its result is not needed.")
+        out["agents"] += [f"  {a['kind']} {a['id']}" + (f"  ({one_line(a['what'], 60)})" if a["what"] else "")
+                          + f"  since {clock(a['since'])}  lost when the session restarted: start it again if its"
+                          " result is needed." for a in facts.get("lost", [])]
     if "wakeups" in facts:
         out["wakeups"] = [f"  {w['kind']}" + (f" {w['id']}" if w["id"] else "") + f"  {w['due']}  {w['what']}"
                           for w in facts["wakeups"]]
@@ -704,6 +738,10 @@ def main():
                 facts[name] = collect[name]()
             except Exception as e:
                 not_checked.append((name, f"{NAMES.get(name, name)} ({type(e).__name__}: {e})"))
+        if facts.get("agents"):
+            facts["agents"], lost = split_lost(facts["agents"], process_started(session_id or Path(path).stem))
+            if lost:
+                facts["lost"] = lost
     if lister is not None:
         facts["running"] = finish_lister(lister, not_checked)
 
