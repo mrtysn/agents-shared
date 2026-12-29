@@ -5,6 +5,9 @@
 # payload pointing at it. Real cases cut a recorded transcript at the line where a bad turn ended; they are
 # listed in fixtures/idle-end-of-turn-real.tsv (session id, last line, want, name) and skipped when that
 # transcript is not on this machine. -v prints every case, not just failures.
+#
+# At most JOBS hook runs go at once. A case starts in the background and leaves its verdict in a file named after its
+# number; the verdicts are read in order at the end, and a case that left none counts as failed.
 set -uo pipefail
 
 HERE=${0:A:h}
@@ -18,6 +21,13 @@ trap 'rm -rf -- "$work"' EXIT
 fail=0
 total=0
 skipped=0
+JOBS=6
+typeset -a judged
+# One line in the pipe per free slot: a run takes one (waiting when none is free) and gives it back.
+mkdir $work/verdicts && mkfifo $work/slots && exec {slots}<>$work/slots || exit 1
+repeat $JOBS print -u $slots free
+slot_take() { local x; read -r -u $slots x; }
+slot_give() { print -u $slots free; }
 
 # No away stretch unless a case says so.
 print -r -- $'#!/bin/zsh\nprint \'{"open": false}\'' > $work/away-closed; chmod +x $work/away-closed
@@ -76,13 +86,20 @@ check_last() {  # name want last-assistant-message transcript-lines...: the tran
 }
 
 run_case() {  # name want active transcript [last-assistant-message]
-  local name=$1 want=$2 active=$3 t=$4 last=${5:-} out got=pass
+  local n=$total
+  total=$(( total + 1 ))
+  judged+=($n)
+  slot_take
+  { judge_case $n "$@"; slot_give; } &
+}
+
+judge_case() {  # number name want active transcript [last-assistant-message]
+  local n=$1 name=$2 want=$3 active=$4 t=$5 last=${6:-} out got=pass
   out=$(jq -cn --arg p $t --argjson a $active --arg l "$last" '{session_id: "s", transcript_path: $p, stop_hook_active: $a,
     hook_event_name: "Stop"} + (if $l != "" then {last_assistant_message: $l} else {} end)' | $HOOK)
   [[ $(print -r -- "$out" | jq -r '.decision // empty' 2>/dev/null) == block ]] && got=block
-  total=$(( total + 1 ))
-  if [[ $got == $want ]]; then (( verbose )) && print "ok    $name"
-  else fail=$(( fail + 1 )); print "FAIL  $name: want $want got $got"; fi
+  if [[ $got == $want ]]; then print -r -- "ok    $name"
+  else print -r -- "FAIL  $name: want $want got $got"; fi > $work/verdicts/$n
 }
 
 REPORT=$'The camera fretboard is built, committed and pushed (ec98b6d).\n\n**Your steps**\n- Open Music Playground and go to Guitar → Practice.\n- Earlier steps, still open: loopback latency, a real .nam capture.'
@@ -142,8 +159,10 @@ check "Nothing left line with nothing undone"        pass  false "$(prompt 'open
 # A hook still running near its timeout leaves a record, since a killed hook looks like a pass.
 print -r -- $'import time\ntime.sleep(3)' > $work/slow-reader.py
 print -r -- "$(prompt 'what next?')" > $work/slow.jsonl
+slot_take
 jq -cn --arg p $work/slow.jsonl '{session_id: "slow", transcript_path: $p}' \
   | TRANSCRIPT_READER=$work/slow-reader.py HOOK_DEADLINE_S=1 HOOK_STATE_DIR=$work/state NOTIFY_CMD=/usr/bin/true $HOOK >/dev/null
+slot_give
 total=$(( total + 1 ))
 if [[ $(jq -r '.hook' $work/state/hook-overruns.jsonl 2>/dev/null) != refuse-idle-end-of-turn ]]; then
   fail=$(( fail + 1 )); print "FAIL  a slow run leaves no overrun record"
@@ -342,7 +361,9 @@ D_SAM=$'```\nSounds good, Tuesday morning works better for me.\n```'
 D_ALL="$D_ALEX"$'\n\n'"$D_SAM"
 reason_of() {  # transcript-lines... : the block reason, empty when the hook passes
   local t=$work/reason-$total.jsonl; print -rl -- "$@" > $t; total=$(( total + 1 ))
+  slot_take
   jq -cn --arg p $t '{session_id: "s", transcript_path: $p, stop_hook_active: false}' | $HOOK | jq -r '.reason // empty'
+  slot_give
 }
 reason_has() {  # name phrase transcript-lines...
   local name=$1 phrase=$2; shift 2
@@ -412,6 +433,14 @@ if [[ -r $REAL ]]; then
     run_case "real: $name" $want false $t
   done < $REAL
 fi
+
+wait
+for n in $judged; do
+  verdict="FAIL  case $n left no verdict"
+  [[ -s $work/verdicts/$n ]] && verdict=$(<$work/verdicts/$n)
+  if [[ $verdict == ok* ]]; then (( verbose )) && print -r -- "$verdict"
+  else fail=$(( fail + 1 )); print -r -- "$verdict"; fi
+done
 
 (( verbose || fail )) && print
 print "$(( total - fail ))/$total passed$( (( skipped )) && print ", $skipped real cases skipped (transcript not on this machine)")"
