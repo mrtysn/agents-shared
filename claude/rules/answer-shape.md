@@ -63,7 +63,7 @@ earlier result only with the time it was read.
 A hook shows the steps (`docs/on-demand/verify-before-excluding.md`) the first time a file or
 command is written with such a verdict ("no site found", "unconfirmed", "couldn't find").
 
-A request to simplify ("SIMPLER") is the keyword defined in
-[user abbreviations](user-abbreviations.md): plainer words, every piece of information kept.
+A request to simplify is the keyword SIMPLER in [user abbreviations](user-abbreviations.md); the
+[say-it-simpler](../skills/say-it-simpler/SKILL.md) skill holds what stays and what goes.
 
 Provenance: [docs/provenance/answer-shape.md](../../docs/provenance/answer-shape.md).

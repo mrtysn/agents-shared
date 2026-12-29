@@ -25,3 +25,7 @@ asked for a simpler or higher-level answer about twice a day: the rewrites they 
 a short plain map; the ones that drew another ask kept the first reply's outline, answered a question they had not
 asked, or used a code name in place of their own word. A later read: 38 asks by the command in ten days, 5 of 42 asked
 again at once, 3 real misses, all on the first day.
+
+SIMPLER changed meaning the same day, from "plainer words, every piece of information kept" to "one level higher,
+everything you act on kept": the row had been written after a rewrite deleted the only forward-looking idea of a
+message, which the new wording still keeps, and no later complaint about a rewrite asked for a dropped mechanism back.
