@@ -2,10 +2,10 @@
   "repo": "humbleteam/design-review",
   "path": "SKILL.md",
   "files": [
+    "LICENSE",
     "SKILL.md",
-    "references/review-rubric.md",
-    "LICENSE"
+    "references/review-rubric.md"
   ],
-  "commit": "0de5102bbef2c693e1dd8e0f9c25cbc6486beea1",
-  "updated": "2026-12-26"
+  "commit": "3605ad655d9774b0ad584471cc8ceb278619d40a",
+  "updated": "2026-12-29"
 }

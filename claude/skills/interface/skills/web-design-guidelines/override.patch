@@ -1,37 +1,21 @@
 --- a/SKILL.md
 +++ b/SKILL.md
-@@ -13,27 +13,23 @@
+@@ -28,6 +28,7 @@
  
- ## How It Works
+ SHA-256: `d246b026f4f29b5823a9cc857f9edf3d2507002e055e32040cadeaf3b38e0234`
  
--1. Fetch the latest guidelines from the source URL below
-+1. Read the guidelines from `references/command.md` in this skill's directory
- 2. Read the specified files (or prompt user for files/pattern)
--3. Check against all rules in the fetched guidelines
-+3. Check against all rules in those guidelines
- 4. Output findings in the terse `file:line` format
++<!-- LOCAL: our copy leaves out one rule, Title Case for headings and buttons, because better-writing sets sentence case; so its checksum differs from the one above -->
+ The file contains all the rules and output format instructions.
+ Where it says `$ARGUMENTS`, use the files or pattern the user asked to review.
  
- ## Guidelines Source
+--- a/references/command.md
++++ b/references/command.md
+@@ -142,7 +142,7 @@
+ ### Content & Copy
  
--Fetch fresh guidelines before each review:
-+<!-- LOCAL: the rules are vendored as references/command.md from vercel-labs/web-interface-guidelines at e3d624baaf29dc1fc645aff3e38f03e564d2d6b1 (2026-08-17), MIT, with its Title Case rule removed because better-writing sets sentence case; no fetch at review time -->
-+Read `references/command.md` next to this file. It contains all the rules and output format instructions. Do not fetch the upstream URL.
-+<!-- LOCAL END -->
- 
--```
--https://raw.githubusercontent.com/vercel-labs/web-interface-guidelines/main/command.md
--```
--
--Use WebFetch to retrieve the latest rules. The fetched content contains all the rules and output format instructions.
--
- ## Usage
- 
- When a user provides a file or pattern argument:
--1. Fetch guidelines from the source URL above
-+1. Read `references/command.md`
- 2. Read the specified files
--3. Apply all rules from the fetched guidelines
-+3. Apply all rules from those guidelines
- 4. Output findings using the format specified in the guidelines
- 
- If no files specified, ask the user which files to review.
+ - Active voice: "Install the CLI" not "The CLI will be installed"
+-- Title Case for headings/buttons (Chicago style)
++<!-- LOCAL: Title Case rule removed; better-writing sets sentence case -->
+ - Numerals for counts: "8 deployments" not "eight"
+ - Specific button labels: "Save API Key" not "Continue"
+ - Error messages include fix/next step, not just problem
