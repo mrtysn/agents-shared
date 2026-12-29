@@ -1,9 +1,9 @@
 --- a/SKILL.md
 +++ b/SKILL.md
-@@ -6,7 +6,10 @@
-   Yarn Spinner or a custom data-driven runner. Engine-neutral. Use when the user
-   mentions dialogue system, branching dialogue, conversation tree, choices,
-   Ink (.ink), Yarn Spinner (.yarn), or NPC dialogue.
+@@ -5,7 +5,10 @@
+   trees, choices, conditions, variables, localization IDs, bark triggers, .ink or
+   .yarn files, or dead ends. Not for writing lines of dialogue alone, visual-novel
+   backlog and skip (`visual-novel`), quests (`rpg`) or text box widgets (`game-ui-ux`).
 +disable-model-invocation: true
  ---
 +<!-- LOCAL: disable-model-invocation added above. The router skill carries the trigger

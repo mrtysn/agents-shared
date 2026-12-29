@@ -1,13 +1,13 @@
 --- a/SKILL.md
 +++ b/SKILL.md
-@@ -3,7 +3,10 @@
- description: >
-   Build a first-person shooter: move+mouse-look controller, hitscan or projectile shooting, weapons,
-   health, and enemy AI. Use for an FPS, or tuning aim feel, time-to-kill, recoil, or spread.
+@@ -6,7 +6,10 @@
+   Counter-Strike-like, or guns that feel weak or shots that do not register. Not for the camera
+   rig (`camera-systems`), shake and hit-stop (`game-feel`) or raycast APIs (`godot-physics`,
+   `unity-physics`).
 +disable-model-invocation: true
  ---
 +<!-- LOCAL: disable-model-invocation added above. The router skill carries the trigger
 +surface for this group, so this description need not load into every session. -->
  
- # FPS Shooter
+ # FPS shooter
  

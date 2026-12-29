@@ -18,7 +18,7 @@
  metadata:
    homepage: https://github.com/Panniantong/Agent-Reach
    version: "{{VERSION}}"
-@@ -102,3 +99,36 @@
+@@ -104,3 +101,36 @@
  - 只读。发帖、评论、点赞、私信一律不做。
  - 不替用户登录，不索要或输出密码、Cookie 等凭据。
  - 普通查询不改依赖、不自动更新。

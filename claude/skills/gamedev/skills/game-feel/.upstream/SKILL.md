@@ -1,174 +1,251 @@
 ---
 name: game-feel
 description: >
-  Add "juice" and game feel that makes actions satisfying — screen shake, hit-stop/freeze
-  frames, tweened/eased motion, squash & stretch, knockback, and layered audio-visual
-  feedback — as engine-neutral techniques that pair with the detected engine's tween,
-  particle, and camera APIs. Use when the user mentions game feel, juice, "make it feel
-  good/punchy", screen shake, hit stop, screen freeze, easing, squash and stretch, impact
-  frames, or feedback/polish on hits, jumps, pickups, and deaths.
+  Adds engine-neutral juice to a working mechanic: trauma-based screen shake, hit-stop, eased
+  tweens, squash and stretch, and knockback. Use when the game feels flat, weightless or not
+  punchy, or hits and jumps should feel satisfying. Not for coyote time (`platformer`), input
+  buffering (`input-systems`), camera follow (`camera-systems`) or HUD layout (`game-ui-ux`).
 ---
 
 # Game feel (juice)
 
-The difference between a mechanic that *works* and one that feels *good* is feedback: the
-layered, slightly-exaggerated response an action provokes. This skill covers the engine-
-neutral techniques — screen shake, hit-stop, easing, squash & stretch, knockback, and stacked
-feedback — and tells you how to apply them without burying the underlying simulation. It
-**adds polish on top of** an existing mechanic; it does not implement the mechanic.
+Make a working action feel as good as it plays. A footfall sound, a moment of stillness
+or a small puff of dust can tell the player exactly when they landed. Keep visual changes
+off collision bodies. Hit-stop changes simulation time, so test input and timers too.
 
 ## When to use
 
-- Use when an action (hit, jump, dash, pickup, death, button press) is mechanically correct
-  but feels weak, weightless, or unsatisfying, and you want it to feel responsive and punchy.
-- Use to add screen shake, hit-stop/freeze frames, eased motion, squash & stretch, knockback,
-  flashes, or to layer multiple feedback channels onto one event.
-- Use to decide *how much* juice is enough and where it crosses into noise.
+- A hit, jump, landing, dash, pickup, death or button press works but feels weak.
+- Adding or tuning shake, hit-stop, easing, squash and stretch, flash, knockback, number pops.
+- Deciding how much juice is enough, and adding reduce-shake and reduce-flash options.
 
-**When *not* to use:** for the raw controller math (jump height, coyote time) use the
-`platformer` genre and the engine movement skill. For camera *follow/deadzone/orbit* framing
-use `camera-systems` (this skill only triggers the shake). For mixing, ducking, and adaptive
-music use `audio-design`. For shader-based dissolves/flashes use `shader-programming` and the
-engine shader skill. For the concrete tween/particle node APIs, use the engine animation skill
-(`godot-animation`, `unity-animation`).
+**Not this skill:** jump controller math (`platformer`), generic input buffering and rebinding
+(`input-systems`), camera follow, deadzones and look-ahead (`camera-systems`, which exposes the
+offset this skill writes), mixing and ducking (`audio-design`), shader dissolves
+(`shader-programming`), tween and particle node APIs (`godot-animation`, `unity-animation`).
 
-## Core principle: feedback is layered and exaggerated
+## Workflow
 
-One satisfying hit is usually **5–8 tiny responses firing together** within ~100 ms: a sound,
-a particle burst, a brief hit-stop, a flash, a knockback, a small screen shake, and a number
-popping up. Each is cheap; stacked, they read as "impact". Two rules keep it from becoming a
-mess: **(1)** exaggerate *briefly* and return to rest (juice is transient, not a new resting
-state); **(2)** scale juice to event importance — a footstep is not a boss death.
+1. **Find the event.** Try the interaction with effects off. Does the input register
+   on time? Can the player tell whether it worked? Hook a real state change such as `hit`,
+   `landed` or `picked_up`. If the mechanic emits none, add a signal or C# event first
+   instead of polling. If prediction or rollback replays it, suppress duplicate cues.
+2. **Give each event a tier** (table below) and fire that tier's bundle from one
+   `feedback(tier, pos)` call, so the whole game stays proportional. Start with 2-3
+   channels and add one at a time until the event reads. A tiny change in pose can do more
+   for a jump than a camera shake. Save hit-stop and strong shake for the medium and large tiers.
+3. **Ease everything that moves.** Overshoot (`back`) for pops, ease-out for settling,
+   ease-in only for anticipation. Keep direct control responsive. During a freeze, shake
+   decay and UI tweens run on real time. The frozen pose does not.
+4. **Ship accessibility toggles**: shake strength 0-100 %, reduce flashing and reduce camera
+   motion ([recipes](references/feedback-recipes.md)). With all three reduced, and with
+   sound muted, the outcome must still read.
+5. **Verify headless, then by eye.** Fire the event twice 30 ms apart. Assert that time
+   scale is back to its pre-hit value (1.0 in normal play) once the longer stop ends,
+   trauma reaches 0 within `1 / decay` real seconds even at time scale 0, and every scale
+   tween ends at its rest value. Change scenes mid-effect and check the same values. Then
+   ask the user to play and report whether the hit reads, whether anything feels nauseating
+   and whether a late input during the freeze registers when play resumes.
 
-## Core workflow
+## Tiers
 
-1. **Confirm the event hooks exist.** Juice attaches to discrete events: `on_hit`, `on_land`,
-   `on_pickup`, `on_death`, `on_fire`. If the mechanic doesn't emit these, add them first.
-2. **Pick feedback channels per event** from the menu (sound, particles, shake, hit-stop,
-   flash, knockback, tween, number pop). Start with 2–3; add until it reads, then stop.
-3. **Make motion eased, not linear.** Route scale/position/UI changes through a tween with an
-   ease (overshoot for "pop", ease-out for "settle"). Linear motion feels robotic.
-4. **Reserve hit-stop and shake for impact.** They are the strongest, most abusable tools —
-   short durations, scaled to importance, and never on routine actions.
-5. **Keep feedback off the critical simulation.** Shake moves the *camera/visual*, not the
-   body; hit-stop uses time scale or a real-time pause, not a gameplay-logic stall.
-6. **Tune by importance tiers.** Define small/medium/large feedback presets and assign events
-   to a tier, so the whole game's juice stays consistent and proportional.
-7. **Verify by playing and watching.** Trigger the event repeatedly; confirm the feedback
-   fires, returns to rest, and is not nauseating or input-blocking. Report what you observed
-   (does shake decay? does input still register during hit-stop?).
+| Tier | Trauma | Hit-stop | Particles | Extra | Example events |
+|------|:------:|:--------:|:---------:|-------|----------------|
+| small | 0.10-0.20 | none | 0-4 | tick SFX | footstep, coin, UI hover |
+| medium | 0.30-0.50 | 0.04-0.06 s | 6-12 | flash | normal hit, landing, pickup |
+| large | 0.70-1.00 | 0.10-0.15 s | 20-40 | flash, zoom, number | crit, boss hit, death, explosion |
 
 ## Patterns
 
-### 1. Screen shake by decaying "trauma" (smooth, not a random jitter)
+### 1. Screen shake from decaying trauma
+
+Here the camera owns its local rotation and offset. Put follow and look-ahead on
+a parent. Disable `ignore_rotation` on the camera to see roll, or leave it on if
+the horizon should stay level.
 
 ```gdscript
-# Godot 4.7. Store trauma 0..1; shake = trauma^2 so small hits barely move, big hits punch.
-# Drives a Camera2D OFFSET (the visual), never the player body. Decays every frame.
-# Camera2D.ignore_rotation defaults to true, so set it false or the roll does nothing.
-@export var decay := 1.2          # trauma lost per second
+# Godot 4.7–4.8. Measure elapsed time independently of slow motion.
+extends Camera2D
+@export_range(0.01, 10.0) var decay := 1.2
 @export var max_offset := Vector2(12, 8)
-@export var max_roll := 0.1       # radians
+@export var max_roll := 0.06
+@export_range(0.0, 1.0) var strength := 0.7
 var trauma := 0.0
 var _t := 0.0
+var _last := 0
+var _rest: Vector2
+var _angle: float
+
+func _enter_tree() -> void:
+    _rest = offset
+    _angle = rotation
 
 func add_trauma(amount: float) -> void:
-    trauma = clampf(trauma + amount, 0.0, 1.0)   # hits ADD; they don't reset
+    if trauma <= 0.0:
+        _last = Time.get_ticks_usec()
+    trauma = minf(trauma + maxf(0.0, amount), 1.0)
 
-func _process(dt: float) -> void:
-    if trauma <= 0.0: return
+func _process(_delta: float) -> void:
+    if trauma <= 0.0:
+        return
+    var now := Time.get_ticks_usec()
+    var dt := (now - _last) / 1_000_000.0
+    _last = now
     trauma = maxf(trauma - decay * dt, 0.0)
-    var shake := trauma * trauma                  # quadratic: gentle low, sharp high
+    var shake := trauma * trauma * strength
     _t += dt * 30.0
-    # Smooth pseudo-random via sampled noise/sin, NOT rand each frame (that buzzes).
-    offset = Vector2(max_offset.x * shake * sin(_t * 1.7),
-                     max_offset.y * shake * sin(_t * 2.3))
-    rotation = max_roll * shake * sin(_t * 1.1)
-# Unity 6.3 LTS: identical model on a CinemachineCamera via CinemachineBasicMultiChannelPerlin
-# (set AmplitudeGain/FrequencyGain from trauma^2); for one-off impacts, CinemachineImpulseSource
-# on the hitter + CinemachineImpulseListener on the camera — see camera-systems.
+    offset = _rest + max_offset * Vector2(sin(_t * 1.7), sin(_t * 2.3)) * shake
+    rotation = _angle + max_roll * shake * sin(_t * 1.1)
+
+func _exit_tree() -> void:
+    trauma = 0.0
+    offset = _rest
+    rotation = _angle
 ```
 
-### 2. Hit-stop / freeze frame (sell impact by briefly stopping time)
+Unity: drive `CinemachineBasicMultiChannelPerlin` `AmplitudeGain`/`FrequencyGain` from
+`trauma * trauma`, decaying with `Time.unscaledDeltaTime`; for one-off hits use a
+`CinemachineImpulseSource` on the hitter and a `CinemachineImpulseListener` on the camera.
+
+### 2. Hit-stop that survives overlapping hits
+
+Use **one owner** for game speed. If a pause menu or slow-motion system already manages
+it, add the effect there. These standalone examples keep the slowest speed until the last
+deadline and restore the previous speed on exit. A hit during slow motion should never
+speed up the game. For multiplayer, consider local visual feedback instead of slowing
+the whole simulation.
 
 ```gdscript
-# Godot 4.7. Drop time scale, then restore after a REAL-TIME delay (unaffected by time_scale).
-var _hit_stop_id := 0
+# Godot 4.7–4.8. Attach once, not to every actor.
+extends Node
+var _until := 0
+var _previous := 1.0
 
 func hit_stop(duration := 0.08, slow := 0.05) -> void:
-    _hit_stop_id += 1
-    var my_id := _hit_stop_id
-    Engine.time_scale = slow
-    # 4th arg ignore_time_scale=true → the timer still fires while the game is frozen.
-    await get_tree().create_timer(duration, true, false, true).timeout
-    if my_id == _hit_stop_id:       # a newer hit-stop owns the restore; don't cut it short
-        Engine.time_scale = 1.0
+    if duration <= 0.0 or not is_inside_tree():
+        return
+    if _until == 0:
+        _previous = Engine.time_scale
+    _until = maxi(_until, Time.get_ticks_usec() + ceili(duration * 1_000_000))
+    Engine.time_scale = minf(Engine.time_scale, maxf(slow, 0.0))
+
+func _process(_delta: float) -> void:
+    if _until > 0 and Time.get_ticks_usec() >= _until:
+        _restore()
+
+func _restore() -> void:
+    if _until > 0:
+        Engine.time_scale = _previous
+        _until = 0
+
+func _exit_tree() -> void:
+    _restore()
 ```
 
 ```csharp
-// Unity 6.3 LTS (C#). WaitForSecondsRealtime ignores Time.timeScale, so the timer still elapses.
-IEnumerator HitStop(float duration = 0.08f, float slow = 0.05f) {
-    Time.timeScale = slow;
-    yield return new WaitForSecondsRealtime(duration);
-    Time.timeScale = 1f;            // RIGHT: real-time wait. WRONG: WaitForSeconds (never resumes at scale 0)
+// Unity 6.3. Members of one active MonoBehaviour.
+double until;
+float previous;
+
+public void HitStop(float duration = 0.08f, float slow = 0.05f) {
+    if (!isActiveAndEnabled || duration <= 0f) return;
+    if (until == 0) previous = Time.timeScale;
+    until = System.Math.Max(until, Time.realtimeSinceStartupAsDouble + duration);
+    Time.timeScale = Mathf.Min(Time.timeScale, Mathf.Max(0f, slow));
 }
+
+void Update() {
+    if (until > 0 && Time.realtimeSinceStartupAsDouble >= until) Restore();
+}
+
+void Restore() {
+    if (until == 0) return;
+    Time.timeScale = previous;
+    until = 0;
+}
+
+void OnDisable() => Restore();
 ```
 
-### 3. Squash & stretch + overshoot via an eased tween (the "pop")
+### 3. Squash, stretch and overshoot
 
 ```gdscript
-# Godot 4.7. Conserve volume: stretch one axis, squash the other, then spring back with overshoot.
-func pop(node: Node2D) -> void:
-    node.scale = Vector2(1.3, 0.7)                       # instant squash on the event
-    var tw := create_tween()
-    tw.tween_property(node, "scale", Vector2.ONE, 0.18) \
-      .set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)   # BACK = overshoots past 1, settles
-# RIGHT: ease back (TRANS_BACK/ELASTIC) for life. WRONG: linear tween → mechanical, dead.
+# Godot 4.7–4.8. Use on a visual child so collision stays unchanged.
+extends Node2D
+var _pop: Tween
+var _base: Vector2
+
+func pop() -> void:
+    if _pop and _pop.is_valid():
+        _pop.kill()
+    else:
+        _base = scale
+    scale = _base * Vector2(1.25, 0.8)
+    _pop = create_tween()
+    _pop.tween_property(self, "scale", _base, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+func _exit_tree() -> void:
+    if _pop and _pop.is_valid():
+        _pop.kill()
+        scale = _base
 ```
 
-### 4. A feedback bundle scaled by importance (keep juice proportional)
+## Gotchas
 
-```gdscript
-# One call per event; the tier decides intensity so the whole game stays consistent.
-func feedback(event_pos: Vector2, tier: String) -> void:
-    match tier:
-        "small":  AudioBus.play("tick");  Camera.add_trauma(0.15)
-        "medium": AudioBus.play("hit");   Camera.add_trauma(0.4);  hit_stop(0.05); spawn_particles(event_pos, 6)
-        "large":  AudioBus.play("boom");  Camera.add_trauma(0.8);  hit_stop(0.12); spawn_particles(event_pos, 30); flash_white(0.06)
-```
-
-## Pitfalls
-
-- **Shaking the player/body instead of the camera offset** desyncs collision and aim. Shake
-  the camera (or a visual pivot), never the simulated transform.
-- **Random offset every frame** buzzes like static. Drive shake from sampled noise/sin and a
-  decaying trauma value so it's smooth and self-ending.
-- **Hit-stop with `WaitForSeconds` / a scaled timer** never resumes (at time scale 0 the timer
-  never advances). Use a real-time wait (`WaitForSecondsRealtime`, or Godot's
-  `ignore_time_scale` timer).
-- **Hit-stop on every frame of a held attack** locks the game. Trigger it once per impact.
-- **Overlapping hit-stops** (two hits 30 ms apart) let the first timer restore time scale in
-  the middle of the second freeze. Let only the newest call restore it, as above.
-- **Linear tweens everywhere** feel robotic. Ease almost everything; reserve overshoot
-  (BACK/ELASTIC) for "pop" and ease-out for "settle".
-- **Permanent exaggeration** (scale never returns, shake never decays) becomes the new normal
-  and stops reading as feedback. Juice must return to rest.
-- **Over-juicing routine actions** (full shake + hit-stop on every footstep) causes nausea and
-  hides real impacts. Scale to importance; add a "reduce screen shake"/"reduce flashing"
-  accessibility option.
-- **Feedback that blocks input** (long freeze, un-cancelable animation) hurts responsiveness.
-  Keep juice short and let input buffer through it.
+- **Shaking the body instead of the camera** desyncs collision and aim. Shake the camera offset
+  or a visual-only pivot.
+- **Random offset every frame** buzzes like static. Use noise or summed sines under a decaying
+  trauma value.
+- **Hit-stop never ends**: Unity `WaitForSeconds` or a Godot timer without `ignore_time_scale`
+  does not advance at time scale 0, and barely at 0.05. Wait in real time.
+- **Overlapping hit-stops** (two hits 30 ms apart) let the first timer restore time during the
+  second freeze. Share one deadline and restore the speed that was active before the first hit.
+- **Shake freezes off-centre during hit-stop** when it decays with scaled delta. Decay with real
+  time (Godot `Time.get_ticks_usec()`, Unity `Time.unscaledDeltaTime`).
+- **UI and menu tweens crawl during hit-stop.** Godot `Tween.set_ignore_time_scale(true)`; Unity
+  coroutines with `Time.unscaledDeltaTime`.
+- **Time scale does not slow audio** in Godot or Unity, so a long freeze plays the impact sound
+  over a frozen picture. Keep stops short or lower `AudioServer.playback_speed_scale` too.
+- **Hit-stop on every frame of a held or multi-hit attack** locks the game. One per impact, and
+  skip it on hits that land during an active stop.
+- **Juice that never returns to rest** (scale drift, shake that does not decay) stops reading as
+  feedback. Snap to the rest value at the end of every effect.
+- **Over-juicing routine actions** causes nausea and hides real impacts. Footsteps get the small
+  tier or nothing.
+- **Feedback that blocks input.** Long freezes and uncancellable animations feel like lag; keep
+  freezes under about 0.15 s and buffer input through them.
+- **Flashing past the photosensitivity limit.** Large bright flashes must stay at or under three
+  per second (WCAG 2.3.1), and a reduce-flashing option should replace them with a tint.
 
 ## References
 
-- For the trauma-shake math, easing-curve cheat sheet (which ease for pop vs settle), knockback
-  + flash + number-pop recipes, importance-tier presets, and per-engine tween/particle bindings,
-  read `references/feedback-recipes.md`.
+- `references/feedback-recipes.md`: read when you need the easing cheat sheet, an eased pop for
+  Unity without a tween package, flash, knockback, number-pop and particle recipes, or the
+  per-engine binding summary (Godot, Unity, Phaser).
 
 ## Related skills
 
-- `camera-systems` — owns camera follow/deadzone/orbit; this skill only feeds it shake trauma.
-- `godot-animation`, `unity-animation` — concrete tween/AnimationPlayer/particle APIs juice rides on.
-- `audio-design` — the sound layer of every feedback bundle; ducking and SFX variation.
-- `physics-tuning` — knockback forces and the timestep juice must not destabilize.
-- `platformer`, `fps-shooter`, `roguelike` — genres whose moment-to-moment feel this elevates.
+- `game-visuals` can help choose between an event burst and an ambient glint, keeping pickups distinct.
+- In Phaser, use `phaser-core` for scene restarts. Cancel pending pickup tweens and reset
+  the sound streak so a previous run cannot play a chime over the next one.
+- `camera-systems`: owns follow and framing; this skill only writes the shake offset.
+- `godot-animation`, `unity-animation`: the tween, AnimationPlayer and particle APIs.
+- `audio-design`: the sound layer of each feedback bundle.
+- `physics-tuning`: knockback forces and a stable timestep.
+- `platformer`: jump feel controls that juice sits on top of.
+
+## Version notes
+
+Godot examples tested headless on 4.7.2 and 4.8 on 2026-12-14. Unity code needs a project check.
+
+- Godot 4.7–4.8: `SceneTree.create_timer(time_sec, process_always, process_in_physics,
+  ignore_time_scale)`, `Tween.set_ignore_time_scale()`, `Camera2D.ignore_rotation` (default
+  `true`); `Engine.time_scale` scales `_process`/`_physics_process` delta, `Timer` and
+  `SceneTreeTimer` but not audio (https://docs.godotengine.org/en/4.7/classes/class_engine.html).
+- Unity 6.3 LTS with Cinemachine 3.1 (3.1.8 is the latest release, 23 November 2026):
+  `CinemachineBasicMultiChannelPerlin`, `CinemachineImpulseSource`,
+  `CinemachineImpulseListener` (https://packages.unity.com/com.unity.cinemachine).
+- WCAG 2.2 success criterion 2.3.1, three flashes or below threshold
+  (https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html).
+- Trauma-based shake follows Squirrel Eiserloh's GDC 2016 talk "Math for Game Programmers:
+  Juicing Your Cameras With Math".

@@ -1,9 +1,9 @@
 --- a/SKILL.md
 +++ b/SKILL.md
-@@ -4,7 +4,10 @@
-   Plan and ship a game under a jam deadline: lock scope to the clock, schedule the hours,
-   cut features, and submit on time. Use for a game jam (Ludum Dare, GMTK Jam, Global Game
-   Jam), a 48-hour or weekend build, or scoping and submitting a jam entry.
+@@ -6,7 +6,10 @@
+   Game Jam or any itch.io jam, a 48-hour game, or "we're behind, what do we cut". Not for untimed
+   experiments (`prototype-fast`), a whole game without a jam (`game-loop`) or upload commands
+   (`itch-publish`).
 +disable-model-invocation: true
  ---
 +<!-- LOCAL: disable-model-invocation added above. The router skill carries the trigger

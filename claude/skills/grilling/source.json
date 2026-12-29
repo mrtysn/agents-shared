@@ -1,8 +1,8 @@
 {
   "repo": "mattpocock/skills",
   "path": "skills/productivity/grilling/SKILL.md",
-  "commit": "49dd158d1076134a641b33efb035946536778336",
-  "updated": "2026-10-15",
+  "commit": "688f28b1fffc493a91d0d92f4a41ec1a8a853194",
+  "updated": "2026-12-26",
   "files": [
     "agents/openai.yaml",
     "SKILL.md"

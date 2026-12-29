@@ -1,9 +1,9 @@
 --- a/SKILL.md
 +++ b/SKILL.md
-@@ -3,7 +3,10 @@
- description: >
-   Build a puzzle game: grid/board state, move input, rule-based resolution (match-3 cascades, sokoban
-   pushes, tile logic), scoring, and undo. Use for a match-3, sokoban, or grid-logic puzzle.
+@@ -5,7 +5,10 @@
+   unique-solution grids (nonogram, Sudoku), exact undo and solver-checked levels. Use for a Candy
+   Crush-like, Sokoban or Picross, or broken cascades, drifting undo or unsolvable levels. Not for
+   physics puzzlers (`platformer`, `physics-tuning`) or card games (`card-game`).
 +disable-model-invocation: true
  ---
 +<!-- LOCAL: disable-model-invocation added above. The router skill carries the trigger

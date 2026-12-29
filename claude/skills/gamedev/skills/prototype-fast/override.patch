@@ -1,9 +1,9 @@
 --- a/SKILL.md
 +++ b/SKILL.md
-@@ -4,7 +4,10 @@
-   Build a playable prototype in about an hour to answer one question — is it fun? — with
-   greybox primitives, a hard timebox, and explicit keep/kill criteria. Use when prototyping
-   a mechanic, making a vertical slice or MVP, greyboxing/blockout, or judging throwaway vs keep.
+@@ -6,7 +6,10 @@
+   playable test of one idea, a greybox or whether to keep prototype code. Not for
+   "make me a game" or a whole game (game-loop), jam deadlines (game-jam) or level
+   blockouts (level-design).
 +disable-model-invocation: true
  ---
 +<!-- LOCAL: disable-model-invocation added above. The router skill carries the trigger

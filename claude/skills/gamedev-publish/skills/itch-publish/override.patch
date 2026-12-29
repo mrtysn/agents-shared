@@ -1,9 +1,9 @@
 --- a/SKILL.md
 +++ b/SKILL.md
 @@ -5,7 +5,10 @@
-   butler CLI (butler push) to named channels. Use for itch.io publishing, butler push,
-   channel naming for Windows/macOS/Linux/HTML5, versioning uploads, or shipping a jam or
-   release build to itch.io.
+   channel platform tags, HTML5 builds, --userversion and CI uploads. Use for "upload to itch", an
+   HTML5 game that downloads instead of playing, a blank or 403 web build, or "invalid target". Not
+   for Steam (`steam-publish`) or jam scope (`game-jam`).
 +disable-model-invocation: true
  ---
 +<!-- LOCAL: disable-model-invocation added above. The router skill carries the trigger

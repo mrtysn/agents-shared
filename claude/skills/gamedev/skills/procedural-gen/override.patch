@@ -1,9 +1,9 @@
 --- a/SKILL.md
 +++ b/SKILL.md
-@@ -7,7 +7,10 @@
-   tables. Engine-neutral algorithms. Use when the user mentions procedural
-   generation, perlin/simplex noise, random seed, dungeon generator, WFC,
-   heightmap/terrain, or loot tables.
+@@ -6,7 +6,10 @@
+   generator, WFC or Perlin terrain, or seeds that give different maps. Not for roguelike run
+   structure (`roguelike`), deckbuilders (`card-game`) or painting tiles (`godot-tilemap`,
+   `unity-tilemap-2d`).
 +disable-model-invocation: true
  ---
 +<!-- LOCAL: disable-model-invocation added above. The router skill carries the trigger

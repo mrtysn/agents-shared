@@ -1,9 +1,9 @@
 --- a/SKILL.md
 +++ b/SKILL.md
 @@ -5,7 +5,10 @@
-   packages, upload builds with steamcmd, set a build live on a branch, and run the release
-   checklists. Use for Steam publishing, app_build.vdf/steamcmd uploads, depots, beta branches,
-   or a store page release.
+   scripts, steamcmd uploads, beta branches, SetLive, store review and Coming Soon. Use for
+   steamcmd, ContentBuilder, "Failed to get application info", Steam Deck Verified or "ship it on
+   Steam". Not for itch.io (`itch-publish`) or Steamworks SDK calls in game code.
 +disable-model-invocation: true
  ---
 +<!-- LOCAL: disable-model-invocation added above. The router skill carries the trigger

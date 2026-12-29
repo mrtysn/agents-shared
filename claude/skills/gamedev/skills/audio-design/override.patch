@@ -1,9 +1,9 @@
 --- a/SKILL.md
 +++ b/SKILL.md
-@@ -6,7 +6,10 @@
-   SFX variation, and beat synchronization. Engine-neutral. Use when the user
-   mentions audio mixing, audio buses, adaptive/dynamic music, ducking, SFX
-   variation, music layers, or syncing gameplay to the beat.
+@@ -5,7 +5,10 @@
+   music under dialogue, adaptive music and SFX variation, with Godot, Unity and FMOD/Wwise
+   mappings. Use when mixing a game, making music react to combat, fixing repetitive footsteps or
+   beat sync, or a mix that clips or pumps. Not for the Godot audio API (`godot-audio`).
 +disable-model-invocation: true
  ---
 +<!-- LOCAL: disable-model-invocation added above. The router skill carries the trigger
