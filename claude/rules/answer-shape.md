@@ -18,12 +18,6 @@ options, never to give one option company.
 
 Padding is not thoroughness. It hides the answer and costs rounds to extract.
 
-## Say what it means for the reader
-
-**After work, a status or a finding, the line after the answer says what the reader has to do**, or "nothing for you to
-do: it waits on X". A PR, ticket or code name that is not the subject has three to five plain words beside it. The reader
-comes from another tab.
-
 ## Verify before recommending
 
 **No step goes in a recommendation list unless it has been confirmed to exist.**
