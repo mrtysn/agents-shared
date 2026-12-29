@@ -147,3 +147,12 @@ defined in [user abbreviations](../../claude/rules/user-abbreviations.md), and a
 row.
 
 The full rule appears the first time a session asks.
+
+## A question was a wall
+
+Dec 29 2026, a count over 44 days of this Mac's transcripts: 37 to 39% of answers to questions were typed text,
+and half of those were not a decision but "explain", "what are you asking" or `/vet-fable` (24 asked for that
+second opinion). The layout rule was being followed; the content was the wall. So a question now holds at most
+three facts, only those that would change the pick, says what happens if it is left alone, offers a second opinion
+where the facts do not settle a design choice, and carries no `preview`: one client rejects the call. The question
+hook notes, without refusing, a text over 110 words, more than four codes, or a `preview`.

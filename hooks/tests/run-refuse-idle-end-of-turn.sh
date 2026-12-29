@@ -37,6 +37,9 @@ export AWAY_OBLIGATION=$work/away-closed
 # sessions (a session id that contains "s") would turn every idle case into a pass.
 print -r -- $'#!/bin/zsh\nexit 0' > $work/no-shell && chmod +x $work/no-shell
 export SESSION_SHELLS_LISTER=$work/no-shell
+# No session facts and no write to the real log, unless a case says so (the close-check cases below).
+print -r -- $'#!/bin/zsh\nprint "{}"' > $work/no-facts && chmod +x $work/no-facts
+export SESSION_FACTS=$work/no-facts CLOSE_CHECK_LOG=$work/close-check.jsonl
 
 row() {  # type json-content [origin-kind]
   jq -cn --arg t $1 --argjson c "$2" --arg o "${3:-human}" '{parentUuid: null, isSidechain: false, uuid: "u",
@@ -207,6 +210,33 @@ check "a plain reply straight after the answer, pick named" pass false $PICKED "
 check "pick named only before a tool call"                 pass  false $PICKED "$(say 'Build it: done.')" "$(bash_call 1)" "$(say $DONE_LINE)"
 check "pick done through an agent, not named"              pass  false $PICKED "$(spawn 1)" "$(agent_notify 1)" "$(say $DONE_LINE)"
 check "pick done through a command, not named"             pass  false $PICKED "$(call toolu_h Bash '{"command":"cat > notes.md <<EOF\nhi\nEOF"}')" "$(result toolu_h ok)" "$(say $DONE_LINE)"
+# A pick is named by its "<header>: ..." record too, when it was the only pick of that question, and "Leave it" is no pick.
+askh() { call toolu_qh AskUserQuestion '{"questions":[{"question":"How often?","header":"Retries","options":[{"label":"Three tries with a pause (Recommended)"},{"label":"Leave it"}]}]}'; }
+answeredh() { result toolu_qh "Your questions have been answered: \"How often?\"=\"${1:-Three tries with a pause (Recommended)}\""; }
+HEADED=( "$(prompt 'what next?')" "$(askh)" "$(answeredh)" )
+check "record led by the header names the pick"            pass  false $HEADED "$(say $'Retries: three attempts, done.\n\n'$DONE_LINE)"
+check "record in a list, bold, another case"               pass  false $HEADED "$(say $'Done:\n- **retries:** three attempts.\n\n'$DONE_LINE)"
+check "header only as the subject of a sentence"           block false $HEADED "$(say $'The retries section would be split.\n\n'$DONE_LINE)"
+check "header only inside another word"                    block false $HEADED "$(say $'Autoretries: none.\n\n'$DONE_LINE)"
+check "neither header nor label named"                     block false $HEADED "$(say $DONE_LINE)"
+check "Leave it picked: no pick to account for"            pass  false "$(prompt 'what next?')" "$(askh)" "$(answeredh 'Leave it')" "$(say $DONE_LINE)"
+check "two picks of one question, header and one label"    block false $BOTH "$(say $'Which: Write the changelog, done.\n\n'$DONE_LINE)"
+# A ready /compact block ends the turn: nothing may follow what the user copies (claude/skills/compact-time).
+COMPACT=$'Good time.\n\n```\n/compact Keep: next step is the paging test; prices are in cents\n```'
+check "compact block last, after work"                     pass  false "$(prompt '/compact-time')" "$(bash_call 1)" "$(say $COMPACT)"
+check_last "compact block last, reply only in the payload"  pass  $COMPACT "$(prompt '/compact-time')" "$(bash_call 1)"
+check "compact block with a language tag"                  pass  false "$(prompt '/compact-time')" "$(bash_call 1)" "$(say $'Good time.\n\n```text\n/compact\n```\n')"
+check "compact block straight after an answer"             pass  false $PICKED "$(say $COMPACT)"
+check "compact block followed by prose"                    block false "$(prompt '/compact-time')" "$(bash_call 1)" "$(say $COMPACT$'\n\nWant me to commit first?')"
+check "compact message of two lines"                       pass  false "$(prompt '/compact-time')" "$(bash_call 1)" "$(say $'Good time.\n\n```\n/compact Keep: next step is the paging test;\nprices are in cents\n```')"
+check "compact block, then another block"                  block false "$(prompt '/compact-time')" "$(bash_call 1)" "$(say $COMPACT$'\n\n```\nmake test\n```')"
+check "prose offer above the compact block"                block false "$(prompt '/compact-time')" "$(bash_call 1)" "$(say $'Want me to commit first?\n\n'$COMPACT)"
+# Lines that belong to the closing line, set on their own below it.
+check "Safe to close on its own last line"                 pass  false "$(prompt 'closing time')" "$(bash_call 1)" "$(say $'Nothing left: the fix is in.\n\nSafe to close.')"
+check "Safe to close below a Done and Open line"           pass  false "$(prompt 'closing time')" "$(bash_call 1)" "$(say $'Done: the fix is in. Open: the release waits on Dana.\nSafe to close, written down in TODO.md.')"
+check "Yours by on its own last line"                      pass  false "$(prompt 'record it')" "$(bash_call 1)" "$(say $'Nothing left: the email is recorded.\nYours by 2026-11-19: the background check, recorded in log.html.')"
+check "Safe to close with no closing line"                 block false "$(prompt 'closing time')" "$(bash_call 1)" "$(say $'The fix is in.\n\nSafe to close.')"
+check "another command in the last block"                  block false "$(prompt 'go')" "$(bash_call 1)" "$(say $'Built.\n\n```\nmake install\n```')"
 check "slash command queued mid-turn"                pass  false "$(prompt 'build T14')" "$(queued '/be-literal why are you holding it back?')" "$(bash_call 1)" "$(say $REPORT)"
 check "slash command queued, prose offer"              pass  false "$(prompt 'build T14')" "$(queued '/outstanding')" "$(say 'Built. Want me to commit it?')"
 check "a waiter will tell me when: not an offer"       pass  false "$(prompt 'run the test')" "$(bash_call 1 bg)" "$(say 'The read runs on the laptop. A waiter will tell me when it finishes.')"
@@ -242,6 +272,10 @@ check "promise to ask once a running agent reports"  pass  false "$(prompt 'revi
 check "Agent call refused by a hook, nothing asked"   block false "$(prompt 'fix the setup')" "$(refused_spawn 1)" "$(bash_call 1)" "$(say 'Fixed in three commits.')"
 check "Agent call refused in an earlier turn"        block false "$(prompt 'vet the plan')" "$(refused_spawn 1)" "$(say 'Nothing left: vetted by hand.')" "$(prompt 'now fix it')" "$(bash_call 1)" "$(say 'Fixed.')"
 check "refused Agent call, then one that launched"   pass  false "$(prompt 'vet the plan')" "$(refused_spawn 1)" "$(spawn 2)" "$(say 'The reviewer is out.')"
+# A foreground spawn (run_in_background false) has returned by the time the turn ends: it is not pending work.
+fg_spawn() { print -r -- "$(call toolu_a$1 Agent '{"description":"do a thing","prompt":"do it","model":"sonnet","run_in_background":false}')"$'\n'"$(result toolu_a$1 "The report.
+agentId: a$1 (use SendMessage with to: 'a$1' to continue this agent)")"; }
+check "foreground agent that returned, nothing asked" block false "$(prompt 'fix the setup')" "$(fg_spawn 1)" "$(say 'It fixed the setup in three commits.')"
 check "background Bash refused by a hook"            block false "$(prompt 'serve it')" "$(call toolu_b9 Bash '{"command":"serve","run_in_background":true}')" "$(result toolu_b9 'PreToolUse:Bash hook error: [x]: BLOCKED: not this way')" "$(bash_call 1)" "$(say 'Served another way.')"
 check "background agent reported, nothing asked"     block false "$(prompt 'fix the setup')" "$(spawn 1)" "$(handback 1)" "$(say 'It fixed the setup in three commits.')"
 check "agent from an earlier turn still running"     pass  false "$(prompt 'vet the plan')" "$(spawn 1)" "$(say 'The reviewer is out.')" "$(prompt 'also search the web')" "$(say 'Both run; I relay them when they report.')"
@@ -272,6 +306,26 @@ check "earlier-turn workflow still running"          pass  false "$(prompt 'run 
 check "earlier-turn workflow reported, nothing asked" block false "$(prompt 'run the loop')" "$(wf_launch 1)" "$(say 'It runs.')" "$(wf_notify 1)" "$(prompt 'how is it going?')" "$(bash_call 1)" "$(say 'The loop finished.')"
 check "wakeup armed"                                pass  false "$(prompt 'check at 9')" "$(call toolu_w ScheduleWakeup '{"delaySeconds":600,"prompt":"check the job"}')" "$(say 'I will check at 09:00.')"
 check "nothing left line"                            pass  false "$(prompt 'commit it')" "$(bash_call 1)" "$(say $DONE)"
+OPEN_DONE=$'Committed and pushed (ab12cd3).\n\nDone: the fix is in. Open: the old importer still reads cents as euros; the release waits on Dana.'
+check "Done and Open line"                           pass  false "$(prompt 'commit it')" "$(bash_call 1)" "$(say $OPEN_DONE)"
+check "Done and Open line, bold and in a list"       pass  false "$(prompt 'commit it')" "$(bash_call 1)" "$(say $'- **Done:** the fix is in. **Open:** the release is blocked on Dana.')"
+check_last "Done and Open in payload, transcript behind" pass "$OPEN_DONE" "$(prompt 'commit it')" "$(bash_call 1)"
+# What follows "Open:" is read like the rest of the reply: an offer there is an offer.
+check "your call after Open"                          block false "$(prompt 'commit it')" "$(bash_call 1)" "$(say 'Done: the fix is in. Open: whether to ship today is your call, asked of Dana.')"
+check "another person's call after Open"              pass  false "$(prompt 'commit it')" "$(bash_call 1)" "$(say "Done: the fix is in. Open: whether to ship today is Dana's call.")"
+check "want me to after Open"                         block false "$(prompt 'commit it')" "$(bash_call 1)" "$(say 'Done: the fix is in. Open: the deploy; want me to run it now?')"
+check "should I after Open"                           block false "$(prompt 'commit it')" "$(bash_call 1)" "$(say 'Done: the fix is in. Open: should I deploy to prod or staging? your call.')"
+check "own work promised after Open"                  block false "$(prompt 'commit it')" "$(bash_call 1)" "$(say 'Done: the fix is in. Open: the changelog; I will write it next.')"
+check "own work not yet done after Open"              block false "$(prompt 'commit it')" "$(bash_call 1)" "$(say 'Done: the fix is in. Open: the paging test, which I have not run yet.')"
+check "an unpushed commit with its reason is open"    pass  false "$(prompt 'commit it')" "$(bash_call 1)" "$(say 'Done: the fix is in. Open: the commit is not pushed, the remote is down.')"
+check_last "Done and Open on two lines"              pass  $'Committed.\n\nDone: the fix is in.\nOpen: the release waits on Dana.' "$(prompt 'commit it')" "$(bash_call 1)"
+check_last "Done and Open in two paragraphs, bold"   pass  $'**Done:** the fix is in.\n\n**Open:** the release waits on Dana.' "$(prompt 'commit it')" "$(bash_call 1)"
+check_last "an offer on a separate Open line"        block $'Done: the fix is in.\nOpen: the deploy; want me to run it?' "$(prompt 'commit it')" "$(bash_call 1)"
+check_last "Open line with no Done line"             block $'The fix is in.\nOpen: the release waits on Dana.' "$(prompt 'commit it')" "$(bash_call 1)"
+check "Open items"                                    pass  false "$(prompt 'commit it')" "$(bash_call 1)" "$(say 'Done: the fix is in. Open items: the release waits on Dana.')"
+check "Done line without Open"                       block false "$(prompt 'commit it')" "$(bash_call 1)" "$(say 'Done: the fix is in.')"
+check "Done and Open above a report"                 block false "$(prompt 'commit it')" "$(bash_call 1)" "$(say $'Done: the fix. Open: the release.\n\nThe tests pass.')"
+check "Done and Open under a prose offer"            block false "$(prompt 'commit it')" "$(say $'Want me to also add a test?\n\nDone: the fix. Open: the release.')"
 check "nothing left line under a prose offer"        block false "$(prompt 'commit it')" "$(say $DONE_OFFER)"
 check "trigger phrase in double quotes"              pass  false "$(prompt 'why did the hook fire?')" "$(say $'It matched "tell me to" in my last answer.\n\nNothing left: that was all you asked.')"
 check "trigger phrase in backticks"                  pass  false "$(prompt 'why did the hook fire?')" "$(say $'It matched `want me to` in my last answer.\n\nNothing left: that was all you asked.')"
@@ -311,6 +365,7 @@ check "show and continue, text only (incident shape)"  block false "$(prompt 'ok
 check "show and continue, ScheduleWakeup armed"        pass  false "$(prompt 'ok, list me /outstanding and continue')" "$(say $SC)" "$(call toolu_w ScheduleWakeup '{"delaySeconds":60,"reason":"resume","prompt":"continue"}')"
 check "show and continue, background Bash started"     pass  false "$(prompt 'list me the names, then continue')" "$(say $SC)" "$(bash_call 1 bg)"
 check "show and continue, background Agent started"    pass  false "$(prompt 'show me the plan and proceed')" "$(say $SC)" "$(spawn 1)"
+check "show and continue, foreground Agent is not armed" block false "$(prompt 'show me the plan and proceed')" "$(say $SC)" "$(fg_spawn 1)"
 check "show and continue, foreground Bash is not armed" block false "$(prompt 'show me the plan and continue')" "$(bash_call 1)" "$(say $SC)"
 check "show and continue, content reply also offers"   block false "$(prompt 'list me the names and continue')" "$(say "$SC"$'\n\nWant me to rename one?')"
 check "show request alone still passes"                pass  false "$(prompt 'ok, list me /outstanding')" "$(say $SC)"
@@ -390,6 +445,8 @@ check "nothing left naming drafts, none shown, skill loaded"      block false "$
 check "same, no tool call after the skill"                        block false "$(prompt 'draft the replies')" "$(skill_call)" "$(say 'Nothing left: all three drafts are written.')"
 check "nothing left naming replies, none shown, skill loaded"     block false "$(prompt 'draft the replies')" "$(skill_call)" "$(bash_call 1)" "$(say 'Nothing left: the replies are written.')"
 check "nothing left naming drafts, drafts fenced above it"        pass  false "$(prompt 'draft the replies')" "$(skill_call)" "$(bash_call 1)" "$(say "$D_ALL"$'\n\nNothing left: both drafts are written.')"
+check "Done line naming drafts, none shown, skill loaded" block false "$(prompt 'draft the replies')" "$(skill_call)" "$(bash_call 1)" "$(say 'Done: both drafts are written. Open: the invoice.')"
+check "drafts named only after Open, skill loaded"       pass  false "$(prompt 'draft the replies')" "$(skill_call)" "$(bash_call 1)" "$(say 'Done: the notes are filed. Open: the reply from Dana.')"
 check "nothing left naming other work, skill loaded"              pass  false "$(prompt 'draft the replies')" "$(skill_call)" "$(bash_call 1)" "$(say 'Nothing left: the messages are filed.')"
 check "nothing left naming drafts already sent"                  pass  false "$(prompt 'record what I sent')" "$(skill_call)" "$(bash_call 1)" "$(say 'Nothing left: the three drafts are sent and recorded.')"
 check "nothing left naming document drafts committed and opened" pass  false "$(prompt 'draft the pages')" "$(skill_call)" "$(bash_call 1)" "$(say 'Nothing left: the four page drafts are committed, and the review page is open in Firefox.')"
@@ -414,6 +471,7 @@ reason_has "draft above a tool call: idle reason asks for the repeat" "$DRAFT_PR
 reason_has "draft above a tool call: offer reason asks for the repeat" "$DRAFT_PREFIX" "$(prompt 'draft the replies')" "$(skill_call)" "$(say "$D_ALL")" "$(bash_call 1)" "$(say 'Filed. Want me to also send the summary?')"
 if reason_of "$(prompt 'draft the replies')" "$(skill_call)" "$(bash_call 1)" "$(say $'Want me to also file them?\n\n'"$D_ALL")" | grep -qF "$DRAFT_PREFIX"
 then fail=$(( fail + 1 )); print "FAIL  an offer with the drafts in the final reply asks for no repeat"; fi
+reason_has "idle reason gives both closing lines" "'Done: <what was delivered>. Open: <item>; <item>.' when something is." "$(prompt 'build it')" "$(bash_call 1)" "$(say 'Built and installed.')"
 reason_has "plain idle reason says not to send the reply again" "Your reply stays on screen as written: do not send it again." "$(prompt 'build it')" "$(bash_call 1)" "$(say 'Built and installed.')"
 if reason_of "$(prompt 'draft the replies')" "$(skill_call)" "$(say "$D_ALL")" "$(bash_call 1)" "$(say 'Both drafts are written.')" | grep -qF "do not send it again"
 then fail=$(( fail + 1 )); print "FAIL  an idle reason that asks for a repeat does not also say not to send again"; fi
@@ -506,6 +564,74 @@ long_list() {  # name want reply
 }
 long_list "1500 Later bullets are blanked in time"            pass  "$LATER_HUGE"
 long_list "an offer after 1500 Later bullets is still seen"   block "$LATER_HUGE"$'\n\nWant me to do step 2?'
+
+# A close checked against exact facts: real repositories, the real facts script. Each case has its own log.
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+G=(git -c user.name=t -c user.email=t@t -c init.defaultBranch=main -c commit.gpgsign=false)
+mkrepo() {  # name [remote-url]: a repository with one committed file
+  local r=$work/repos/$1; mkdir -p $r; $G -C $r init -q; print a > $r/base.txt
+  $G -C $r add base.txt; $G -C $r commit -qm base; [[ -n ${2:-} ]] && $G -C $r remote add origin $2; print -r -- ${r:A}
+}
+wrote() {  # id path: the Write call that made the file, and the file
+  print -r -- hi > $2
+  print -r -- "$(call toolu_w$1 Write "$(jq -cn --arg p $2 '{file_path: $p, content: "hi"}')")"$'\n'"$(result toolu_w$1 'File created')"
+}
+check_last_close() {  # name want log-name reply transcript-lines...: the closing line is read from the payload
+  local name=$1 want=$2 log=$work/close-$3.jsonl reply=$4; shift 4
+  SESSION_FACTS=$HERE/../../scripts/collect-session-facts.py CLOSE_CHECK_LOG=$log check_last "$name" $want $reply "$@"
+}
+logged() {  # name log-name count
+  wait
+  total=$(( total + 1 ))
+  local n=0; [[ -r $work/close-$2.jsonl ]] && n=$(wc -l < $work/close-$2.jsonl)
+  if (( n == $3 )); then (( verbose )) && print "ok    $1"
+  else fail=$(( fail + 1 )); print "FAIL  $1: $n records in the log, want $3"; fi
+}
+CLOSE='Nothing left: the file is written.'
+export CLOSE_CHECK_ACCOUNT=Own-Account
+ask_close=( "$(prompt 'write it')" )
+
+R=$(mkrepo local); DIRTY=( $ask_close "$(wrote 1 $R/new.txt)" )
+check_last_close "log only: own uncommitted file passes"       pass  log "$CLOSE" $DIRTY
+logged "log only: and is recorded" log 1
+CLOSE_CHECK=refuse check_last_close "own uncommitted file, no remote: refused" block once "$CLOSE" $DIRTY
+wait  # the second run reads what the first one logged
+CLOSE_CHECK=refuse check_last_close "the same paths a second time pass"       pass  once "$CLOSE" $DIRTY
+logged "and are recorded once" once 1
+CLOSE_CHECK=refuse check_last_close "a Done and Open close is checked too"    block done 'Done: the file is written. Open: the release.' $DIRTY
+CLOSE_CHECK=refuse check_last_close "a Done and Open close on two lines too"  block done-two $'Done: the file is written.\nOpen items: the release.' $DIRTY
+CLOSE_CHECK=refuse check_last_close "the reply says it is uncommitted"        pass  said $'new.txt stays uncommitted until Dana has read it.\n\n'"$CLOSE" $DIRTY
+CLOSE_CHECK=refuse check_last_close "the closing line names the file"         pass  named 'Nothing left: the file is written; new.txt stays as a scratch copy.' $DIRTY
+CLOSE_CHECK=refuse check_last_close "a name in the body alone excuses nothing" block body $'new.txt is written.\n\n'"$CLOSE" $DIRTY
+CLOSE_CHECK=refuse check_last_close "a close with steps under it is checked"   block steps "$CLOSE"$'\n\nYour steps:\n1. Open the app.' $DIRTY
+CLOSE_CHECK=refuse check_last_close "a step names the file"                    pass  step-named "$CLOSE"$'\n\nYour steps:\n1. Read new.txt.' $DIRTY
+CLOSE_CHECK=refuse check_last_close "\"nothing uncommitted\" excuses nothing"  block claim $'There is nothing uncommitted.\n\n'"$CLOSE" $DIRTY
+CLOSE_CHECK=refuse check_last_close "no closing line: not checked"            pass  none 'ok' "$(prompt 'write it')" "$(wrote 1 $R/new.txt)" "$(prompt 'say ok')"
+logged "and nothing recorded" none 0
+R=$(mkrepo stranger); MINE=$(wrote 4 $R/mine.txt); $G -C $R add mine.txt; $G -C $R commit -qm mine; print hi > $R/theirs.txt
+CLOSE_CHECK=refuse check_last_close "a file this session did not write"       pass  stranger "$CLOSE" $ask_close "$MINE"
+R=$(mkrepo foreign https://github.com/someone-else/x.git)
+CLOSE_CHECK=refuse check_last_close "another account's repository"            pass  foreign "$CLOSE" $ask_close "$(wrote 2 $R/new.txt)"
+R=$(mkrepo owned git@github.com:own-account/x.git)
+CLOSE_CHECK=refuse check_last_close "the owner's repository, by account"      block owned "$CLOSE" $ask_close "$(wrote 3 $R/new.txt)"
+wait  # the case above reads this repository
+print more >> $R/base.txt; $G -C $R commit -qam more; H=$($G -C $R rev-parse --short=7 HEAD); $G -C $R status --porcelain >/dev/null
+COMMITTED=( $ask_close "$(call toolu_c Bash "{\"command\":\"git -C $R commit -am more\"}")" "$(result toolu_c "[main $H] more")" )
+CLOSE_CHECK=refuse check_last_close "own commit not pushed"                   block unpushed "$CLOSE" $COMMITTED
+CLOSE_CHECK=refuse check_last_close "the reply says it is not pushed"         pass  unpushed-said $'The commit is not pushed, the remote is down.\n\n'"$CLOSE" $COMMITTED
+print -r -- $'#!/bin/zsh\nexit 1' > $work/broken-facts && chmod +x $work/broken-facts
+SESSION_FACTS=$work/broken-facts CLOSE_CHECK=refuse check_last "the facts script fails: passes" pass "$CLOSE" $DIRTY
+
+# The two closing forms together: steps may follow a "Done: ... Open: ..." line, a walk-through has no closing line, and a
+# restatement is held to the same rules for what follows "Open:".
+DONE_STEPS=$'Done: the fix is in. Open: the release waits on Dana.\n\nYour steps:\n\n1. **Log in.** Tell me which name the page shows.'
+check "steps under a Done and Open line"                     pass  false "$(prompt 'commit it')" "$(bash_call 1)" "$(say $DONE_STEPS)"
+check "an offer after Open with steps below"                 block false "$(prompt 'commit it')" "$(bash_call 1)" "$(say $'Done: the fix is in. Open: the deploy; want me to run it now?\n\nYour steps:\n\n1. **Log in.** The page shows your name.')"
+CLOSE_CHECK=refuse check_last_close "walk-through, nothing now: no closing line to check" pass walk "$NONE_NOW" "$(prompt 'write it')" "$(wrote 9 $work/repos/local/walk.txt)" "$(prompt $WALK)" "$(bash_call 1)"
+logged "and nothing recorded for the walk-through" walk 0
+check "simpler, an offer after Open is refused"              block false "$(prompt 'SIMPLER')" "$(simpler_skill)" "$(say 'Done: the fix is in. Open: the deploy; want me to run it now?')"
+check "simpler restating a Done and Open line"               pass  false "$(prompt 'SIMPLER')" "$(simpler_skill)" "$(say 'Done: the fix is in. Open: two imports are still open, both waiting on Dana.')"
+check "simpler, own work promised after Open"                block false "$(prompt 'SIMPLER')" "$(simpler_skill)" "$(say 'Done: the fix is in. Open: the changelog; I will write it next.')"
 
 # Real tails: cut the recorded transcript at the last line of the turn and run the hook on it.
 if [[ -r $REAL ]]; then

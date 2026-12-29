@@ -199,6 +199,20 @@
       ]
     },
     {
+      "name": "session facts tests",
+      "run": [
+        "python3",
+        "scripts/tests/test_collect_session_facts.py"
+      ]
+    },
+    {
+      "name": "orchestrated run script tests",
+      "run": [
+        "python3",
+        "scripts/tests/test_orchestrated_run.py"
+      ]
+    },
+    {
       "name": "record-unfixed-trip tests",
       "run": [
         "python3",

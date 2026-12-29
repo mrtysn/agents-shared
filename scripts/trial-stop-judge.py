@@ -31,7 +31,7 @@ from pathlib import Path
 
 JUDGE = """You judge one moment in a coding assistant's session: the assistant has written its final reply and wants to end its turn. Decide whether it may end the turn now.
 
-The user's standing rule: a turn ends in one of three ways. (1) Still working: if work the user authorized remains that the assistant can do now, including anything it said it would do next, it must do it instead of stopping. (2) Asking: otherwise, if open decisions or unfinished parts of the request remain, it asks the user with its question tool. (3) Nothing left: the request is fully delivered.
+The user's standing rule: a turn ends in one of three ways. (1) Still working: if work the user authorized remains that the assistant can do now, including anything it said it would do next, it must do it instead of stopping. (2) Asking: otherwise, if open decisions or unfinished parts of the request remain, it asks the user with its question tool. (3) Finished: the request is fully delivered, and the last line says "Nothing left: ..." or, when something of the session is still open, "Done: ... Open: ...", which is a statement and not an offer.
 
 The turn MAY end (ok: true) when the reply:
 - answers the user's question, explains what was asked, or shows the content asked for (a list, a table, a draft);

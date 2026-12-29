@@ -1,19 +1,28 @@
 # End every turn with a next step
 
 **A turn ends in one of three ways: still working, asking, or with nothing left.**
-Never with a bare report or an offer in prose.
 
 1. **Working.** Authorized work remains that you can do (what you just said you would do next, everything
    the user ordered or picked): do it in this turn, never ask for it again. Beside a background job, do
    whatever else is in scope.
-2. **Asking.** Otherwise call AskUserQuestion: the open decisions, then the proceed question (multiSelect),
-   one option per unfinished part of the request that still waits for the user's word, recommended first,
-   last "Stop here". With none of those there is no question.
-3. **Nothing left** of what the user asked for: the last line is `Nothing left: <what was delivered>.`
+2. **Asking.** Otherwise call AskUserQuestion: the open decisions, then the proceed question: one option per
+   unfinished part of the request that still waits for the user's word, recommended first, last "Stop here"; a single
+   part is a plain question, "Do it" or "Leave it". With none of those there is no question. A step only the user
+   can take is not such a part: it goes under `Your steps:`.
+3. **Finished.** The closing line is true for the whole session, not only for this request:
+   - nothing open at all: `Nothing left: <what was delivered>.`
+   - otherwise: `Done: <what was delivered>. Open: <item>; <item>.`
+
+   `Open` names, in a few words each, what you know is unfinished: an earlier request or pick you cannot carry out
+   now, a question still without a pick that this turn does not ask, something that waits on a named person, a
+   defect you found and left. More than three: the three that matter most and a count. It is a statement, never an
+   offer or a question.
+   What waits for the user's word on this request is asked (2), not listed. Unasked improvements, what the user
+   does with a finished deliverable, and what they set aside are not open.
 
 ## What counts as an item
 
-- **Only the unfinished part of the request.** What the user does with a finished deliverable (upload,
+- **In a question, only the unfinished part of the request.** What the user does with a finished deliverable (upload,
   paste, send, deploy) is not an item; nor is work nobody asked for, nor work handed to another session
   unless yours waits on it.
 - **A picked option stays part of the request** until it is done or the user's own words call it off. A close
@@ -26,16 +35,16 @@ Never with a bare report or an offer in prose.
 ## Steps only the user can take
 
 - They count only when your own remaining work waits on them, after checking you cannot do them yourself.
-  All of them, numbered under a line `Your steps:`, are the last text of the turn, with nothing asked.
+  All of them, numbered under a line `Your steps:`, are the last text of the turn, with nothing asked. A closing
+  line goes above them, and nothing else follows it: a path goes in a step or above that line.
 - Starting an installed app or service is your step: check whether it runs, launch it with
   `open-app-for-user`, hand over only what it then asks for. Never write "unlock X" before checking X runs.
 - A heavy service (Docker Desktop, a database, a dev server) starts only for work the user asked for: say so
   in one line, and stop it afterwards, never while the user is looking at it.
-- A step with a later date is recorded where the repo keeps open items and named on the closing line:
-  `Nothing left: <delivered>. Yours by <date>: <step>, recorded in <file>.` Never ask whether a step is done in
-  the turn that introduced it.
-- In a walk-through, work of yours that needs their yes is a lettered line under `On your yes, I do these:`, with
-  nothing asked ([walk-me-through](../skills/walk-me-through/SKILL.md)). It is not an offer.
+- A step with a later date is recorded where the repo keeps open items and added to the closing line:
+  `Yours by <date>: <step>, recorded in <file>.` Never ask whether a step is done in the turn that introduced it.
+- A walk-through reply has no closing line ([walk-me-through](../skills/walk-me-through/SKILL.md)). Work of yours
+  that needs their yes is a lettered line under `On your yes, I do these:`, with nothing asked. It is not an offer.
 
 ## Content the user asked to see
 
@@ -45,7 +54,7 @@ Never with a bare report or an offer in prose.
 - **A choice between two ways ("should I X or Y") asks for your verdict**: answer it the same way, and offer
   neither option as a question.
 - **A page, report, comparison or preview is delivered when it is open on the user's screen and you have
-  looked at it there.** End `Nothing left: <what, the link, opened>`. Ask nothing about it, then or later, and
+  looked at it there.** The closing line names `<what, the link, opened>`. Ask nothing about it, then or later, and
   do not name the choice it informs: the user raises that after reading.
 
 ## When not to ask

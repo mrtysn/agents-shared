@@ -15,7 +15,7 @@ Empty means every open item in this session.
 ## Procedure
 
 1. **Collect the items** from the session's open work: what /ask-open-decisions
-   ("Procedure", collect and drop-answered steps) and /outstanding list.
+   ("Collect") and /outstanding list.
    - A **decision** (a choice, approval, value or credential only the user can give) gets a
      question with options. Decisions you could settle yourself are included, with your
      recommendation.
@@ -26,7 +26,7 @@ Empty means every open item in this session.
 2. **Context from the sources.** Read the files, state and the user's own words on each
    item again; check each fact the question rests on. Follow /new-html-page's
    `decision-form.md` (the user asked for every item, so its size limit and filter do not apply)
-   and /ask-open-decisions "Assume the user read nothing else": the item named in full, no session
+   and /ask-open-decisions "Write each question": the item named in full, no session
    shorthand, screenshots where the choice turns on something seen.
 3. **An item that already has a form open** stays on that form: page-new never overwrites
    a file, so adding to it in place is not possible. Leave the item off the new page and

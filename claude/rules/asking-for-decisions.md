@@ -5,8 +5,10 @@ word", "let me know if"). Content they asked to see comes first, as the last tex
 
 - **Each question stands alone.** It carries the facts the decision turns on, checked where a read can settle
   them and marked unverified where not; explains each option inside the option; puts the recommended one
-  first, marked `(Recommended)`; has at most four. Lay it out in lines: topic, blank line, one fact per line,
-  blank line, the question alone. Exact wording, a diff or a layout goes in `preview`.
+  first, marked `(Recommended)`; has at most four. Lines: what it is and why it matters, in the user's words; at
+  most three facts, only those that would change the pick; what happens if it is left alone; the question alone.
+  About 80 words before the options, and an option starts with its result. No code, path or number the choice does
+  not turn on. What needs more is explained first, in a turn of its own.
 - **More context than a few sentences** goes to an HTML decision form (`/new-html-page`). **Options to be seen**
   are numbered on one page and picked in the chat, never described in a question.
 - **Do not ask** about routine judgment calls (decide and say so), a flaw in your own output (fix it, unless the
