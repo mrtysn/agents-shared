@@ -480,7 +480,10 @@ CLOSE_CHECK=refuse check_last_close "the same paths a second time pass"       pa
 logged "and are recorded once" once 1
 CLOSE_CHECK=refuse check_last_close "a Done and Open close is checked too"    block done 'Done: the file is written. Open: the release.' $DIRTY
 CLOSE_CHECK=refuse check_last_close "the reply says it is uncommitted"        pass  said $'new.txt stays uncommitted until Dana has read it.\n\n'"$CLOSE" $DIRTY
-CLOSE_CHECK=refuse check_last_close "the reply names the file"                pass  named $'new.txt is a scratch copy.\n\n'"$CLOSE" $DIRTY
+CLOSE_CHECK=refuse check_last_close "the closing line names the file"         pass  named 'Nothing left: the file is written; new.txt stays as a scratch copy.' $DIRTY
+CLOSE_CHECK=refuse check_last_close "a name in the body alone excuses nothing" block body $'new.txt is written.\n\n'"$CLOSE" $DIRTY
+CLOSE_CHECK=refuse check_last_close "a close with steps under it is checked"   block steps "$CLOSE"$'\n\nYour steps:\n1. Open the app.' $DIRTY
+CLOSE_CHECK=refuse check_last_close "a step names the file"                    pass  step-named "$CLOSE"$'\n\nYour steps:\n1. Read new.txt.' $DIRTY
 CLOSE_CHECK=refuse check_last_close "\"nothing uncommitted\" excuses nothing"  block claim $'There is nothing uncommitted.\n\n'"$CLOSE" $DIRTY
 CLOSE_CHECK=refuse check_last_close "no closing line: not checked"            pass  none 'ok' "$(prompt 'write it')" "$(wrote 1 $R/new.txt)" "$(prompt 'say ok')"
 logged "and nothing recorded" none 0

@@ -112,9 +112,9 @@
 # A close that passes (a last line "Nothing left …" or "Done: … Open: …") is also checked against exact facts, from
 # scripts/collect-session-facts.py --exact-for-close: a file this session wrote that is uncommitted, or a commit of its
 # own that is not pushed, in a repository of the owner's (the account of this checkout's origin, or no remote). A live
-# shell is not one: a server the user is looking at is meant to stay up. It passes a reply that already says so (it
-# names the file, or "uncommitted", "not committed", "not pushed"), paths it reported before in this session, and any
-# failure of the script. LOG ONLY for now: what it would refuse is appended to close-check.jsonl (session, paths, the
+# shell is not one: a server the user is looking at is meant to stay up. It passes a reply that already says so (the
+# closing line or the "Your steps:" block names the file, or the reply says "uncommitted", "not committed",
+# "not pushed"), paths it reported before in this session, and any failure of the script. LOG ONLY for now: what it would refuse is appended to close-check.jsonl (session, paths, the
 # closing line) and the stop passes; CLOSE_CHECK=refuse refuses, once per set of paths. It is switched on only if every
 # logged case of the trial sessions is right (git's past state cannot be replayed, so this is the only check of it).
 # No network, no model call.
@@ -137,10 +137,13 @@ account_of() {
 
 # The exact-facts check of a close (see the top of this file). Prints a block decision, or nothing.
 close_check() {
-  local line facts mine kind repo item url said log record
+  local line carried facts mine kind repo item url said log record
   local -a found
-  line=$(print -r -- "$LAST" | grep -v '^[[:space:]]*$' | tail -n1)
-  print -r -- "$line" | grep -Eiq '^[[:space:]*_>#-]*(nothing (else |more )?(is )?left([^[:alnum:]_]|$)|done:.*open:)' || return 0
+  # The last closing line, wherever it sits: a "Your steps:" block may follow it.
+  line=$(print -r -- "$LAST" | grep -Ei '^[[:space:]*_>#-]*(nothing (else |more )?(is )?left([^[:alnum:]_]|$)|done:.*open( items)?:)' | tail -n1)
+  [[ -n $line ]] || return 0
+  # An item counts as said only where the closing line or the steps carry its name: a report names what it wrote.
+  carried=$line$'\n'$(print -r -- "$LAST" | awk 'tolower($0) ~ /^[[:space:]*_>#-]*your steps/ {s=1} s')
   [[ -n $SESSION && -x $FACTS ]] || return 0
   # "nothing uncommitted" claims the opposite, so it is cut before looking for a reply that says so.
   said=$(print -r -- "$LAST" | sed -E 's/([Nn]othing|[Nn]o|[Nn]one)( [a-z]+){0,3} (uncommitted|not committed|not pushed)//g')
@@ -155,7 +158,7 @@ close_check() {
     elif [[ $kind == unpushed ]]; then
       continue
     fi
-    [[ $LAST == *"${item:t}"* ]] && continue
+    [[ $carried == *"${item:t}"* ]] && continue
     found+=("$repo: $kind $item")
   done < <(print -r -- "$facts" | jq -r '(.uncommitted[]? | .repo as $r | .files[] | "uncommitted\t\($r)\t\(.)"),
     (.unpushed[]? | .repo as $r | .commits[] | "unpushed\t\($r)\t\(.)")' 2>/dev/null)
