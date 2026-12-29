@@ -21,9 +21,11 @@ agents and workflows not reported (one launched before the session's present pro
 running: its own list, `lost` in the JSON; where nothing says when that process started, they are `unsure`
 and `agents` is not checked), wakeups and cron jobs armed, per repository the session touched what is
 uncommitted or not pushed (yours: files written with Edit, Write or NotebookEdit, and commits its own git
-commands made), questions with no pick, picks since the last list, the last list of open items, notes and
-pull requests written. `close check: clear` when nothing of this session runs, waits, is armed, is
-uncommitted or unpushed, and nothing was left unchecked.
+commands made; maybe yours: any other file changed, or commit not pushed and made, since the session began,
+which a subagent, a script or a shell command of this session may have made, as may another session),
+questions with no pick, picks since the last list, the last list of open items, notes and pull requests
+written. `close check: clear` when nothing of this session runs, waits, is armed, is uncommitted or
+unpushed, nothing may be, and nothing was left unchecked.
 """
 
 import argparse
@@ -171,6 +173,10 @@ class Session:
         for i, r in enumerate(self.rows):
             if r["label"].startswith(("RESULT ", "TOOL-RESULT ")) and r.get("tool_use_id"):
                 self.results[r["tool_use_id"]], self.result_rows[r["tool_use_id"]] = r, i
+
+    def began(self):
+        """When the session's first row was written, or None."""
+        return min(filter(None, (epoch(r["time"]) for r in self.rows)), default=None)
 
     def calls(self, *tools):
         for i, r in enumerate(self.rows):
@@ -427,17 +433,36 @@ def is_own(commit, calls):
     return False
 
 
+def changed_since(path, start, limit=200):
+    """True when the file (for a folder, anything in it) changed at or after `start`, or that cannot be told."""
+    try:
+        if start is None or os.lstat(path).st_mtime >= start:
+            return True
+        if os.path.islink(path) or not os.path.isdir(path):
+            return False
+        seen = 0
+        for top, dirs, files in os.walk(path):
+            for name in dirs + files:
+                seen += 1
+                if seen > limit or os.lstat(os.path.join(top, name)).st_mtime >= start:
+                    return True
+        return False
+    except OSError:  # deleted, or unreadable
+        return True
+
+
 def git_facts(session, not_checked):
     written, calls = session.written(), session.commit_calls()
     roots = session.repositories()
+    began = session.began()
+    start = None if began is None else began - 2
     jobs = {}
+    ahead = ["HEAD", "--not", "--remotes"]
     for root in roots:
         jobs[root, "status"] = (root, ["status", "--porcelain=v1", "-z", "--branch"])
-        if calls:
-            ahead = ["HEAD", "--not", "--remotes"]
-            jobs[root, "log"] = (root, ["log", "--branches", "-n", "300", "--format=%H%x09%at%x09%ct%x09%s", *ahead])
-            jobs[root, "head"] = (root, ["rev-list", "-n", "300", *ahead])
-            jobs[root, "remote"] = (root, ["remote"])
+        jobs[root, "log"] = (root, ["log", "--branches", "-n", "300", "--format=%H%x09%at%x09%ct%x09%s", *ahead])
+        jobs[root, "head"] = (root, ["rev-list", "-n", "300", *ahead])
+        jobs[root, "remote"] = (root, ["remote"])
     done = git_all(jobs)
     repos, commits = [], {}
     for root in roots:
@@ -449,7 +474,7 @@ def git_facts(session, not_checked):
         head = records[0].removeprefix("## ")
         branch = "detached" if head.startswith("HEAD (no branch)") else head.removeprefix("No commits yet on ")
         repo = {"repo": root, "branch": branch.split("...")[0].split(" [")[0], "upstream": "..." in head,
-                "uncommitted": [], "other": 0, "unpushed": []}
+                "uncommitted": [], "other": 0, "other_files": [], "unpushed": [], "maybe": []}
         rest = iter(records[1:])
         for record in rest:
             if not record:
@@ -463,27 +488,36 @@ def git_facts(session, not_checked):
             else:
                 mine = [rel] if full in written else []
             repo["uncommitted"] += mine
-            repo["other"] += not mine
+            if not mine and changed_since(full, start):
+                repo["other_files"].append(rel)
+        repo["other"] = len(repo["other_files"])
         repos.append(repo)
-        if calls:
-            failed = [done[root, k][1] for k in ("log", "head", "remote") if done[root, k][1]]
-            if failed and not head.startswith("No commits yet"):
-                not_checked.append(("git", f"{root}, commits not pushed ({failed[0]})"))
-            elif not failed and done[root, "remote"][0].strip():
-                found = []
-                for line in done[root, "log"][0].splitlines():
-                    full, authored, committed, subject = line.split("\t", 3)
-                    found.append((full, int(authored), int(committed), subject))
-                commits[root] = ([c for c in found if is_own(c, calls)], set(done[root, "head"][0].split()))
+        failed = [done[root, k][1] for k in ("log", "head", "remote") if done[root, k][1]]
+        if failed and not head.startswith("No commits yet"):
+            not_checked.append(("git", f"{root}, commits not pushed ({failed[0]})"))
+        elif not failed and done[root, "remote"][0].strip():
+            found = []
+            for line in done[root, "log"][0].splitlines():
+                full, authored, committed, subject = line.split("\t", 3)
+                found.append((full, int(authored), int(committed), subject))
+            commits[root] = (found, set(done[root, "head"][0].split()))
     listed = set()
-    for on_head in (True, False):  # a commit seen from two worktrees goes to the one that has it checked out
-        for repo in repos:
-            own, head_commits = commits.get(repo["repo"], ([], set()))
-            for full, *_ in own:
-                if full not in listed and (full in head_commits or not on_head):
+    for own in (True, False):  # all of its own first, so none is also listed as maybe its own
+        for on_head in (True, False):  # a commit seen from two worktrees goes to the one that has it checked out
+            for repo in repos:
+                found, head_commits = commits.get(repo["repo"], ([], set()))
+                for commit in found:
+                    full, _, committed, subject = commit
+                    if full in listed or (on_head and full not in head_commits):
+                        continue
+                    if own and is_own(commit, calls):
+                        repo["unpushed"].append(full[:7])
+                    elif not own and (start is None or committed >= start):
+                        repo["maybe"].append([full[:7], subject])
+                    else:
+                        continue
                     listed.add(full)
-                    repo["unpushed"].append(full[:7])
-    return [r for r in repos if r["uncommitted"] or r["other"] or r["unpushed"]]
+    return [r for r in repos if r["uncommitted"] or r["other"] or r["unpushed"] or r["maybe"]]
 
 
 # --- running processes ------------------------------------------------------------------------
@@ -622,9 +656,19 @@ def render_bodies(facts):
                              + ("" if r["upstream"] else " (no upstream)"))
             out["git"].append(f"  {r['repo']}  {r['branch']}" + (f"  {' | '.join(parts)}" if parts else ""))
             if r["other"]:
-                n = r["other"]
-                out["git"].append(f"    {n} other changed file{'s' if n > 1 else ''}, not written with Edit or Write here:"
-                                  " decide from the conversation whether yours")
+                n, shown = r["other"], r["other_files"][:10]
+                out["git"].append(f"    {n} other changed file{'s' if n > 1 else ''}, not written with Edit or Write here,"
+                                  " maybe another session's: " + ", ".join(shown)
+                                  + (f" (+{n - 10} more)" if n > 10 else ""))
+            if r["maybe"]:
+                n = len(r["maybe"])
+                out["git"].append(f"    {n} commit{'s' if n > 1 else ''} not pushed, made since this session began by no"
+                                  " git call seen here, maybe another session's: "
+                                  + "; ".join(f"{h} {one_line(subject, 50)}" for h, subject in r["maybe"][:10])
+                                  + (f" (+{n - 10} more)" if n > 10 else ""))
+        if any(r["other"] or r["maybe"] for r in facts["git"]):
+            out["git"].append("    \"maybe another session's\": yours only if this conversation shows that you, a subagent or"
+                              " a script of yours made it. Else neither list nor commit it.")
     if "questions" in facts:
         older = len(facts["questions"]) - 10
         out["questions"] = [f"  {clock(q['time'])} \"{q['header']}\"  {q['state']}" for q in facts["questions"][-10:]]
@@ -682,6 +726,8 @@ def close_check(facts, not_checked):
     because += [s for s in ("agents", "wakeups") if facts.get(s)]
     if any(r["uncommitted"] or r["unpushed"] for r in facts.get("git", [])):
         because.append("git")
+    if any(r["other"] or r["maybe"] for r in facts.get("git", [])):
+        because.append("changes that may be yours")
     if not_checked:
         because.append("not everything was checked")
     return because
@@ -744,7 +790,7 @@ def main():
         else:
             try:
                 session = Session(path)
-                if not session.rows and os.path.getsize(path):
+                if not session.rows:
                     session, why = None, f"{path} holds no transcript entries"
             except Exception as e:  # any shape the reader cannot take
                 why = f"{path}: {type(e).__name__}"

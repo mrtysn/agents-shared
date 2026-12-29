@@ -86,6 +86,7 @@ class Case(unittest.TestCase):
         self.lister("exit 0")
         # the built session's process: running, and older than every row a test stamps "now"
         self.records((self.process(), time.time() - 5))
+        self.t.prompt("start")  # the session begins here: a transcript with no row at all is not checked
 
     def process(self):
         """A process of this test's own, started now: a session's process for a record to name."""
@@ -181,17 +182,52 @@ class GitTests(Case):
         git = self.facts()["git"]
         self.assertEqual((git[0]["uncommitted"], git[0]["other"]), (["cart.js"], 1))
         out = self.run_script()
-        self.assertIn("uncommitted, yours: cart.js", out)
-        self.assertIn("1 other changed file, not written with Edit or Write here", out)
-        self.assertNotIn("notes.txt", out)
-        self.assertIn("close check: not clear (git)", out)
+        self.assertIn("uncommitted, yours: cart.js\n", out)
+        self.assertIn("1 other changed file, not written with Edit or Write here, maybe another session's: notes.txt",
+                      out)
+        self.assertIn("close check: not clear (git, changes that may be yours)", out)
 
-    def test_strangers_dirt_alone_is_clear(self):
+    def test_dirt_from_before_the_session_is_clear(self):
         repo = self.repo()
-        self.t.prompt("look")
-        self.t.call("Bash", {"command": f"cd {repo} && ls"}, "cart.js")
         (repo / "notes.txt").write_text("someone else")
-        self.assertIn("close check: clear", self.run_script())
+        (repo / "old").mkdir()
+        (repo / "old" / "draft.txt").write_text("someone else")
+        for path in (repo / "notes.txt", repo / "old" / "draft.txt", repo / "old"):
+            os.utime(path, (time.time() - 9000,) * 2)
+        self.t.call("Bash", {"command": f"cd {repo} && ls"}, "cart.js")
+        out = self.run_script()
+        self.assertNotIn("notes.txt", out)
+        self.assertIn("close check: clear", out)
+
+    def test_a_file_written_through_bash_is_to_be_judged(self):
+        repo = self.repo()
+        self.t.call("Bash", {"command": f"cd {repo} && print x > gen.txt"}, "")
+        (repo / "gen.txt").write_text("x")
+        (repo / "cart.js").unlink()
+        out = self.run_script()
+        self.assertIn("maybe another session's: cart.js, gen.txt", out)
+        self.assertIn("yours only if this conversation shows", out)
+        self.assertIn("close check: not clear (changes that may be yours)", out)
+
+    def test_unpushed_commit_no_git_call_made_is_to_be_judged(self):
+        """A subagent's, a wrapper script's or a `-m "$VAR"` commit: nothing in the transcript names it."""
+        for label, command in (("no commit call", "cd {} && ./release.zsh"),
+                               ("message in a variable", 'git -C {} commit -q -m "$MSG"')):
+            repo = self.repo(label.replace(" ", "-"))
+            self.t.call("Bash", {"command": command.format(repo)}, "", at=time.time() - 60, done=time.time() - 50)
+            short = self.commit(repo, "make the release", mine=False)
+            out = self.run_script()
+            self.assertIn(f"maybe another session's: {short} make the release", out, label)
+            self.assertNotIn("of yours not pushed", out, label)
+            self.assertIn("close check: not clear (changes that may be yours)", out, label)
+            self.git(repo, "push", "-q")
+            self.assertIn("close check: clear", self.run_script(), label)
+
+    def test_an_empty_transcript_is_not_checked(self):
+        self.t.rows = []
+        out = self.run_script()
+        self.assertIn("not checked: transcript (", out)
+        self.assertIn("close check: not clear (not everything was checked)", out)
 
     def test_file_written_in_a_new_folder(self):
         repo = self.repo()
@@ -220,9 +256,9 @@ class GitTests(Case):
         mine = self.commit(repo, "add the discount")
         theirs = self.commit(repo, "another session commit", mine=False)
         out = self.run_script()
-        self.assertIn(f"1 commit of yours not pushed: {mine}", out)
-        self.assertNotIn(theirs, out)
-        self.assertIn("close check: not clear (git)", out)
+        self.assertIn(f"1 commit of yours not pushed: {mine}\n", out)
+        self.assertIn(f"maybe another session's: {theirs} another session commit", out)
+        self.assertIn("close check: not clear (git, changes that may be yours)", out)
         self.git(repo, "push", "-q")
         self.assertIn("close check: clear", self.run_script())
 
