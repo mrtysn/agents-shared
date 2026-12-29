@@ -11,6 +11,7 @@ first, commit when asked, never push to a shared branch without asking.
   wording, "lets try X") is finished when the user settles on it.
 - **Only what you changed**, with a pathspec: `git commit -m "…" -- paths`. A file that also holds another
   session's lines is staged by hunk instead.
+- **Before calling a change lost, look for it on every branch**: `git log --oneline --all -10`.
 - **Message:** one short lowercase clause starting with a verb, no trailing period.
 - **Push after each commit**, never forced. On the branch the repo is on, `main` included.
 - **The repo's own gate first**: a change that fails its tests is not finished.
