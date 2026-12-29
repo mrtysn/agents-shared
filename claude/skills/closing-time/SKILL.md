@@ -69,7 +69,8 @@ keeps, nothing running is still needed, and every open item is in a file. Work y
 purpose, and a row you judged another session's, as step 4 says, do not count against the close check. Otherwise
 `Not yet:`. The conditions decide, not judgment.
 
-- **Safe, nothing open:** the whole reply is `Nothing left: <what the session delivered>. Safe to close.`
+- **Safe, nothing open:** `Nothing left: <what the session delivered>. Safe to close.`, with nothing above it but what you
+  stopped, committed or wrote, when you did any.
 - **Safe, something open:** first line `Safe to close.` and the file's absolute path; one line per open item with its next
   step; then the closing line `Done: <what>. Open: <items>. Safe to close.`
 - **Not yet:** each blocker with its next step. A blocker that needs a decision is asked with AskUserQuestion.
