@@ -56,13 +56,17 @@
 #   - the reply lays out steps only the user can take: a line starting "Your steps" followed by a numbered list
 #     ("1."), with no prose offer after it. Such steps are text on the user's screen, never a question
 #     (claude/rules/asking-for-decisions.md; 2026-11-27: a refusal here turned a walk-through into "Where are you?"
-#     questions with the steps folded inside). A bulleted report under the same heading is still judged,
-#   - a walk-through was asked (the walk-me-through skill or command) and the last line is "Nothing for you now: <who or
-#     what it waits on>", with no work of the agent's own named as undone,
+#     questions with the steps folded inside). A bulleted report under the same heading is still judged. In such a
+#     list, and after a walk-through, the bullets under "Later:" are not read for offers either,
+#   - a walk-through was asked anywhere in the session (the walk-me-through skill or command) and the last line is
+#     "Nothing for you now: <who or what it waits on>", bold or not, with no work of the agent's own named as undone,
+#   - say-it-simpler was loaded by a Skill call or typed this turn, the turn edited no file and no prose offer is made:
+#     the restatement ends the turn, also on "Left out: ...",
 #   - the session loaded the drafting skill (a Skill call whose skill name contains "draft-message" or "message-style") and the final
 #     reply (the text after the turn's last tool call) holds a fenced block that is a message draft for the user (a greeting
 #     opening, or an untagged / text / markdown block with a line of 4+ words and no code punctuation, not starting like a
-#     shell command; links, addresses, code spans, spaced parentheses and commit-title prefixes are not code punctuation),
+#     shell command; links, addresses, code spans, spaced parentheses and commit-title prefixes are not code punctuation,
+#     and on a greeting line only = ( { and a closing ; are),
 #     whatever text follows its fence: the draft is on the user's screen, so it ends the turn (an offer in
 #     the prose is still refused). A refused offer or
 #     idle reply gets a first sentence asking to repeat drafts only when a draft written in this turn sits above a tool call
@@ -156,14 +160,23 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
   # text, markdown or md block holding a line of 4+ words with no code punctuation, not starting like a shell command.
   # Markdown links, bare addresses, code spans, a parenthesis after a space and a commit-title prefix ("fix(rest):") are
   # prose in a chat message, so they are taken out before the code test.
-  def plainwords: gsub("\\[(?<t>[^\\]\\n]*)\\]\\([^()\\s]*\\)"; .t) | gsub("https?://\\S+"; "link") | gsub("`[^`\\n]*`"; "code")
+  def plainwords: gsub("\\[(?<t>[^\\]\\n]*)\\]\\([^()\\s]*\\)"; .t) | gsub("https?://[^\\s)]+"; "link") | gsub("`[^`\\n]*`"; "code")
     | gsub("(?<s>^|\\s)\\([^()\\n]*\\)"; .s) | sub("^(?<b>\\W*)(feat|fix|chore|refactor|docs|test|perf|build|ci|style|revert)(\\([^()]*\\))?!?:\\s*"; .b);
   def codelike: plainwords | test("[=({]|;\\s*$|&&|\\|\\||\\s\\|\\s|\\s--|\\$\\(");
+  # A greeting line is chat already, so " -- " or a pipe in it is punctuation: only = ( { and a closing ; mark code.
+  def greetingcode: plainwords | test("[=({]|;\\s*$");
+  # A list of steps for the user: a "Your steps" line with a numbered 1 under it.
+  def steplist: test("(^|\\n)[ \\t*_>#-]*your steps\\b[^\\n]*\\n(\\s*\\n)*[ \\t]*1[.)][ \\t]+\\S"; "i");
+  # The bullets under a "Later:" line, blanked in place so the length of the reply stays the same.
+  def blanklater: gsub("(?<h>(^|\\n)[ \\t*_>#-]*later[*_]*:[*_]*[ \\t]*)(?<b>(\\n[ \\t]*(?=\\n))*(\\n[ \\t]*[-*+][ \\t][^\\n]*|\\n[ \\t]{2,}[^ \\t\\n][^\\n]*)+)";
+      .h + (.b | gsub("[^\\n]"; " ")); "i");
+  # The last 600 characters, quoted words and code spans blanked: where an offer is looked for.
+  def lastpart: .[(length - 600 | if . < 0 then 0 else . end):] | gsub("\"[^\"]*\"|`[^`]*`|“[^”]*”"; " ");
   def draftblock($skill): (.[0] | ascii_downcase | test("^\\s*(text|markdown|md)?\\s*$")) as $plain
     | (.[1] | split("\n") | map(select(test("\\S")) | sub("^\\s+"; "")) ) as $lines
     | ($lines | length) > 0
       and ( (($lines[0] | test("^(hi|hello|hey|dear|thanks|thank you|merhaba|selam|selamlar|good (morning|afternoon|evening))\\b|^[^\\W\\d_]+ (selamlar|merhaba)\\b|^@[^\\W\\d_][\\w.]*[ ,]+[^\\W\\d_]"; "i"))
-              and ($lines[0] | codelike | not))
+              and ($lines[0] | greetingcode | not))
             or ($skill and $plain and ($lines[0] | test("^(/|~|\\$|cd |open |git )") | not)
                 and any($lines[]; (plainwords | test("^\\S+(\\s+\\S+){3,}\\s*$")) and (codelike | not))) );
   def fences: [ scan("(?:^|\n)[ \\t]*```([^\n]*)\n([\\s\\S]*?)\n[ \\t]*```[ \\t]*(?=\n|$)") ];
@@ -188,14 +201,20 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
     | (if $last != "" then $last else [ $turn[] | select(.group == "assistant") | .text ] | last // "" end) as $text
     # Fenced blocks (``` or ~~~, an unclosed one runs to the end) are handed-over text, such as a first message for
     # another session, not an offer the user is asked to answer: the offer patterns never see them.
-    | ($text | gsub("(^|\\n)[ \\t]*(?<m>```|~~~)[\\s\\S]*?(\\n[ \\t]*\\k<m>[^\\n]*|$)"; "\n")
-       | .[(length - 600 | if . < 0 then 0 else . end):] | gsub("\"[^\"]*\"|`[^`]*`|“[^”]*”"; " ")) as $tail
-    # The closing "Nothing left" line and the numbered items of a "Your steps:" list are formats the rule asks for,
-    # never offers ("Nothing left: the question is answered", "3. Tell me when it is done"). "If you want" offers
+    | ($text | gsub("(^|\\n)[ \\t]*(?<m>```|~~~)[\\s\\S]*?(\\n[ \\t]*\\k<m>[^\\n]*|$)"; "\n")) as $unfenced
+    | ($unfenced | lastpart) as $tail
+    # A walk-through asked anywhere in the session, by its command or a Skill call: later turns go on with it.
+    | (any($rows[];
+         (((.label // "") | test("^USER")) and ((.text // "") | test("<command-name>/?walk-me-through<")))
+         or (.group == "calls" and .tool == "Skill" and ((.input.skill // "") | tostring | test("walk-me-through"))))) as $walked
+    # The closing "Nothing left" line, the numbered items of a "Your steps:" list and the bullets under "Later:" in such
+    # a list or a walk-through are formats the rules ask for, never offers ("Nothing left: the question is answered",
+    # "3. Tell me when it is done", "- After the login: let me know when the page loads"). "If you want" offers
     # only in a sentence where the agent speaks of itself ("If you want, I can..."), not in a description ("the
     # slider is there if you want an offset"). 2026-12-06: 12 false offers made the agent re-send whole replies.
-    | ($tail | gsub("(^|\\n)[ \\t*_>#-]*nothing (else |more )?(is )?left\\b[^\\n]*"; ""; "i")
-       | if ($text | test("(^|\\n)[ \\t*_>#-]*your steps\\b"; "i")) then gsub("(^|\\n)[ \\t]*[0-9]+[.)][^\\n]*"; "") else . end) as $scan
+    | ((if $walked or ($text | steplist) then ($unfenced | blanklater | lastpart) else $tail end)
+       | gsub("(^|\\n)[ \\t*_>#-]*nothing (else |more )?(is )?left\\b[^\\n]*"; ""; "i")
+       | if ($text | steplist) then gsub("(^|\\n)[ \\t]*[0-9]+[.)][^\\n]*"; "") else . end) as $scan
     | ([ $scan | match(offer; "gi") | .string ] | last
        // ([ $scan | splits("(?<=[.!?])\\s+|\\n") | select(test("\\b(I|I.(ll|d|m)|me)\\b"))
              | match("if you.?d like|if you want|if you prefer"; "gi") | .string ] | last)
@@ -273,11 +292,16 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
         if ($lastLine | test("(waits?|waiting) (for|on) your (word|go|call|ok)|on your (word|go-ahead|say-so)"; "i")) then "pass"
         else "pickcheck" end
       # Steps for the user end the turn.
-      elif ($text | test("(^|\\n)[ \\t*_>#-]*your steps\\b[^\\n]*\\n(\\s*\\n)*[ \\t]*1[.)][ \\t]+\\S"; "i")) then "pass"
+      elif ($text | steplist) then "pass"
       # "Walk me through" with no step of theirs: the reply says so and what it waits on ("Nothing for you now: ...").
-      elif $ownwork != "" and ($lastLine | test("^[\\s*_>#-]*nothing for you (right )?now:\\s+\\S+(\\s+\\S+){2,}"; "i")) and ($tail | test($ownwork) | not)
-           and (($rows[$p].text // "" | test("<command-name>/?walk-me-through<"))
-                or any($turn[]; .group == "calls" and .tool == "Skill" and ((.input.skill // "") | tostring | test("walk-me-through")))) then "pass"
+      elif $walked and $ownwork != "" and ($lastLine | test("^[\\s*_>#-]*nothing for you (right )?now[*_]*:[\\s*_]*\\S"; "i"))
+           and ($tail | test($ownwork) | not) then "pass"
+      # say-it-simpler restates an earlier answer: the turn that loaded it, or was typed as it, ends on the restatement,
+      # which may close on "Left out: ...". An edit in the turn makes it something else.
+      elif (($rows[$p].text // "" | test("<command-name>/?say-it-simpler<"))
+            or any($turn[]; .group == "calls" and .tool == "Skill" and ((.input.skill // "") | tostring | test("say-it-simpler"))))
+           and ([ $turn[] | select(.group == "calls" and (.tool == "Edit" or .tool == "Write" or .tool == "NotebookEdit")) ] | length) == 0
+           and ($text | test("\\S")) then "pass"
       # Drafts for the user in the final reply are on screen: the turn ends on them, whatever note follows the fence.
       elif $skill and ($text | fences | any(.[]; draftblock($skill))) then "pass"
       # A closing line that names drafts over a reply with no fenced block points at text the user cannot see.

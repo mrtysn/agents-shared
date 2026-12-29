@@ -441,6 +441,45 @@ check "the same line with no walk-through asked"            block false "$(promp
 check "nothing for the user, own work still undone"         block false "$(prompt $WALK)" "$(bash_call 1)" "$(say $'Nothing for you now: the fix is built, not yet pushed.')"
 check "per your call is no offer"                           pass  false "$(prompt 'state it')" "$(say 'The column is required, per your call to settle it first.')"
 
+# A greeting line is a message even with " -- " in it, a link in parentheses is prose, and only a real step list or a
+# walk-through's Later list is left out of the offer scan.
+DASH=$'For Dana:\n\n```\nHi Dana -- the fix is in\n```'
+PAREN=$'For the thread:\n\n```\nthe invite fix is ready for a look (https://example.com/pull/12)\n```'
+NUMBERED=$'Your steps so far were all done.\n\nTwo ways forward:\n1. Want me to rebuild it?\n2. Leave it as it is.'
+LATER=$'Your steps:\n\n1. **Log in.** The page shows your name.\n\nLater:\n- After the login: let me know when the page loads.'
+LATER_BOLD=$'Your steps:\n\n1. **Log in.** The page shows your name.\n\n**Later:**\n\n'"$(for i in 2 3 4 5 6 7; do print -r -- "- After step $i of the review: open the settings page and check that row $i shows the new value there."; done)"$'\n- After the login: let me know when the page loads.'
+LATER_ONLY=$'The review is open.\n\nLater:\n- After Dana answers: let me know if she wants changes.\n\nNothing for you now: the review waits on Dana.'
+check "greeting draft with a double dash, skill loaded"      pass  false "$(prompt 'draft it')" "$(skill_call)" "$(bash_call 1)" "$(say $DASH)"
+if reason_of "$(prompt 'draft it')" "$(skill_call)" "$(say $DASH)" "$(bash_call 1)" "$(say 'Filed.')" | grep -qF "$DRAFT_PREFIX"
+then (( verbose )) && print "ok    greeting draft with a double dash above a call is asked again"
+else fail=$(( fail + 1 )); print "FAIL  greeting draft with a double dash above a call is asked again"; fi
+total=$(( total + 1 ))
+check "draft with a link in parentheses"                     pass  false "$(prompt 'post it')" "$(skill_call)" "$(bash_call 1)" "$(say $PAREN)"
+check "offers numbered under no step list"                   block false "$(prompt 'fix it')" "$(say $NUMBERED)"
+check "walk-through, a Later bullet says let me know when"   pass  false "$(prompt $WALK)" "$(bash_call 1)" "$(say $LATER)"
+check "walk-through, a long bold Later list"                 pass  false "$(prompt $WALK)" "$(bash_call 1)" "$(say $LATER_BOLD)"
+check "walk-through, only a Later list and nothing now"      pass  false "$(prompt $WALK)" "$(bash_call 1)" "$(say $LATER_ONLY)"
+check "an offer after a Later list is still refused"         block false "$(prompt $WALK)" "$(bash_call 1)" "$(say "$LATER"$'\n\nWant me to do step 2?')"
+check "a Later list with no walk-through and no steps"       block false "$(prompt 'fix it')" "$(bash_call 1)" "$(say $'Later:\n- let me know if you want the other one too.')"
+walk_skill() { call toolu_w Skill '{"skill":"walk-me-through"}'; }
+BOLD_NOW=$'Both fixes are in review.\n\n**Nothing for you now:** the review waits on Dana.'
+BOLD_NOW2=$'Both fixes are in review.\n\n**Nothing for you now**: the review waits on Dana.'
+SHORT_NOW=$'Both fixes are in review.\n\nNothing for you now: Dana\'s review.'
+check "walk-through, bold nothing-for-you line"              pass  false "$(prompt $WALK)" "$(bash_call 1)" "$(say $BOLD_NOW)"
+check "walk-through, bold words with the colon outside"      pass  false "$(prompt $WALK)" "$(bash_call 1)" "$(say $BOLD_NOW2)"
+check "walk-through, two words after the colon"              pass  false "$(prompt $WALK)" "$(bash_call 1)" "$(say $SHORT_NOW)"
+check "follow-up after the walk-me-through command"          pass  false "$(prompt $WALK)" "$(say $NONE_NOW)" "$(prompt 'and now')" "$(bash_call 1)" "$(say $NONE_NOW)"
+check "follow-up after the walk-me-through skill call"       pass  false "$(prompt 'what now')" "$(walk_skill)" "$(say $NONE_NOW)" "$(prompt 'and now')" "$(bash_call 1)" "$(say $NONE_NOW)"
+
+# say-it-simpler restates an answer: the turn that loaded it ends on the restatement.
+simpler_skill() { call toolu_s Skill '{"skill":"say-it-simpler"}'; }
+SIMPLE=$'Yes, the import is on plan. Nothing for you to do: it waits on Dana.\n\nLeft out: how the retry is built.'
+check "simpler by skill call, ending on Left out"            pass  false "$(prompt 'SIMPLER')" "$(simpler_skill)" "$(say $SIMPLE)"
+check "simpler typed as a command, after a read"             pass  false "$(prompt $'<command-message>say-it-simpler</command-message>\n<command-name>/say-it-simpler</command-name>')" "$(bash_call 1)" "$(say $SIMPLE)"
+check "the same reply with no simpler skill"                 block false "$(prompt 'SIMPLER')" "$(bash_call 1)" "$(say $SIMPLE)"
+check "simpler with a prose offer is still refused"          block false "$(prompt 'SIMPLER')" "$(simpler_skill)" "$(say "$SIMPLE"$'\n\nWant me to run it?')"
+check "simpler, then an edit, is not a restatement"          block false "$(prompt 'SIMPLER')" "$(simpler_skill)" "$(call toolu_e Edit '{"file_path":"/tmp/x"}')" "$(say $SIMPLE)"
+
 # Real tails: cut the recorded transcript at the last line of the turn and run the hook on it.
 if [[ -r $REAL ]]; then
   while IFS=$'\t' read -r sid last want name; do
