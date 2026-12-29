@@ -18,6 +18,12 @@ options, never to give one option company.
 
 Padding is not thoroughness. It hides the answer and costs rounds to extract.
 
+## Say what it means for the reader
+
+**After work, a status or a finding, the line after the answer says what the reader has to do**, or "nothing for you to
+do: it waits on X". A PR, ticket or code name that is not the subject has three to five plain words beside it. The reader
+comes from another tab.
+
 ## Verify before recommending
 
 **No step goes in a recommendation list unless it has been confirmed to exist.**
@@ -56,11 +62,6 @@ earlier result only with the time it was read.
 
 A hook shows the steps (`docs/on-demand/verify-before-excluding.md`) the first time a file or
 command is written with such a verdict ("no site found", "unconfirmed", "couldn't find").
-
-Nov 2026: Zuhal Müzik was written off as "musical gear, no earbuds" after one
-AirPods search and a page read while still blank; its menu had a LIFESTYLE headphone
-category, and it stocked the Marshall earbuds being priced. The user: "zuhal sells a
-lot of goodies. learn to read it!!!"
 
 A request to simplify ("SIMPLER") is the keyword defined in
 [user abbreviations](user-abbreviations.md): plainer words, every piece of information kept.
