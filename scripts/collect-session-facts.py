@@ -346,13 +346,12 @@ class Session:
                 if "$" in path or "*" in path or path == "-":
                     continue
                 dirs.add(os.path.join(r["cwd"] or "/", path))
-        roots = set()
+        roots, self.skipped = set(), set()
         for d in dirs:
             path = Path(os.path.realpath(d))
             for p in (path, *path.parents):
                 if (p / ".git").exists():
-                    if not SCRATCH.search(str(p)):
-                        roots.add(str(p))
+                    (self.skipped if SCRATCH.search(str(p)) else roots).add(str(p))
                     break
         return sorted(roots)
 
@@ -839,6 +838,8 @@ def main():
                 facts[name] = collect[name]()
             except Exception as e:
                 not_checked.append((name, f"{NAMES.get(name, name)} ({type(e).__name__}: {e})"))
+        if getattr(session, "skipped", None):
+            facts["skipped"] = sorted(session.skipped)
         if facts.get("agents"):
             born = process_started(session_id or Path(path).stem)
             if born is None:
@@ -899,6 +900,8 @@ def main():
                 empty.append(NAMES.get(s, s))
     if empty:
         lines.append("none: " + ", ".join(empty))
+    if facts.get("skipped"):
+        lines.append("skipped, under a session scratchpad: " + ", ".join(facts["skipped"]))
     lines += ["not checked: " + text for _, text in not_checked]
     if whole:
         lines.append("close check: " + (f"not clear ({', '.join(because)})" if because else "clear"))

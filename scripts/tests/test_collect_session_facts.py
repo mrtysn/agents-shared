@@ -298,6 +298,16 @@ class GitTests(Case):
         self.assertEqual(git[str(tree)]["uncommitted"], ["cart.js"])
         self.assertNotIn(str(repo), git)
 
+    def test_a_scratchpad_repository_is_skipped_and_said_so(self):
+        (self.tmp / "claude-1" / "s" / "scratchpad").mkdir(parents=True)
+        repo = self.repo("claude-1/s/scratchpad/trial")
+        self.edit(repo / "cart.js")
+        out = self.run_script()
+        self.assertIn(f"skipped, under a session scratchpad: {repo}\n", out)
+        self.assertNotIn("uncommitted", out)
+        self.assertIn("close check: clear", out)
+        self.assertEqual(self.facts()["skipped"], [str(repo)])
+
     def test_slow_git_is_not_checked(self):
         repo, slow = self.repo(), self.repo("big")
         self.edit(repo / "cart.js")
@@ -491,13 +501,22 @@ print -r -- "    started by session abc-123 before this one was forked from it; 
         self.assertIn("close check: not clear (not everything was checked)", out)
 
     def test_notes_and_pull_requests(self):
-        note = SCRIPT.parent / "tests" / "test_collect_session_facts.py"  # any file outside the temp folders
-        self.t.call("Write", {"file_path": str(note.parents[2] / "README.md")}, "ok")
+        """A note in a temporary folder is not listed. TEMP is replaced, since a checkout may itself be under /tmp."""
+        kept, scratch = self.tmp / "work" / "plan.md", self.tmp / "temp" / "draft.md"
+        for note in (kept, scratch):
+            note.parent.mkdir()
+            note.write_text("x")
+            self.t.call("Write", {"file_path": str(note)}, "ok")
         self.t.call("Bash", {"command": "gh pr create --fill"}, "https://github.com/o/r/pull/7")
         self.t.call("Bash", {"command": "gh pr view 9"}, "https://github.com/o/r/pull/9")
-        facts = self.facts()
+        load = ("import importlib.util, sys; spec = importlib.util.spec_from_file_location('facts', sys.argv[1]); "
+                "m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); m.TEMP = (sys.argv[2],); "
+                "sys.argv[1:3] = []; sys.exit(m.main())")
+        done = subprocess.run([sys.executable, "-c", load, str(SCRIPT), f"{scratch.parent}/", "--transcript",
+                               str(self.t.write()), "--json"], env=self.env, capture_output=True, text=True, timeout=30)
+        facts = json.loads(done.stdout)
         self.assertEqual(facts["prs"], ["https://github.com/o/r/pull/7"])
-        self.assertEqual(facts["notes"], [str(note.parents[2] / "README.md")])
+        self.assertEqual(facts["notes"], [str(kept)])
 
 
 class ModeTests(Case):
