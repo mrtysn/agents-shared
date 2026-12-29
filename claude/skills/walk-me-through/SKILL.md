@@ -15,7 +15,8 @@ The answer to "what do I do now": one short list, true at this minute.
    Never from memory or from the last list. A step whose state you could not read says so.
 3. Sort everything left by who can do it:
    - **You, already allowed** (a check, a test, a commit the rules let you make, something they ordered): do it now,
-     before the list. It is not a step.
+     before the list. It is not a step. Change no file they did not ask you to change: a note or status file that is
+     out of date is named in one clause of the first two lines.
    - **You, once they say yes** (a merge, a push others see): a lettered line, never a step like 'reply "merge it"'.
    - **Another session or person:** left out, unless a step of theirs waits on it.
    - **Only them** (a login, a click you cannot make, a message they send, a choice): a step.
@@ -34,8 +35,8 @@ Two lines: where they are, with what changed since the last list; where this end
     On your yes, I do these:
     - a. <action>: <what it changes>
 
-- `Your steps` holds only what can be done now, five at most. Everything else is one line under `Later`. A part with
-  nothing in it is left out.
+- `Your steps` holds only what can be done now, five at most. `Later` holds only steps of theirs that wait on
+  something, one line each, never "tell me here". A part with nothing in it is left out.
 - Text to paste goes in a fenced block under its step. One of several drafts or tabs is named, never "the draft".
 - A choice is one step: the question, your recommendation, the word to type.
 - A fallback is an instruction ("if an error shows, send its text"). A step on a screen you have not seen says so and
