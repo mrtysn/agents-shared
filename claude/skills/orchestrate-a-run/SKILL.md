@@ -44,7 +44,7 @@ that test and fix. Build work also reads `build-runs.md`.
 - **While a task waits, start the next that does not depend on it.** Only the orchestrator edits the ledger,
   decisions, standards and log.
 - **`<state>/session-log.md`** has one entry per task, `### <date> · <task> · <status>`: changes, choices, results,
-  every `Stopped for the user:` line. A task ends `done`, `dropped` or `waiting on the user`. A compacted or resumed session continues from it, never from a summary.
+  every `Stopped for the user:` line. A task ends `done`, `dropped` or `waiting on the user` (a build run also `verified` or `parked`). A compacted or resumed session continues from it, never from a summary.
 - **Waiting is on completion notices only**: no `while`, `until` or `sleep`. With nothing to do, end the turn with
   the line `RUN tick --root <root>` prints.
 
