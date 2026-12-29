@@ -1,6 +1,43 @@
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -13,6 +13,17 @@
+ the work as soon as you have enough information. A reader who asks for a game usually
+ wants to hear what they can play. Describe the result in their terms.
+ 
++<!-- LOCAL: what is installed here -->
++**Installed here:** only the engine-neutral skills. Disciplines (except `game-visuals`), `game-jam`,
++`prototype-fast`, `game-harness` and this router are in the `gamedev` group, genres in `gamedev-genres`,
++`steam-publish` and `itch-publish` in `gamedev-publish`; a group that is off has to be switched on first.
++Not installed: every engine skill (`godot-*`, `unity-*`, `unreal-*`, `phaser-*`, `roblox-*` and the rest),
++`game-loop`, `game-visuals`, `game-docs` and `web-game-playtest`. Where a table below names one of those,
++use the discipline skill for the concept and the project's own code and engine docs for the API, and say
++so in one line. Never invent or load a skill that is not installed. The other skills' descriptions are
++hidden from the listing, so the tables here are the index: open `<name>/SKILL.md` beside this folder.
++<!-- LOCAL END -->
++
+ ## Start with the request
+ 
+ | Intent | First move |
+@@ -23,6 +34,7 @@
+ | A single feature, bug or concept | Start with the closest specialist. Coding a frame loop, looping music and fixing one jump are ordinary focused tasks. |
+ | “Playtest my browser game” | `web-game-playtest`, including custom Canvas and offline HTML. |
+ | One rough experiment to test a mechanic | `prototype-fast`. Use `game-jam` for a jam's deadline or rules. |
++| “Set it up so you can test it yourself”, a bug described only in words, a performance claim with no before and after | <!-- LOCAL --> `game-harness`: named test scenes, a state hook, headless capture, measured runs. Also before the first feature of a new game and before any `performance-optimization` pass. |
+ | Shipping or documentation | `steam-publish` or `itch-publish` for the named store. `game-docs` for a requested design document or an existing one that needs updating. |
+ 
+ An existing project can change the route. “Make me a game” in an empty folder leaves the
+@@ -131,7 +143,7 @@
+   `dialogue-systems`, `save-systems`, `performance-optimization`
+ - **Genres:** `platformer`, `roguelike`, `rpg`, `fps-shooter`, `tower-defense`, `card-game`,
+   `visual-novel`, `survival-crafting`, `puzzle`
+-- **Workflows:** `game-loop`, `prototype-fast`, `game-jam`, `game-docs`, `steam-publish`,
++- **Workflows:** `game-harness` <!-- LOCAL: ours -->, `game-loop`, `prototype-fast`, `game-jam`, `game-docs`, `steam-publish`,
+   `itch-publish`
+ 
+ ## Use what's available
 --- a/references/engine-detection.md
 +++ b/references/engine-detection.md
-@@ -38,8 +38,7 @@
+@@ -37,8 +37,7 @@
  | LÖVE | `conf.lua` version when declared, then the installed runtime |
  | Roblox | platform APIs are rolling; inspect current Creator Hub documentation for unstable APIs |
  
@@ -12,157 +49,20 @@
  ## Disambiguation rules (must-handle ambiguities)
 --- a/references/routing-table.md
 +++ b/references/routing-table.md
-@@ -1,7 +1,7 @@
- # Full routing table — every authored skill
+@@ -16,7 +16,7 @@
  
  The exhaustive `task → category → skill` lookup the router body summarizes. Every name here is
--a real folder at `skills/<category>/<name>/SKILL.md`. Trigger words (`says:`) and file signals
-+a real folder at `skills/<name>/SKILL.md` <!-- LOCAL: flat layout; engine sections below list skills that are not installed -->. Trigger words (`says:`) and file signals
+ a skill folder: `<name>/SKILL.md` beside the router's folder in a flat install, or
+-`skills/<category>/<name>/SKILL.md` in the source repository. Trigger words (`says:`) and file signals
++`skills/<category>/<name>/SKILL.md` in the source repository <!-- LOCAL: flat here; the engine sections below, game-loop, game-visuals, game-docs and web-game-playtest list skills that are not installed -->. Trigger words (`says:`) and file signals
  (`files:`) are the cues that should select each skill. `*` in a binding is filled with the
- **detected** engine (router body §1); where an engine lacks the exact skill, see "Binding gaps".
+ **target** engine. See "Binding gaps" if it lacks a specialist. When two skills match, start
+ with the current problem. The last column lists possible companions. Add one when its
+@@ -154,6 +154,7 @@
+ | `steam-publish` | publish on Steam, SteamPipe, depots, `app_build` `.vdf`, `steamcmd` upload, ContentBuilder, beta branch, SetLive, store review, Coming Soon, Steam Deck Verified, "Failed to get application info"; `steam_appid.txt` |
+ | `itch-publish` | upload to itch, `butler push`, channels, HTML5 game downloads instead of playing, blank or 403 web build, "invalid target", `--userversion`; `.itch.toml` |
+ | `game-docs` | GDD, game design doc, spec out / write up a feature, update or sync the GDD or design docs, record a design decision, split a GDD into features; an existing GDD (`GDD.md`, `features/*/design.md`). Only when asked for docs or a GDD already exists, never for a plain "make a game" |
++| `game-harness` | test scene, state hook, headless capture, screenshot test, journey test, frame percentiles, "let the agent play it", "look at it yourself"; `tests/scenes/`, `tests/journeys/` | <!-- LOCAL: ours -->
  
-@@ -127,6 +127,9 @@
- | `prototype-fast` | prototype fast, vertical slice, MVP game, greybox |
- | `steam-publish` | publish on Steam, Steamworks, store page, depot/build upload, Steam Deck compatibility review; `steam_appid.txt` |
- | `itch-publish` | publish on itch, itch.io page, `butler push`, upload build; `.itch.toml` |
-+<!-- LOCAL -->
-+| `game-harness` | test scene, state hook, headless capture, screenshot test, journey test, frame percentiles, "let the agent play it", "look at it yourself"; `tests/scenes/`, `tests/journeys/` |
-+<!-- LOCAL END -->
- 
- ## Binding gaps (be honest; do not fabricate a skill)
- 
---- a/SKILL.md
-+++ b/SKILL.md
-@@ -46,20 +46,24 @@
- 
- Scan for the highest-confidence signal; **choose exactly one** engine. Stop at the first match.
- 
-+<!-- LOCAL: this group vendors only the engine-neutral skills (router, disciplines, genres,
-+workflows), flat under skills/<name>/. Engine skill sets are not installed; the engine is still
-+detected so the gap can be stated, per §6. -->
- | # | Engine | Primary signal | Skill set root |
- |:-:|--------|----------------|----------------|
--| 1 | Godot | `project.godot` | `skills/godot/` |
--| 2 | Unreal | `*.uproject` | `skills/unreal/` |
--| 3 | Unity | `Assets/` **and** `ProjectSettings/ProjectVersion.txt` | `skills/unity/` |
--| 4 | Ebitengine | `go.mod` requiring `github.com/hajimehoshi/ebiten/v2` | `skills/ebitengine/` |
--| 5 | Bevy | `Cargo.toml` with a `bevy` dependency | `skills/other-engines/bevy-ecs/` |
--| 6 | Phaser | `package.json` dep `phaser` | `skills/web-engines/phaser-*` |
--| 7 | PixiJS | `package.json` dep `pixi.js` | `skills/web-engines/pixijs-rendering/` |
--| 8 | three.js | `package.json` dep `three` | `skills/web-engines/threejs-*` |
--| 9 | Defold | `game.project` | `skills/other-engines/defold-core/` |
--| 10 | LÖVE | `conf.lua` / `main.lua` calling `love.*` | `skills/other-engines/love2d-core/` |
--| 11 | pygame | `*.py` with `import pygame` | `skills/other-engines/pygame-core/` |
--| 12 | Roblox | `*.rbxl(x)` / `*.project.json` (Rojo) | `skills/other-engines/roblox-*` |
-+| 1 | Godot | `project.godot` | not installed |
-+| 2 | Unreal | `*.uproject` | not installed |
-+| 3 | Unity | `Assets/` **and** `ProjectSettings/ProjectVersion.txt` | not installed |
-+| 4 | Ebitengine | `go.mod` requiring `github.com/hajimehoshi/ebiten/v2` | not installed |
-+| 5 | Bevy | `Cargo.toml` with a `bevy` dependency | not installed |
-+| 6 | Phaser | `package.json` dep `phaser` | not installed |
-+| 7 | PixiJS | `package.json` dep `pixi.js` | not installed |
-+| 8 | three.js | `package.json` dep `three` | not installed |
-+| 9 | Defold | `game.project` | not installed |
-+| 10 | LÖVE | `conf.lua` / `main.lua` calling `love.*` | not installed |
-+| 11 | pygame | `*.py` with `import pygame` | not installed |
-+| 12 | Roblox | `*.rbxl(x)` / `*.project.json` (Rojo) | not installed |
-+<!-- LOCAL END -->
- 
- For secondary signals, the Godot-C#/Unity/Bevy, Defold/LÖVE/Lua and multi-web disambiguation
- rules, monorepos, and plain-text engine mentions, read `references/engine-detection.md`.
-@@ -85,37 +89,24 @@
-   words ("make a roguelike", "deckbuilder").
- - **workflows** (process/shipping): `game-jam`, `prototype-fast`, `steam-publish`,
-   `itch-publish`. Triggered by process words ("publish on Steam", "vertical slice").
-+  <!-- LOCAL: `game-harness` is a workflow added in this group. Triggered by "test scene",
-+  "state hook", "headless capture", "screenshot test", "let the agent play it", a bug described
-+  only in words, or a performance claim with no before/after. -->
- 
- File signals sharpen this: `*.yarn`/`*.ink` → `dialogue-systems`/`visual-novel`; `steam_appid.txt`
- → `steam-publish`; `*.inputactions` → `unity-input-system`.
- 
- ## 3. Routing table (task → category → skill)
- 
--### 3a. Engine skills — read the one matching the detected engine + sub-task
-+### 3a. Engine skills — not installed in this group
- 
--- **Godot** (`skills/godot/`): language `godot-gdscript` / `godot-csharp`; structure
--  `godot-nodes-scenes`, `godot-signals-groups`; 2D `godot-2d-movement`, `godot-tilemap`; 3D
--  `godot-3d-essentials`; physics `godot-physics`; UI `godot-ui-control`; animation
--  `godot-animation`; shaders `godot-shaders`; data `godot-resources`; audio `godot-audio`;
--  netcode `godot-multiplayer`; headless CLI tests `godot-gdscript-headless-testing`; ship
--  `godot-export`.
--- **Unity** (`skills/unity/`): scripting `unity-csharp-scripting`; input `unity-input-system`;
--  physics `unity-physics`; animation `unity-animation`; data `unity-scriptableobjects`; 2D
--  `unity-tilemap-2d`; AI nav `unity-navmesh`; ship `unity-build-pipeline`.
--- **Unreal** (`skills/unreal/`): visual scripting `unreal-blueprints`; C++ gameplay
--  `unreal-cpp-gameplay`; input `unreal-enhanced-input`; AI `unreal-behavior-trees`; VFX
--  `unreal-niagara`; ship `unreal-packaging`.
--- **Ebitengine** (`skills/ebitengine/`): `ebitengine-game` for Go 2D games and focused
--  input, rendering, text, audio, state/testing and build work. Select only its relevant
--  references; generating the starter is optional for an existing project.
--- **Web** (`skills/web-engines/`): `phaser-core`, `phaser-arcade-physics`; `pixijs-rendering`;
--  `threejs-scene-setup`, `threejs-gltf-loading`, `threejs-materials-lighting`.
--- **Other** (`skills/other-engines/`): `bevy-ecs`, `pygame-core`, `love2d-core`; Defold
--  `defold-core` (collections, game objects, scripts, input, messages, factories, proxies,
--  Bob builds); Roblox foundation
--  `roblox-luau`, persistence `roblox-datastores`, UI `roblox-ui`, remotes/security
--  `roblox-networking`, character lifecycle `roblox-characters`, simulation/queries
--  `roblox-physics`, and in-Studio operation `roblox-studio-workflow`.
-+<!-- LOCAL: the upstream engine skill sets (Godot, Unity, Unreal, web and other engines) are not
-+vendored here. Where a row below or a genre's `composes` names one, the discipline skill owns the
-+concept and the engine API comes from the project itself; state the gap as §6 describes. -->
-+Upstream ships per-engine skills (`godot-*`, `unity-*`, `unreal-*`, `phaser-*`, `pixijs-*`,
-+`threejs-*`, `bevy-ecs`, `pygame-core`, `love2d-core`, `defold-core`, `ebitengine-game`, `roblox-*`). None is installed. Treat every
-+engine binding named below as "engine known but no skill covers the subtask" (§6).
-+<!-- LOCAL END -->
- 
- ### 3b. Disciplines — load **with** the engine skill (concept ↔ engine API)
- 
-@@ -173,15 +164,20 @@
- `game-jam` (jam, 48-hour, Ludum Dare/GMTK) · `prototype-fast` (vertical slice, MVP, greybox) ·
- `steam-publish` (Steam, Steamworks, depot; `steam_appid.txt`) · `itch-publish` (itch.io, butler;
- `.itch.toml`).
-+<!-- LOCAL --> · `game-harness` (state hook, named test scenes, headless capture, journey
-+tests, measured runs; load before the first feature of a new game and before any
-+`performance-optimization` pass so there is a repeatable scene to measure). <!-- LOCAL END -->
- 
- For the exhaustive per-skill trigger list and every engine binding, read
- `references/routing-table.md`.
- 
- ## 4. Read protocol (progressive disclosure)
- 
--1. **Preloaded:** only each skill's `name` + `description` are in context. Decide from those plus
--   the fingerprint — do **not** pre-read bodies.
--2. **On selection:** read the body of **each chosen** `skills/<category>/<name>/SKILL.md` — and
-+1. **Preloaded:** only this router's `name` + `description` are in context; the other skills in
-+   this group are hidden from the listing. <!-- LOCAL: descriptions are not preloaded; the
-+   tables above are the complete index. --> Decide from the tables above plus the fingerprint —
-+   do **not** pre-read bodies.
-+2. **On selection:** read the body of **each chosen** `skills/<name>/SKILL.md` — and
-    only those. Never bulk-load a whole category.
- 3. **On demand:** read a skill's bundled `references/` files only when the subtask needs that
-    depth (the skill body says when).
-@@ -214,8 +210,9 @@
- 2. If the task is a pure concept/genre/workflow question, route straight to the engine-agnostic
-    discipline/genre/workflow skill — no engine needed ("what's a good save format?" → `save-systems`).
- 3. Only if engine choice actually blocks the answer, ask **one** targeted question ("Which engine —
--   Godot, Unity, Unreal, or a web/other engine?"). If the user has no preference and one is needed,
--   **default to Godot** (the most fully covered engine here) and say so.
-+   Godot, Unity, Unreal, or a web/other engine?"). <!-- LOCAL: no engine set is installed, so
-+   there is no covered default to fall back on. --> Do not default to an engine; state that no
-+   engine skill is installed and work from the discipline skill.
- 4. Never invent an engine or load an engine skill on a guess.
- 
- **Engine known but no skill covers the subtask:** load the closest engine skill plus the relevant
-@@ -243,6 +240,10 @@
- | "the camera should follow my player smoothly" | (detected engine) | `camera-systems` (+ engine movement skill) |
- | "my Unity game drops to 30 FPS, optimize it" | Unity (`Assets/`+`ProjectSettings/`) | `performance-optimization` (profile first) → engine skill |
- | "make a cohesive pixel-art player and enemy set" | (detected engine) | `create-game-assets` → relevant engine import/rendering skill |
-+<!-- LOCAL -->
-+| "the planet vanishes on a shallow approach, I can't tell you more" | (detected engine) | `game-harness` (reproduce in a named scene, inspect state and capture) → `performance-optimization` if the trace points at frame cost |
-+| "new game, set it up so you can test it yourself" | (detected engine) | `game-harness` first, then the genre/engine skills |
-+<!-- LOCAL END -->
- 
- ## References
+ ## Keyword traps with no owner
  

@@ -210,5 +210,6 @@
     "THIRD_PARTY_NOTICES.md"
   ],
   "commit": "81c6be8d87090670c45d08a8f97f9d29c5af0bec",
-  "updated": "2026-10-27"
+  "updated": "2026-10-27",
+  "manual": "generated template and validators, with a large local change; steps in LOCAL.md"
 }

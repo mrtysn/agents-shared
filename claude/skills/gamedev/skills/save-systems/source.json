@@ -3,8 +3,10 @@
   "path": "skills/disciplines/save-systems/SKILL.md",
   "files": [
     "SKILL.md",
-    "references/versioning-and-migration.md"
+    "references/online-state.md",
+    "references/versioning-and-migration.md",
+    "scripts/check_online_state.py"
   ],
-  "commit": "2edd54a2af7234030770e862b155057df79988be",
+  "commit": "07bce98d05ba2a91b191a1e5fc543d9ea53dc6d1",
   "updated": "2026-12-29"
 }

@@ -3,15 +3,16 @@
 //   src/cards/demo-index.ts   demos/ 镜头卡 demo 组件静态索引（webpack/Vite 双兼容——Remotion CLI 不认 import.meta.glob）
 //   src/cards/legacy-index.ts 下架 demo 的旧工程兼容索引（不进入素材库）
 //   src/cards/demoMeta.ts     demo → 中文名 / 画廊分类 / 预览视频（由 gallery/api/library.json + translations.js 生成）
-//   src/mediaManifest.ts      public/ 素材清单（成片工程 public/ 经符号链接接入）+ 仓库音效库 / BGM 库
+//   src/mediaManifest.ts      public/ 素材清单（含项目下载的 Freesound 音效）+ BGM 库
 //   src/projMeta.ts           已链接成片工程的元数据
-// 同时保证 public/ 下的仓库级链接就位：cardpreviews → gallery/media、sfxlib → assets/audio/sfx、
+// 同时保证 public/ 下的仓库级链接就位：cardpreviews → gallery/media、
 // bgmlib → assets/audio/bgm、textures/live（demo 纹理兜底 → demos/_textures）。
 import {
-  existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, symlinkSync, unlinkSync, writeFileSync,
+  existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync, unlinkSync, writeFileSync,
 } from "node:fs";
-import { dirname, extname, join, relative } from "node:path";
+import { dirname, extname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { linkDir, restoreGitSymlink } from "./link.mjs";
 
 const wb = join(dirname(fileURLToPath(import.meta.url)), "..");
 const repo = join(wb, "..");
@@ -28,13 +29,18 @@ const ensureLink = (linkPath, target) => {
     else return true; // 真实文件/目录（成片工程链接进来的）：不动
   } catch { /* 不存在 */ }
   mkdirSync(dirname(linkPath), { recursive: true });
-  symlinkSync(target, linkPath);
+  linkDir(target, linkPath);
   return true;
 };
 const publicDir = join(wb, "public");
 mkdirSync(publicDir, { recursive: true });
 ensureLink(join(publicDir, "cardpreviews"), "../../gallery/media");
-ensureLink(join(publicDir, "sfxlib"), "../../assets/audio/sfx");
+// Remove only the retired repository link, including when its target is gone.
+// Never remove a user-owned directory or a link to another collection.
+try {
+  const oldSfx = join(publicDir, "sfxlib");
+  if (lstatSync(oldSfx).isSymbolicLink() && readlinkSync(oldSfx) === "../../assets/audio/sfx") unlinkSync(oldSfx);
+} catch (error) { if (error.code !== "ENOENT") throw error; }
 ensureLink(join(publicDir, "bgmlib"), "../../assets/audio/bgm");
 // 独立命名空间，绝不往用户链接的 public/textures 写入旧截图。
 ensureLink(join(publicDir, "legacy-textures"), "../../demos/_legacy/_textures");
@@ -53,6 +59,10 @@ ensureLink(join(publicDir, "legacy-textures"), "../../demos/_legacy/_textures");
 const DUR_PAT = /export const (\w+_DURATION|\w+_DUR)\s*=/;
 const MATERIAL_REQUIRED = new Set(["ClipCardLooping"]); // 需要真实 mp4 素材，无法自动生成
 const demosDir = join(wb, "demosrc");
+if (restoreGitSymlink(demosDir)) {
+  console.log("demosrc 被 git 签出成了普通文件（core.symlinks=false），已重建为目录链接。");
+  console.log("git status 会显示 workbench/demosrc 已删除，不要提交；可用 git update-index --skip-worktree workbench/demosrc 隐藏。");
+}
 const framesIn = (text) => { const m = text && /(\d{2,4})\s*f\b/.exec(text); return m ? Number(m[1]) : 0; };
 const cardMdFrames = (category, slug) => {
   try { const md = readFileSync(join(repo, "references/shots", category, `${slug}.md`), "utf8"); const m = /^时长:\s*(.*)$/m.exec(md); return framesIn(m?.[1]); } catch { return 0; }
@@ -71,7 +81,7 @@ const walkDemos = (dir) => {
     if (MATERIAL_REQUIRED.has(stem)) continue;
     const src = readFileSync(p, "utf8");
     if (!new RegExp(`export const ${stem}\\s*:\\s*React\\.FC\\s*=`).test(src)) continue;
-    const rel = relative(demosDir, p).replace(/\.tsx$/, "");
+    const rel = relative(demosDir, p).replace(/\.tsx$/, "").split(sep).join("/");
     const [category, slug] = rel.split("/");
     const m = DUR_PAT.exec(src);
     let durExport = m?.[1];
@@ -188,19 +198,24 @@ const categoryEn = Object.fromEntries(
 const categories = [...new Set(demos.map((d) => meta[d.stem].categoryKey))]
   .sort((a, b) => (catOrder.indexOf(a) + 1 || 99) - (catOrder.indexOf(b) + 1 || 99))
   .map((k) => lib.categories?.[k]?.zh ?? k);
-// 俄文：workbench/i18n/ru/*.json 是平铺的 { 中文原文: 俄文 }（名称 / 分类 / 一句话），只取当前及旧工程兼容 demo 用到的条目
-const ruAll = {};
-const ruDir = join(wb, "i18n/ru");
-if (existsSync(ruDir))
-  for (const f of readdirSync(ruDir).filter((n) => n.endsWith(".json")).sort())
-    Object.assign(ruAll, JSON.parse(readFileSync(join(ruDir, f), "utf8")));
-const ruUsed = new Set(categories);
+// 俄文 / 葡萄牙文（巴西）：workbench/i18n/<lang>/*.json 是平铺的 { 中文原文: 译文 }（名称 / 分类 / 一句话），
+// 只取当前及旧工程兼容 demo 用到的条目
+const textUsed = new Set(categories);
 for (const m of Object.values(meta)) {
-  ruUsed.add(m.name).add(m.card);
-  if (m.summary) ruUsed.add(m.summary);
+  textUsed.add(m.name).add(m.card);
+  if (m.summary) textUsed.add(m.summary);
 }
-for (const card of legacy) ruUsed.add(card.name).add(card.category);
-const textRu = Object.fromEntries(Object.entries(ruAll).filter(([zh]) => ruUsed.has(zh)));
+for (const card of legacy) textUsed.add(card.name).add(card.category);
+const loadText = (lang) => {
+  const all = {};
+  const dir = join(wb, "i18n", lang);
+  if (existsSync(dir))
+    for (const f of readdirSync(dir).filter((n) => n.endsWith(".json")).sort())
+      Object.assign(all, JSON.parse(readFileSync(join(dir, f), "utf8")));
+  return Object.fromEntries(Object.entries(all).filter(([zh]) => textUsed.has(zh)));
+};
+const textRu = loadText("ru");
+const textPt = loadText("pt");
 writeFileSync(
   join(wb, "src/cards/demoMeta.ts"),
   banner +
@@ -209,16 +224,17 @@ writeFileSync(
     `export const DEMO_META: Record<string, DemoMeta> = ${JSON.stringify(meta, null, 2)};\n\n` +
     `/** 画廊分类（中文，按画廊顺序），只含有 demo 的分类 */\nexport const DEMO_CATEGORIES: string[] = ${JSON.stringify(categories)};\n` +
     `/** 分类中文名 → 英文名（i18n 词典合并用，英文界面按此显示分类） */\nexport const DEMO_CATEGORY_EN: Record<string, string> = ${JSON.stringify(categoryEn)};\n` +
-    `/** 中文原文 → 俄文（demo 卡名 / 分类 / 一句话，来自 workbench/i18n/ru/*.json，俄文界面按此显示） */\nexport const DEMO_TEXT_RU: Record<string, string> = ${JSON.stringify(textRu, null, 2)};\n`,
+    `/** 中文原文 → 俄文（demo 卡名 / 分类 / 一句话，来自 workbench/i18n/ru/*.json，俄文界面按此显示） */\nexport const DEMO_TEXT_RU: Record<string, string> = ${JSON.stringify(textRu, null, 2)};\n` +
+    `/** 中文原文 → 葡萄牙文（巴西）（来自 workbench/i18n/pt/*.json，葡萄牙文界面按此显示） */\nexport const DEMO_TEXT_PT: Record<string, string> = ${JSON.stringify(textPt, null, 2)};\n`,
 );
 
-// —— 素材清单：扫描 public/（成片工程素材经符号链接接入；cardpreviews / sfxlib / bgmlib 单列）——
+// —— 素材清单：扫描 public/（成片工程素材经符号链接接入；cardpreviews / bgmlib 单列）——
 const KIND = {
   ".mp4": "video", ".webm": "video", ".mov": "video",
   ".png": "image", ".jpg": "image", ".jpeg": "image", ".webp": "image", ".gif": "image", ".svg": "image",
   ".wav": "audio", ".mp3": "audio", ".m4a": "audio", ".aac": "audio", ".ogg": "audio", ".flac": "audio",
 };
-const SKIP_TOP = new Set(["cardpreviews", "sfxlib", "bgmlib", "legacy-textures"]);
+const SKIP_TOP = new Set(["cardpreviews", "bgmlib", "legacy-textures"]);
 const media = [];
 const walk = (dir, rel) => {
   let ents;
@@ -255,7 +271,6 @@ const listAudio = (sub) => {
   }
   return out;
 };
-const sfxLib = listAudio("sfxlib");
 const bgmLib = listAudio("bgmlib");
 writeFileSync(
   join(wb, "src/mediaManifest.ts"),
@@ -263,9 +278,7 @@ writeFileSync(
     "// 成片工程 public/ 素材清单：按本机 public/ 下的链接扫描生成（不进库）\n" +
     'export type MediaItem = { file: string; dir: string; name: string; kind: "video" | "image" | "audio" };\n' +
     `export const MEDIA_ITEMS: MediaItem[] = ${JSON.stringify(media, null, 2)};\n\n` +
-    "/** 仓库音效库 assets/audio/sfx/<类别>/（public/sfxlib 链接） */\n" +
     "export type LibAudio = { file: string; cat: string; name: string };\n" +
-    `export const SFX_LIB: LibAudio[] = ${JSON.stringify(sfxLib, null, 2)};\n\n` +
     "/** 仓库 BGM 备选 assets/audio/bgm/（public/bgmlib 链接） */\n" +
     `export const BGM_LIB: LibAudio[] = ${JSON.stringify(bgmLib, null, 2)};\n`,
 );
@@ -291,6 +304,6 @@ writeFileSync(
 const srcCount = demos.reduce((a, d) => ((a[d.durationSource] = (a[d.durationSource] ?? 0) + 1), a), {});
 console.log(
   `gen-index: ${demos.length} 张 demo 卡（${Object.values(meta).filter((m) => m.preview).length} 张有预览视频；时长来源 ${JSON.stringify(srcCount)}）` +
-    `, ${media.length} 个工程素材, 音效库 ${sfxLib.length} / BGM ${bgmLib.length}` +
+    `, ${media.length} 个工程素材（含项目音频）, BGM ${bgmLib.length}` +
     `, 成片工程 ${projLinked ? `${projDir}${hasManifest ? "" : "（无 workbench.ts 清单）"}` : "未链接"}`,
 );

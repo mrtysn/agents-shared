@@ -2,7 +2,10 @@
   "repo": "MartinRapcan/blender-claude-skill",
   "path": "blender/SKILL.md",
   "files": [
+    "SKILL.md",
+    "examples/neon_street.py",
     "references/animation.md",
+    "references/assembly.md",
     "references/detailing.md",
     "references/geometry.md",
     "references/gotchas.md",
@@ -10,11 +13,12 @@
     "references/materials.md",
     "references/objects_2d.md",
     "references/rendering.md",
+    "scripts/architecture.py",
+    "scripts/assembly.py",
     "scripts/boilerplate.py",
     "scripts/detail_kit.py",
-    "scripts/lighting_presets.py",
-    "SKILL.md"
+    "scripts/lighting_presets.py"
   ],
-  "commit": "70f45e3f722e6fb7142cdeb4414891ed701dc325",
-  "updated": "2026-10-27"
+  "commit": "ae55304ca63c67cc6bce5c8ad447f8af8dc0e455",
+  "updated": "2026-12-29"
 }
