@@ -21,10 +21,11 @@ cd workbench && npm install && npm run dev      # http://localhost:5198
 ## 能做什么
 
 - **素材库四 tab**：素材（成片单元 + 工程 public/ 里的图片视频）· 动效库（demos/ 150 个 demo 按画廊
-  10 类折叠，有本地样片的循环预览，没样片的卡显示定妆帧、悬停才播放）· 音效（本片音频 + `assets/audio/sfx` 149 个音效按 16 类 +
-  5 首 BGM）· 背景（纸底 / 纯白 / 墨黑 / 纸底提亮）。**点击=中屏预览，拖拽到时间轨=添加**
+  10 类折叠，有本地样片的循环预览，没样片的卡显示定妆帧、悬停才播放）· 音效（本片音频 + Freesound 搜索入口 + 5 首 BGM）· 背景（纸底 / 纯白 / 墨黑 / 纸底提亮）。**点击=中屏预览，拖拽到时间轨=添加**
 - **时间轨**：多轨道（上层覆盖下层，拖轨道头排序）、拖动、两端裁剪、跨轨、吸附、分割（S）、
   复制（⌘D）、缩放/适配；三栏与时间轨的分隔条都能拖
+- **片段接缝转场**：点击同轨相邻视觉片段接缝上的「＋」，在属性面板选叠黑、叠白、黑场擦除
+  或「无（硬切）」，可改时长。转场不移动片段、不改变工程总时长或音频剪点，预览和导出共用。
 - **属性面板（schema 驱动）**：成片单元与工作台原生卡的文案 / 颜色 / 字号 / 位置逐项可调；
   通用 clip 属性：起点 / 时长（定格延长）/ 变速 0.25×–4× / 裁入点 / 不透明度 / 缩放 / 位移
 - **成片拆解导入**：按工程 `src/workbench.ts` 清单一键拆成 镜头 / 转场 / 字幕 / 叠加层 / 音乐 /
@@ -32,14 +33,15 @@ cd workbench && npm install && npm run dev      # http://localhost:5198
 - **保存**：自动存 localStorage（800ms 防抖），导出/导入工程 JSON，撤销/重做
 - **旧工程兼容**：2026-10 下架的 66 个镜头以冻结实现保留在 `demos/_legacy/`；旧存档 / JSON 仍按原
   `cardId`、时序、变速和属性预览与导出。兼容卡不重新出现在素材库或 Studio 独立合成列表里。
-- **界面语言**：默认英文，顶栏右侧下拉框切换 English / 中文 / Русский（选择记在
+- **界面语言**：默认英文，顶栏右侧下拉框切换 English / 中文 / Русский / Português (Brasil)（选择记在
   localStorage `shotcraft-workbench-locale`）。语言只影响展示，不改写工程 JSON 与轨道名。界面 chrome 走 `src/i18n.ts`
-  的字符串表；卡片名 / schema 字段名 / 分类 / 轨道名 / 清单里的镜头标签照原文写，展示时按同文件的 zh→en / zh→ru
-  词典翻译（中英俄任一写法都能互译），查不到原样显示；demo 卡的英文名与一句话由 gen-index 直接取画廊数据
-  （`nameEn` / `summaryEn`），俄文取 `i18n/ru/*.json`（平铺的「中文原文 → 俄文」，生成 `DEMO_TEXT_RU`，含 `_legacy/` 兼容卡的名称与分类）；
-  主题预设名写成「中文 · English」按语言取半段，俄文按中文半段查词典。加界面文案三种语言都要写；
-  改原生卡或模板清单的中文标签 / 一句话要同步两份词典；新增或改写 demo 时同步补 `i18n/ru/*.json`
+  的字符串表；卡片名 / schema 字段名 / 分类 / 轨道名 / 清单里的镜头标签照原文写，展示时按同文件的 zh→en / zh→ru / zh→pt
+  词典翻译（中英俄葡任一写法都能互译），查不到原样显示；demo 卡的英文名与一句话由 gen-index 直接取画廊数据
+  （`nameEn` / `summaryEn`），俄文取 `i18n/ru/*.json`（平铺的「中文原文 → 俄文」，生成 `DEMO_TEXT_RU`，含 `_legacy/` 兼容卡的名称与分类），葡萄牙文（巴西）同理取 `i18n/pt/*.json`（生成 `DEMO_TEXT_PT`）；
+  主题预设名写成「中文 · English」按语言取半段，俄文、葡萄牙文按中文半段查词典。加界面文案四种语言都要写；
+  改原生卡或模板清单的中文标签 / 一句话要同步三份词典；新增或改写 demo 时同步补 `i18n/ru/*.json` 与 `i18n/pt/*.json`
 - **导出成片**：顶栏「导出成片」→ dev server 内起 Remotion CLI 渲当前工程为 MP4 → `exports/`
+  错误提示随界面语言切换（English / 中文 / Русский / Português (Brasil)），同时保留文件系统和渲染器的原始诊断信息。
 - **Remotion Studio**：`npm run studio`（每张卡 Zod schema 自动生成；`ProjImported` / `ProjOriginal` 对照）
 - **无损校验**：`npm run parity`——退出码 0 一致 / 1 有差异 / 2 无法比对（缺 python3+Pillow），不假绿
 
@@ -53,7 +55,11 @@ node scripts/open.mjs <dir> --no-open     # 不弹浏览器
 
 做的事：`ln -sfn <工程>/src proj`、把 `<工程>/public/*` 逐项链接进 `public/`、跑 `gen-index`、
 起 vite（5198）、打开 `http://localhost:5198/?import=project`（存档不是这一版成片时按清单自动导入，
-旧存档进撤销栈；是这一版则保留你的改动）。全部是机器本地符号链接，不进库。
+旧存档进撤销栈；是这一版则保留你的改动）。目录在 Windows 上用 junction，其余平台用符号链接。
+Windows 文件符号链接报 `EPERM`（未开开发者模式）时，根目录文件改为复制，不再跳过图片或音频。
+副本归属记在 `.public-copies.json`；切换工程只清理身份和内容都未变的托管副本，不覆盖真实用户文件，
+同名冲突会报错。复制不会实时跟随源文件变化：更新源素材后重新运行 `open.mjs <工程目录>`。
+链接、副本和记录都是机器本地产物，不进库。
 
 给了工程目录就会重启 dev server（`@proj` 别名在 vite 启动时定死），但只重启本脚本自己起的那个
 （`.dev.pid` + 进程命令行核实，pid 被复用不会误杀）；端口被手动 `npm run dev` 占着时直接报错，
@@ -79,6 +85,7 @@ node scripts/open.mjs <dir> --no-open     # 不弹浏览器
 src/
   types.ts                数据模型：Project → Track → Clip（时间量单位=帧）
   store.ts                zustand 状态（撤销栈 / 自动保存 / ?import=project 自动导入）
+  cutTransitions.ts       接缝识别、可用帧数、转场覆盖动画（不依赖卡片内容与主题）
   i18n.ts                 界面语言（en 默认 / zh / ru）：chrome 字符串表 + 内容标签 zh→en / zh→ru 词典 + 主题名双语拆分
   projectImport.ts        清单 → 多轨工程（镜头/转场/字幕/叠加层/音乐/音效贪心装箱）
   dnd.ts                  素材库 → 时间轨拖拽协议
@@ -98,6 +105,7 @@ src/
 scripts/
   gen-index.mjs           静态索引 + 素材清单 + 仓库级链接（prepare / predev / prebuild / prestudio 自动跑）
   open.mjs                交付后一键打开（链接工程 → gen → dev server → 浏览器）
+  public-assets.mjs       public/ 接入与 Windows 文件复制兜底、托管副本清理
   parity.mjs              ProjImported vs ProjOriginal 逐帧比对
 proj-stub/                未链接成片工程时的降级实现
 demosrc -> ../demos       demo 源码（相对符号链接，进库）

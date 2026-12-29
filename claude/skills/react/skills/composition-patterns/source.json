@@ -2,10 +2,10 @@
   "repo": "vercel-labs/agent-skills",
   "path": "skills/composition-patterns/SKILL.md",
   "files": [
-    "SKILL.md",
-    "AGENTS.md",
-    "metadata.json",
     "README.md",
+    "REFERENCE.md",
+    "SKILL.md",
+    "metadata.json",
     "rules/_sections.md",
     "rules/_template.md",
     "rules/architecture-avoid-boolean-props.md",
@@ -17,6 +17,6 @@
     "rules/state-decouple-implementation.md",
     "rules/state-lift-state.md"
   ],
-  "commit": "063bee94c3f4df8453406c830b0a7df0f2860278",
-  "updated": "2026-09-15"
+  "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+  "updated": "2026-12-29"
 }

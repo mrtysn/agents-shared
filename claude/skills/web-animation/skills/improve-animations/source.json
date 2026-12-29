@@ -2,10 +2,16 @@
   "repo": "emilkowalski/skills",
   "path": "skills/improve-animations/SKILL.md",
   "files": [
-    "SKILL.md",
     "AUDIT.md",
-    "PLAN-TEMPLATE.md"
+    "FIND.md",
+    "INTERRUPT.md",
+    "PERFORMANCE.md",
+    "PLAN-TEMPLATE.md",
+    "REMOVE.md",
+    "REVIEW.md",
+    "RULES.md",
+    "SKILL.md"
   ],
-  "commit": "82d613b20ae1ef6e8c1951232d8f8edabf784f95",
+  "commit": "3ee2f065beba5b627beba0217d79d17b9c2a8423",
   "updated": "2026-12-29"
 }

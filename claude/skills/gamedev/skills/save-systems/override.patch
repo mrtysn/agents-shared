@@ -1,9 +1,9 @@
 --- a/SKILL.md
 +++ b/SKILL.md
 @@ -6,7 +6,10 @@
-   corrupt after a crash or break after a patch. Not for Roblox DataStores (`roblox-datastores`),
-   data assets (`godot-resources`, `unity-scriptableobjects`) or genre save screens (`rpg`,
-   `visual-novel`).
+   or break after a patch, saves from two devices, daily rewards, leaderboard scores. Not for
+   `roblox-datastores`, data assets (`godot-resources`, `unity-scriptableobjects`) or genre screens
+   (`rpg`, `visual-novel`).
 +disable-model-invocation: true
  ---
 +<!-- LOCAL: disable-model-invocation added above. The router skill carries the trigger

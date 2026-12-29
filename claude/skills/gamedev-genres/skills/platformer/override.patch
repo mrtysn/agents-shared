@@ -1,9 +1,9 @@
 --- a/SKILL.md
 +++ b/SKILL.md
-@@ -3,7 +3,10 @@
- description: >
-   Build a 2D platformer: run/jump control with coyote time, jump buffering, and variable jump
-   height, plus tiled levels and hazards. Use for a platformer or Mario/Celeste-like, or tuning jump feel.
+@@ -5,7 +5,10 @@
+   sizing, checkpoints, wall jumps, one-way platforms, floaty controls, coyote time,
+   jump buffering and variable height. Pair with the project's movement skill.
+   Not for generic input buffering (`input-systems`) or juice (`game-feel`).
 +disable-model-invocation: true
  ---
 +<!-- LOCAL: disable-model-invocation added above. The router skill carries the trigger

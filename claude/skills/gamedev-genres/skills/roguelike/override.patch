@@ -1,9 +1,9 @@
 --- a/SKILL.md
 +++ b/SKILL.md
-@@ -3,7 +3,10 @@
- description: >
-   Build a roguelike: turn-based grid movement, procedural dungeons, permadeath, field-of-view,
-   and loot tables. Use for a roguelike/roguelite or turn-based grid dungeon crawler with procedural levels.
+@@ -6,7 +6,10 @@
+   NetHack- or Hades-style games, or runs that feel cheap. Pair with `procedural-gen` for dungeon
+   generation and `save-systems` for run vs meta saves. Not for roguelike deckbuilders
+   (`card-game`).
 +disable-model-invocation: true
  ---
 +<!-- LOCAL: disable-model-invocation added above. The router skill carries the trigger

@@ -3,6 +3,7 @@
   "path": "skills/video-review-loop/SKILL.md",
   "files": [
     "SKILL.md",
+    "references/bite-delivery-and-boundary-qa.md",
     "references/review-gates.md",
     "scripts/review_round.py",
     "scripts/review_video.py",
@@ -11,6 +12,6 @@
     "scripts/test_review_video.py",
     "scripts/test_strict_video_signals.py"
   ],
-  "commit": "29919c1ff91d0e0a242ffc0d085b838fa9575584",
-  "updated": "2026-10-19"
+  "commit": "8fc32c5cc28f45c30b890238e6340b15082de242",
+  "updated": "2026-12-29"
 }
