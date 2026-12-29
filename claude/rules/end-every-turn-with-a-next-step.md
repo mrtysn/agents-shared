@@ -6,9 +6,9 @@
    the user ordered or picked): do it in this turn, never ask for it again. Beside a background job, do
    whatever else is in scope.
 2. **Asking.** Otherwise call AskUserQuestion: the open decisions, then the proceed question: one option per
-   unfinished part of the request that still waits for the user's word, recommended first, last "Stop here"; a single
-   part is a plain question, "Do it" or "Leave it". With none of those there is no question. A step only the user
-   can take is not such a part: it goes under `Your steps:`.
+   unfinished part of the request that still waits for the user's word (a step only the user can take is not such a
+   part: it goes under `Your steps:`), recommended first, last "Stop here"; a single
+   part is a plain question, "Do it" or "Leave it". With none of those there is no question.
 3. **Finished.** The closing line is true for the whole session, not only for this request:
    - nothing open at all: `Nothing left: <what was delivered>.`
    - otherwise: `Done: <what was delivered>. Open: <item>; <item>.`
