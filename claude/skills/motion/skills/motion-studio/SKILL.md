@@ -5,7 +5,9 @@ description: Use when starting a motion graphics project in Claude Code, choosin
 
 # Motion Studio
 
-<!-- LOCAL --> In Claude Code the host capabilities below are: files via Read, Glob, Grep, Edit and Write; execution via Bash (python3, node, ffmpeg); `host-workspace-operator` and `sandbox-python-executor` (tooling group) map those names. Skills in this pack load as `motion:<name>` and `video:<name>`.
+<!-- LOCAL: this whole file is ours since upstream 8fc32c5, which rewrote it as the front end of a "studio" whose
+specialists (continuous-shot-engine, motion-bible, director-gate-check…) and tools/scripts/ are not vendored here. -->
+In Claude Code the host capabilities below are: files via Read, Glob, Grep, Edit and Write; execution via Bash (python3, node, ffmpeg); `host-workspace-operator` and `sandbox-python-executor` (tooling group) map those names. Skills in this pack load as `motion:<name>` and `video:<name>`.
 
 Start with the user's requested deliverable and the capabilities actually available in the current host. Use this pack for motion direction and craft. Skills provide instructions and supporting files, not a hosted rendering service or permission to access accounts.
 
