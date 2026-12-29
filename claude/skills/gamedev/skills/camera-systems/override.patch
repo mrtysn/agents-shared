@@ -1,9 +1,9 @@
 --- a/SKILL.md
 +++ b/SKILL.md
-@@ -7,7 +7,10 @@
-   camera node and rigs like Unity Cinemachine or Godot Camera2D/PhantomCamera. Use when the user
-   mentions camera follow, follow camera, deadzone, look-ahead, camera smoothing, camera bounds/
-   limits, third-person camera, orbit camera, first-person look, Cinemachine, or camera jitter.
+@@ -6,7 +6,10 @@
+   jitter, bounds, clipping, or applying a shake offset on top of Camera2D follow.
+   Not for shake timing, intensity and hit-stop (`game-feel`) or physics timestep
+   jitter (`physics-tuning`).
 +disable-model-invocation: true
  ---
 +<!-- LOCAL: disable-model-invocation added above. The router skill carries the trigger

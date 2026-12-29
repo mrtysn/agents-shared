@@ -1,12 +1,19 @@
-# Layout, scaling & flow — depth for `game-ui-ux`
+# Layout, scaling and flow
 
-Detail the `game-ui-ux` body defers here: per-engine scaling modes, safe-area math, a complete
-focus + screen-stack pattern, diegetic UI, accessibility, and localization-ready layout. Snippets
-target **Godot 4.7** and **Unity 6.3 LTS**.
+Contents:
+1. Scaling modes per engine
+2. Safe-area maths
+3. Focus navigation (full pattern, modal focus trap)
+4. Screen/menu stack
+5. Diegetic vs non-diegetic UI
+6. Accessibility
+7. Localization-ready layout
+
+Snippets target Godot 4.7–4.8 and Unity 6.3 LTS.
 
 ## 1. Scaling modes per engine
 
-**Godot 4.7** (Project Settings → Display → Window → Stretch):
+**Godot 4.7–4.8** (Project Settings → Display → Window → Stretch):
 
 | Setting | Choose | Effect |
 |---------|--------|--------|
@@ -40,7 +47,8 @@ anchorMax = ((safe.x + safe.w) / screenW,       (safe.y + safe.h) / screenH)
 ```
 
 - **Godot:** `DisplayServer.get_display_safe_area()` → `Rect2i` in pixels; reapply on
-  `size_changed`.
+  `size_changed`. Only Android and iOS implement it; elsewhere it returns the usable screen rect
+  (taskbar excluded), so apply it only when `OS.has_feature("mobile")`.
 - **Unity:** `Screen.safeArea` → `Rect` in pixels; recompute when `Screen.width/height` or
   `Screen.orientation` changes (cache the last applied rect to avoid per-frame work).
 
@@ -57,27 +65,44 @@ Requirements for controller/keyboard usability:
 5. **Device coexistence:** moving the mouse can update selection; a gamepad press acts on the
    focused control. Don't clear focus when the mouse moves.
 
+Give a hidden `Modal` and a `Menu` separate branches. On open, remember the current
+button and the menu's input settings. If the old button goes away while the modal is
+open, focus a visible fallback. Here `Menu/Play` stays enabled.
+
 ```gdscript
-# Godot 4.7: trap focus inside a modal so the stick can't escape to the menu behind it.
+extends Control
 var _prev_focus: Control
+var _focus_mode: Control.FocusBehaviorRecursive
+var _mouse_mode: Control.MouseBehaviorRecursive
 
 func open_modal() -> void:
+    if $Modal.visible:
+        return
     _prev_focus = get_viewport().gui_get_focus_owner()
-    $Menu.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED   # Godot 4.5+
+    _focus_mode = $Menu.focus_behavior_recursive
+    _mouse_mode = $Menu.mouse_behavior_recursive
+    $Menu.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
     $Menu.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
     $Modal.show()
     $Modal/OK.grab_focus()
 
 func close_modal() -> void:
+    if not $Modal.visible:
+        return
     $Modal.hide()
-    $Menu.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
-    $Menu.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED
-    if is_instance_valid(_prev_focus): _prev_focus.grab_focus()
+    $Menu.focus_behavior_recursive = _focus_mode
+    $Menu.mouse_behavior_recursive = _mouse_mode
+    if (is_instance_valid(_prev_focus) and _prev_focus.is_visible_in_tree()
+            and _prev_focus.get_focus_mode_with_override() != Control.FOCUS_NONE
+            and not (_prev_focus is BaseButton and _prev_focus.disabled)):
+        _prev_focus.grab_focus()
+    else:
+        $Menu/Play.grab_focus()
 ```
 
-Showing the modal and focusing its button is not a trap on its own: Godot's neighbor search
-still reaches visible controls behind it. The two `*_behavior_recursive` switches turn a whole
-subtree off without touching each button.
+The recursive switches affect descendants that inherit the policy. Check for explicit
+overrides, gameplay shortcuts and custom `_input` handlers that could still act on a
+covered screen. Handle Back in the top screen and consume the event there.
 
 ## 4. Screen/menu stack
 
@@ -85,7 +110,7 @@ Model screens as a stack of UI states; the top owns input and is visible. Push f
 pop for "back". This generalizes pause, settings-over-pause, and confirm dialogs.
 
 ```gdscript
-# Godot 4.7 sketch: screens are Controls under one CanvasLayer; only the top one is interactive.
+# Godot 4.7–4.8 sketch: screens are Controls under one CanvasLayer; only the top one is interactive.
 # Each screen scene marks its default control with the unique name %DefaultFocus.
 var _stack: Array[Control] = []
 
@@ -97,7 +122,10 @@ func push(screen: Control) -> void:
     screen.get_node("%DefaultFocus").grab_focus()
 
 func pop() -> void:
+    if _stack.is_empty():
+        return
     var top: Control = _stack.pop_back()
+    top.hide()   # stop GUI input before deletion at the end of the frame
     top.queue_free()
     if not _stack.is_empty():
         var below: Control = _stack.back()
@@ -110,8 +138,6 @@ func _set_interactive(screen: Control, on: bool) -> void:
     screen.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED if on else Control.MOUSE_BEHAVIOR_DISABLED
 # Pause overlay: get_tree().paused = true and set the overlay's process_mode = PROCESS_MODE_ALWAYS.
 ```
-
-This mirrors the state-stack idea in `love2d-core`'s `references/state-stack.md`, applied to UI.
 
 ## 5. Diegetic vs non-diegetic UI
 
@@ -145,8 +171,8 @@ This mirrors the state-stack idea in `love2d-core`'s `references/state-stack.md`
 
 ## Primary sources
 
-- [Godot 4.7: Multiple resolutions](https://docs.godotengine.org/en/4.7/tutorials/rendering/multiple_resolutions.html)
-- [Unity Input System 1.14: UI support](https://docs.unity3d.com/Packages/com.unity.inputsystem@1.14/manual/UISupport.html)
+- [Godot 4.7–4.8: Multiple resolutions](https://docs.godotengine.org/en/4.7/tutorials/rendering/multiple_resolutions.html)
+- [Unity Input System: UI support](https://docs.unity3d.com/Packages/com.unity.inputsystem@1.19/manual/UISupport.html)
 - [Xbox Accessibility Guideline 101: Text display](https://learn.microsoft.com/en-us/xbox/accessibility/xbox-accessibility-guidelines/101)
 - [Xbox Accessibility Guideline 102: Contrast](https://learn.microsoft.com/en-us/xbox/accessibility/xbox-accessibility-guidelines/102)
 - [Game Accessibility Guidelines](https://gameaccessibilityguidelines.com/)

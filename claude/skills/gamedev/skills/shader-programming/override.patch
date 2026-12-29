@@ -1,9 +1,9 @@
 --- a/SKILL.md
 +++ b/SKILL.md
 @@ -6,7 +6,10 @@
-   scroll, dissolve, outline, fresnel rim, vignette) in GLSL with HLSL
-   equivalents. Use when the user mentions shaders, fragment/pixel shader, vertex
-   shader, UV, GLSL, HLSL, or effects like dissolve, outline, or rim light.
+   question, or for specks or mobile shimmer. To write a shader in one engine, its skill alone is
+   enough (`godot-shaders`, `threejs-materials-lighting`, `pixijs-rendering`). Not for particles
+   (`unreal-niagara`).
 +disable-model-invocation: true
  ---
 +<!-- LOCAL: disable-model-invocation added above. The router skill carries the trigger

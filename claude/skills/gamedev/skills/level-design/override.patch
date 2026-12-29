@@ -1,9 +1,9 @@
 --- a/SKILL.md
 +++ b/SKILL.md
 @@ -6,7 +6,10 @@
-   and the critical path, and encounter design. Engine-neutral practice. Use when
-   the user mentions level design, blockout/whitebox/greybox, level layout, level
-   pacing, encounter design, or the critical path through a level.
+   gates, or players get lost or a key sits behind its own door. Not for generation
+   (`procedural-gen`), painting tiles (`godot-tilemap`, `unity-tilemap-2d`) or jump tuning
+   (`platformer`).
 +disable-model-invocation: true
  ---
 +<!-- LOCAL: disable-model-invocation added above. The router skill carries the trigger

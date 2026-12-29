@@ -1,9 +1,9 @@
 --- a/SKILL.md
 +++ b/SKILL.md
 @@ -6,7 +6,10 @@
-   detection (CCD) to stop tunneling, fixing jitter, and collision layers/masks.
-   Engine-neutral. Use when the user mentions physics feel, jitter, tunneling,
-   fixed timestep, FixedUpdate, CCD, bouncing/unstable physics, or collision layers.
+   fast objects pass through walls or physics feels floaty or wrong. Not for engine physics APIs
+   (`godot-physics`, `unity-physics`, `roblox-physics`, `phaser-arcade-physics`) or jump feel
+   (`platformer`).
 +disable-model-invocation: true
  ---
 +<!-- LOCAL: disable-model-invocation added above. The router skill carries the trigger

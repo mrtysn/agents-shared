@@ -1,9 +1,9 @@
 --- a/SKILL.md
 +++ b/SKILL.md
-@@ -7,7 +7,10 @@
-   particle, and camera APIs. Use when the user mentions game feel, juice, "make it feel
-   good/punchy", screen shake, hit stop, screen freeze, easing, squash and stretch, impact
-   frames, or feedback/polish on hits, jumps, pickups, and deaths.
+@@ -5,7 +5,10 @@
+   tweens, squash and stretch, and knockback. Use when the game feels flat, weightless or not
+   punchy, or hits and jumps should feel satisfying. Not for coyote time (`platformer`), input
+   buffering (`input-systems`), camera follow (`camera-systems`) or HUD layout (`game-ui-ux`).
 +disable-model-invocation: true
  ---
 +<!-- LOCAL: disable-model-invocation added above. The router skill carries the trigger

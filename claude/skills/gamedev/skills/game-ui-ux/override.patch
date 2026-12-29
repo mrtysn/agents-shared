@@ -1,9 +1,9 @@
 --- a/SKILL.md
 +++ b/SKILL.md
-@@ -7,7 +7,10 @@
-   neutral patterns that pair with the detected engine's UI skill. Use when the user mentions
-   HUD, health bar, main menu, pause menu, settings screen, UI layout, anchors, UI scaling,
-   aspect ratio, safe area, controller/keyboard menu navigation, or wiring UI to game state.
+@@ -6,7 +6,10 @@
+   and safe areas across devices. For one engine's widgets, layout properties, styling
+   or focus APIs start with `godot-ui-control` or `roblox-ui`. Not for rebinding
+   (`input-systems`) or button feedback (`game-feel`).
 +disable-model-invocation: true
  ---
 +<!-- LOCAL: disable-model-invocation added above. The router skill carries the trigger

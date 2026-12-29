@@ -1,9 +1,9 @@
 --- a/SKILL.md
 +++ b/SKILL.md
-@@ -7,7 +7,10 @@
-   buffering and coyote time, plus accessibility. Engine-neutral. Use when the
-   user mentions input mapping, rebind controls, gamepad support, deadzone, input
-   buffering, coyote time, or accessible controls.
+@@ -5,7 +5,10 @@
+   buffered presses and rebinding with conflict checks. Use for controller support or a rebind
+   menu, or a drifting stick, WASD on AZERTY, or a dropped press. Not for coyote time
+   (`platformer`) or Unity and Unreal input assets (`unity-input-system`, `unreal-enhanced-input`).
 +disable-model-invocation: true
  ---
 +<!-- LOCAL: disable-model-invocation added above. The router skill carries the trigger
