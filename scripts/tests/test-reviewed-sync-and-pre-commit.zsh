@@ -65,6 +65,11 @@ check "land merges" sync land "update demo from upstream"
 check "the live checkout now has it" grep -q 'upstream line' $r/claude/skills/demo/SKILL.md
 check "the worktree is gone" test ! -e $work/wt
 
+check "start for a sync committed by hand" sync start
+git -C $work/wt commit -q -am "committed in the worktree"
+check "land merges commits already made in the worktree" sync land "x"
+check "the live checkout has the committed change" test "$(grep -c 'upstream line' $r/claude/skills/demo/SKILL.md)" = 2
+
 check "start with a conflict" sync start conflict
 check "land refuses conflict markers" eval '! sync land "x"'
 check "the live checkout still has no markers" eval '! grep -q "<<<<<<<" $r/claude/skills/demo/SKILL.md'

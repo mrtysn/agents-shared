@@ -53,10 +53,11 @@ case ${1:-} in
     if git -C $WT grep --cached -lIE '^<<<<<<< ' >/dev/null 2>&1 && git -C $WT grep --cached -lIE '^>>>>>>> ' >/dev/null 2>&1; then
       die "conflict markers remain in $WT: $(git -C $WT grep --cached -lIE '^<<<<<<< ' | tr '\n' ' ')"
     fi
-    if git -C $WT diff --cached --quiet; then
+    if git -C $WT diff --cached --quiet && git -C $REPO merge-base --is-ancestor $BRANCH HEAD; then
       print -r -- "the sync changed nothing; dropping the worktree"
     else
-      git -C $WT commit -q -m "$msg"
+      # Commits already made in the worktree (skills landed group by group) are merged too, never dropped.
+      git -C $WT diff --cached --quiet || git -C $WT commit -q -m "$msg"
       git -C $REPO merge -q --no-edit $BRANCH || die "merging $BRANCH into $(git -C $REPO branch --show-current) failed; resolve it there, then run abort"
       print -r -- "landed: $(git -C $REPO log --oneline -1)"
     fi
