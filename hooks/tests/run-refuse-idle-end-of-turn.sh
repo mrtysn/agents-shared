@@ -475,10 +475,18 @@ check "follow-up after the walk-me-through skill call"       pass  false "$(prom
 simpler_skill() { call toolu_s Skill '{"skill":"say-it-simpler"}'; }
 SIMPLE=$'Yes, the import is on plan. Nothing for you to do: it waits on Dana.\n\nLeft out: how the retry is built.'
 check "simpler by skill call, ending on Left out"            pass  false "$(prompt 'SIMPLER')" "$(simpler_skill)" "$(say $SIMPLE)"
-check "simpler typed as a command, after a read"             pass  false "$(prompt $'<command-message>say-it-simpler</command-message>\n<command-name>/say-it-simpler</command-name>')" "$(bash_call 1)" "$(say $SIMPLE)"
+SIMPLER_CMD=$'<command-message>say-it-simpler</command-message>\n<command-name>/say-it-simpler</command-name>'
+read_call() { call toolu_r$1 $1 '{"file_path":"/tmp/x"}'; }
+check "simpler typed as a command, after a read"             pass  false "$(prompt $SIMPLER_CMD)" "$(read_call Read)" "$(say $SIMPLE)"
 check "the same reply with no simpler skill"                 block false "$(prompt 'SIMPLER')" "$(bash_call 1)" "$(say $SIMPLE)"
 check "simpler with a prose offer is still refused"          block false "$(prompt 'SIMPLER')" "$(simpler_skill)" "$(say "$SIMPLE"$'\n\nWant me to run it?')"
 check "simpler, then an edit, is not a restatement"          block false "$(prompt 'SIMPLER')" "$(simpler_skill)" "$(call toolu_e Edit '{"file_path":"/tmp/x"}')" "$(say $SIMPLE)"
+check "simpler after reads and searches"                     pass  false "$(prompt 'SIMPLER')" "$(simpler_skill)" "$(read_call Read)" "$(read_call Grep)" "$(read_call Glob)" "$(say $SIMPLE)"
+check "simpler restating a status with something still open" pass  false "$(prompt 'SIMPLER')" "$(simpler_skill)" "$(say 'On plan. Two imports are still open, both waiting on Dana.')"
+check "simpler after shell work that left a push undone"     block false "$(prompt 'SIMPLER')" "$(simpler_skill)" "$(bash_call 1)" "$(say 'Committed. The push is left for later.')"
+check "a build turn that loads the simpler skill itself"     block false "$(prompt 'build it')" "$(bash_call 1)" "$(simpler_skill)" "$(say $SIMPLE)"
+check "simpler that promises the next piece of work"         block false "$(prompt 'SIMPLER')" "$(simpler_skill)" "$(say 'The parser is in. Next, I will split the file.')"
+check "simpler typed as a command, then shell work"          block false "$(prompt $SIMPLER_CMD)" "$(bash_call 1)" "$(say $SIMPLE)"
 
 # Real tails: cut the recorded transcript at the last line of the turn and run the hook on it.
 if [[ -r $REAL ]]; then

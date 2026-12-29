@@ -60,7 +60,8 @@
 #     list, and after a walk-through, the bullets under "Later:" are not read for offers either,
 #   - a walk-through was asked anywhere in the session (the walk-me-through skill or command) and the last line is
 #     "Nothing for you now: <who or what it waits on>", bold or not, with no work of the agent's own named as undone,
-#   - say-it-simpler was loaded by a Skill call or typed this turn, the turn edited no file and no prose offer is made:
+#   - say-it-simpler was loaded by a Skill call or typed this turn, the turn made no other call than Read, Grep or Glob,
+#     no prose offer is made and no work of the agent's own is named as next ("still open" is read as the subject's):
 #     the restatement ends the turn, also on "Left out: ...",
 #   - the session loaded the drafting skill (a Skill call whose skill name contains "draft-message" or "message-style") and the final
 #     reply (the text after the turn's last tool call) holds a fenced block that is a message draft for the user (a greeting
@@ -297,10 +298,15 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
       elif $walked and $ownwork != "" and ($lastLine | test("^[\\s*_>#-]*nothing for you (right )?now[*_]*:[\\s*_]*\\S"; "i"))
            and ($tail | test($ownwork) | not) then "pass"
       # say-it-simpler restates an earlier answer: the turn that loaded it, or was typed as it, ends on the restatement,
-      # which may close on "Left out: ...". An edit in the turn makes it something else.
+      # which may close on "Left out: ...". Only when the turn did nothing but load it and read: after shell work, an
+      # edit or a launch it is an ordinary ending. Work of its own that the reply names as next still counts; "still
+      # open" does not, since a restated status says that about its subject.
       elif (($rows[$p].text // "" | test("<command-name>/?say-it-simpler<"))
             or any($turn[]; .group == "calls" and .tool == "Skill" and ((.input.skill // "") | tostring | test("say-it-simpler"))))
-           and ([ $turn[] | select(.group == "calls" and (.tool == "Edit" or .tool == "Write" or .tool == "NotebookEdit")) ] | length) == 0
+           and all($turn[] | select(.group == "calls" or .label == "AGENT-SPAWN" or .label == "SENDMSG" or .label == "ASK");
+                   .group == "calls" and (.tool == "Read" or .tool == "Grep" or .tool == "Glob"
+                     or (.tool == "Skill" and ((.input.skill // "") | tostring | test("say-it-simpler")))))
+           and $ownwork != "" and ($tail | gsub("still (open|pending|undecided|unchecked|untested)"; ""; "i") | test($ownwork) | not)
            and ($text | test("\\S")) then "pass"
       # Drafts for the user in the final reply are on screen: the turn ends on them, whatever note follows the fence.
       elif $skill and ($text | fences | any(.[]; draftblock($skill))) then "pass"
