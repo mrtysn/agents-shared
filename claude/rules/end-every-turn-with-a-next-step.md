@@ -34,6 +34,8 @@ Never with a bare report or an offer in prose.
 - A step with a later date is recorded where the repo keeps open items and named on the closing line:
   `Nothing left: <delivered>. Yours by <date>: <step>, recorded in <file>.` Never ask whether a step is done in
   the turn that introduced it.
+- In a walk-through, work of yours that needs their yes is a lettered line under `On your yes, I do these:`, with
+  nothing asked ([walk-me-through](../skills/walk-me-through/SKILL.md)). It is not an offer.
 
 ## Content the user asked to see
 
