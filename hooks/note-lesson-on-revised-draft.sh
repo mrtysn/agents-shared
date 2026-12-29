@@ -42,7 +42,7 @@
 #
 # A fenced block is message-shaped when its first non-empty line opens like a message: a greeting (Hi, Hello,
 # Hey, Dear, Thanks, Merhaba, Selam, "<Name> selamlar"…) or an @-mention followed by words, and the line holds no
-# code punctuation (= ( { ; at a line's end), once links, addresses, code spans, spaced parentheses and commit-title
+# code punctuation (= ( { or a closing ;), once links, addresses, code spans, spaced parentheses and commit-title
 # prefixes are taken out. A second recognizer applies only when the session loaded the drafting skill (a Skill
 # call whose skill name contains "draft-message" or "message-style", anywhere in the transcript): a block with no language tag (or text,
 # markdown, md) is a draft when it holds a line of 4+ words with none of = ( { && || " | " " --" $( or a closing ; and its first
@@ -114,12 +114,14 @@ def plainwords(line):
     """The line as chat prose: a markdown link, a bare address, a code span, a parenthesis after a space and a
     commit-title prefix are not code. Same steps as plainwords in refuse-idle-end-of-turn.sh; change both."""
     line = re.sub(r"\[([^\]\n]*)\]\([^()\s]*\)", r"\1", line)
-    line = re.sub(r"https?://\S+", "link", line)
+    line = re.sub(r"https?://[^\s)]+", "link", line)
     line = re.sub(r"`[^`\n]*`", "code", line)
     line = re.sub(r"(^|\s)\([^()\n]*\)", r"\1", line)
     return COMMIT.sub(r"\1", line)
 def codelike(line):
     return bool(NOT_PROSE.search(plainwords(line)))
+# A greeting line is chat already: only = ( { and a closing ; mark code there.
+GREETING_CODE = re.compile(r"[=({]|;\s*$")
 def blocks(text):
     """Closed fenced blocks as (tag, body lines), and whether the last non-empty line closes one.
     A Nothing left line after the last block, which refuse-idle-end-of-turn.sh asks for, keeps it closed."""
@@ -141,7 +143,7 @@ def is_draft(tag, body, skill):
     first = next((l.strip() for l in body if l.strip()), None)
     if first is None:
         return False
-    if OPEN.search(first) and not codelike(first):
+    if OPEN.search(first) and not GREETING_CODE.search(plainwords(first)):
         return True
     if skill and tag in ("", "text", "markdown", "md") and not SHELLISH.search(first):
         return any(len(plainwords(l).split()) >= 4 and not codelike(l) for l in body)

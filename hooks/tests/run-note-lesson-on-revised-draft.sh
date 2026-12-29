@@ -158,6 +158,14 @@ prompt_mode "prompt after a draft, prompt already saved" note "$(prompt 'draft i
 prompt_mode "prompt after a reply with no draft"         none "$(prompt 'draft it')" "$(skillcall)" "$(say $LINKED)" "$(prompt 'file it')" "$(say 'Filed.')"
 prompt_mode "a draft with no drafting skill loaded"      none "$(prompt 'draft it')" "$(say $EMAIL)"
 
+DASH=$'```\nHi Dana -- the fix is in\n```'
+DASH2=$'```\nHi Dana -- the fix landed\n```'
+PAREN=$'```\nthe invite fix is ready for a look (https://example.com/pull/12)\n```'
+PAREN2=$'```\nthe invite fix can be looked at now (https://example.com/pull/12)\n```'
+check "greeting draft with a double dash revised"        block false "$(prompt 'draft it')" "$(say $DASH)" "$(prompt 'softer')" "$(say $DASH2)"
+check "greeting draft with a double dash buried"         block true  "$(prompt 'draft it')" "$(say $DASH)" "$(feedback $OFFER)" "$(call t1 Bash)" "$(say 'Filed.')"
+check "draft with a link in parentheses revised"         block false "$(prompt 'draft it')" "$(skillcall)" "$(say $PAREN)" "$(prompt 'softer')" "$(say $PAREN2)"
+
 (( verbose || fail )) && print
 print "$(( total - fail ))/$total passed"
 (( fail == 0 ))
