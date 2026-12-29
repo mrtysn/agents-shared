@@ -701,7 +701,8 @@ def render_bodies(facts):
                                   + (f" (+{n - 10} more)" if n > 10 else ""))
         if any(r["other"] or r["maybe"] for r in facts["git"]):
             out["git"].append("    \"maybe another session's\": yours only if this conversation shows that you, a subagent or"
-                              " a script of yours made it. Else neither list nor commit it.")
+                              " a script of yours made it. Else it is left alone: not listed, not committed, not pushed, and it"
+                              " does not stop the verdict.")
     if "questions" in facts:
         older = len(facts["questions"]) - 10
         out["questions"] = [f"  {clock(q['time'])} \"{q['header']}\"  {q['state']}" for q in facts["questions"][-10:]]

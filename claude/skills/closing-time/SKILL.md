@@ -56,16 +56,17 @@ files alone, what is the next step, what is already done, and what would you nee
 
 ## 4. Changes
 
-Commit and push your own finished work, per the commit rule, unless the repo's `CLAUDE.md` says to ask. What the script
-marks maybe another session's is yours only if this conversation shows you made it; else neither list nor commit it. Work
-left uncommitted on purpose gets one line in the reply, and a line in that repo's `CLAUDE.md` or TODO only when a later
-session would otherwise revert or commit it. Then run the script again (`--changed`): the verdict reads that run.
+Commit and push your own finished work, per the commit rule, unless the repo's `CLAUDE.md` says to ask. What the
+script marks maybe another session's is yours only if this conversation shows you made it; else leave it alone: not
+listed, not committed, not pushed, and it does not stop the verdict. Work left uncommitted on purpose gets one line in
+the reply, and a line in that repo's `CLAUDE.md` or TODO only when a later session would otherwise revert or commit
+it. Then run the script again (`--changed`): the verdict reads that run.
 
 ## Verdict
 
 `Safe to close.` when the script's close check is clear, nothing started another way is alive except what the user
 keeps, nothing running is still needed, and every open item is in a file. Work you left uncommitted or unpushed on
-purpose, as step 4 says, does not count against the close check, nor do changes you judged another session's. Otherwise
+purpose, and a row you judged another session's, as step 4 says, do not count against the close check. Otherwise
 `Not yet:`. The conditions decide, not judgment.
 
 - **Safe, nothing open:** the whole reply is `Nothing left: <what the session delivered>. Safe to close.`

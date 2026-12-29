@@ -23,7 +23,8 @@ Empty: everything. Otherwise only that.
 **Not items:** an option of yours the user did not pick; backlog that comes only from project docs; what the user does
 with a finished deliverable; work handed to another session, unless yours waits on it. A pick or instruction of theirs
 leaves the list only when done or by their own words, never for your reason. What the script marks maybe another
-session's is no item, and never committed, unless this conversation shows you made it.
+session's is left alone, unless this conversation shows you made it: not listed, not committed, not pushed, and it
+does not stop the verdict.
 
 ## Reply
 

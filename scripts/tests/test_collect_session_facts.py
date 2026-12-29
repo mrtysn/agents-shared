@@ -246,6 +246,12 @@ class GitTests(Case):
         out = self.run_script()
         self.assertIn(line + "\nclose check: clear", out)
 
+    def test_a_row_judged_another_sessions_is_said_not_to_stop_the_verdict(self):
+        repo = self.repo()
+        self.t.call("Bash", {"command": f"cd {repo} && ls"}, "cart.js")
+        (repo / "gen.txt").write_text("x")
+        self.assertIn("not listed, not committed, not pushed, and it does not stop the verdict", self.run_script())
+
     def test_a_file_written_through_bash_is_to_be_judged(self):
         repo = self.repo()
         self.t.call("Bash", {"command": f"cd {repo} && print x > gen.txt"}, "")
