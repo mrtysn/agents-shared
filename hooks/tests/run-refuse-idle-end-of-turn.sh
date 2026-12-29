@@ -291,7 +291,19 @@ OPEN_DONE=$'Committed and pushed (ab12cd3).\n\nDone: the fix is in. Open: the ol
 check "Done and Open line"                           pass  false "$(prompt 'commit it')" "$(bash_call 1)" "$(say $OPEN_DONE)"
 check "Done and Open line, bold and in a list"       pass  false "$(prompt 'commit it')" "$(bash_call 1)" "$(say $'- **Done:** the fix is in. **Open:** the release is blocked on Dana.')"
 check_last "Done and Open in payload, transcript behind" pass "$OPEN_DONE" "$(prompt 'commit it')" "$(bash_call 1)"
-check "an open item worded like an offer"            pass  false "$(prompt 'commit it')" "$(bash_call 1)" "$(say 'Done: the fix is in. Open: whether to ship today is your call, asked of Dana.')"
+# What follows "Open:" is read like the rest of the reply: an offer there is an offer.
+check "your call after Open"                          block false "$(prompt 'commit it')" "$(bash_call 1)" "$(say 'Done: the fix is in. Open: whether to ship today is your call, asked of Dana.')"
+check "another person's call after Open"              pass  false "$(prompt 'commit it')" "$(bash_call 1)" "$(say "Done: the fix is in. Open: whether to ship today is Dana's call.")"
+check "want me to after Open"                         block false "$(prompt 'commit it')" "$(bash_call 1)" "$(say 'Done: the fix is in. Open: the deploy; want me to run it now?')"
+check "should I after Open"                           block false "$(prompt 'commit it')" "$(bash_call 1)" "$(say 'Done: the fix is in. Open: should I deploy to prod or staging? your call.')"
+check "own work promised after Open"                  block false "$(prompt 'commit it')" "$(bash_call 1)" "$(say 'Done: the fix is in. Open: the changelog; I will write it next.')"
+check "own work not yet done after Open"              block false "$(prompt 'commit it')" "$(bash_call 1)" "$(say 'Done: the fix is in. Open: the paging test, which I have not run yet.')"
+check "an unpushed commit with its reason is open"    pass  false "$(prompt 'commit it')" "$(bash_call 1)" "$(say 'Done: the fix is in. Open: the commit is not pushed, the remote is down.')"
+check_last "Done and Open on two lines"              pass  $'Committed.\n\nDone: the fix is in.\nOpen: the release waits on Dana.' "$(prompt 'commit it')" "$(bash_call 1)"
+check_last "Done and Open in two paragraphs, bold"   pass  $'**Done:** the fix is in.\n\n**Open:** the release waits on Dana.' "$(prompt 'commit it')" "$(bash_call 1)"
+check_last "an offer on a separate Open line"        block $'Done: the fix is in.\nOpen: the deploy; want me to run it?' "$(prompt 'commit it')" "$(bash_call 1)"
+check_last "Open line with no Done line"             block $'The fix is in.\nOpen: the release waits on Dana.' "$(prompt 'commit it')" "$(bash_call 1)"
+check "Open items"                                    pass  false "$(prompt 'commit it')" "$(bash_call 1)" "$(say 'Done: the fix is in. Open items: the release waits on Dana.')"
 check "Done line without Open"                       block false "$(prompt 'commit it')" "$(bash_call 1)" "$(say 'Done: the fix is in.')"
 check "Done and Open above a report"                 block false "$(prompt 'commit it')" "$(bash_call 1)" "$(say $'Done: the fix. Open: the release.\n\nThe tests pass.')"
 check "Done and Open under a prose offer"            block false "$(prompt 'commit it')" "$(say $'Want me to also add a test?\n\nDone: the fix. Open: the release.')"
@@ -479,6 +491,7 @@ CLOSE_CHECK=refuse check_last_close "own uncommitted file, no remote: refused" b
 CLOSE_CHECK=refuse check_last_close "the same paths a second time pass"       pass  once "$CLOSE" $DIRTY
 logged "and are recorded once" once 1
 CLOSE_CHECK=refuse check_last_close "a Done and Open close is checked too"    block done 'Done: the file is written. Open: the release.' $DIRTY
+CLOSE_CHECK=refuse check_last_close "a Done and Open close on two lines too"  block done-two $'Done: the file is written.\nOpen items: the release.' $DIRTY
 CLOSE_CHECK=refuse check_last_close "the reply says it is uncommitted"        pass  said $'new.txt stays uncommitted until Dana has read it.\n\n'"$CLOSE" $DIRTY
 CLOSE_CHECK=refuse check_last_close "the closing line names the file"         pass  named 'Nothing left: the file is written; new.txt stays as a scratch copy.' $DIRTY
 CLOSE_CHECK=refuse check_last_close "a name in the body alone excuses nothing" block body $'new.txt is written.\n\n'"$CLOSE" $DIRTY

@@ -17,7 +17,9 @@
 #     no background work launched since that prompt still unreported, no background shell of this session still
 #     running (scripts/list-session-background-shells.sh: a watcher launched turns ago is pending work too; the
 #     transcript alone cannot tell a live old shell from one that never reported, 2026-10-28), and no last line
-#     "Nothing left …" or "Done: … Open: …" (the closing line when something of the session is still open).
+#     "Nothing left …" or "Done: … Open: …" (the closing line when something of the session is still open; also
+#     "Open items:", or Done: and Open: on two lines). What follows "Open:" is read for offers like any other text,
+#     and for work of the agent's own still to do ("I will write it next", "which I have not run yet").
 # It lets the stop through when
 #   - the reply's last text is a fenced block holding only a /compact command, over one line or several, with no prose
 #     offer above it: the user copies it, so nothing may follow it (claude/skills/compact-time),
@@ -184,6 +186,15 @@ TRANSCRIPT=$(print -rn -- "$INPUT" | jq -r '.transcript_path // empty' 2>/dev/nu
 # reply before it would be judged instead (2026-10-30, notebook: three "Nothing left" replies refused). The payload
 # carries the final reply; the transcript's last reply is only the fallback for a payload without it.
 LAST=$(print -rn -- "$INPUT" | jq -r '.last_assistant_message // empty' 2>/dev/null)
+# A closing line written as two, "Done: ..." and under it "Open: ...", is read as the one line it is.
+LAST=$(print -r -- "$LAST" | awk '
+  { l = tolower($0) }
+  held != "" && l ~ /^[[:space:]*_>#-]*$/ { next }
+  held != "" && l ~ /^[[:space:]*_>#-]*open( items)?[*_]*:/ { sub(/^[[:space:]]*([>#-][[:space:]]*)*/, ""); print held " " $0; held = ""; next }
+  held != "" { print held; held = "" }
+  l ~ /^[[:space:]*_>#-]*done[*_]*:/ && l !~ /open( items)?[*_]*:/ { held = $0; next }
+  { print }
+  END { if (held != "") print held }')
 [[ -r $TRANSCRIPT && -r $READER ]] || exit 0
 # settings.json gives this hook 15s
 source $HERE/hook-deadline.zsh && watch_hook_deadline refuse-idle-end-of-turn 12 "$SESSION" && trap 'kill $DEADLINE_PID 2>/dev/null' EXIT
@@ -249,7 +260,8 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
     # never offers ("Nothing left: the question is answered", "3. Tell me when it is done"). "If you want" offers
     # only in a sentence where the agent speaks of itself ("If you want, I can..."), not in a description ("the
     # slider is there if you want an offset"). 2026-12-06: 12 false offers made the agent re-send whole replies.
-    | ($tail | gsub("(^|\\n)[ \\t*_>#-]*(nothing (else |more )?(is )?left\\b|done:[^\\n]*\\bopen:)[^\\n]*"; ""; "i")
+    # Of a "Done: ... Open: ..." line only what is done is cut: an offer parked after "Open:" is still an offer.
+    | ($tail | gsub("(^|\\n)[ \\t*_>#-]*((nothing (else |more )?(is )?left\\b)[^\\n]*|done[*_]*:[^\\n]*\\bopen( items)?[*_]*:)"; "\n"; "i")
        | if test("(^|\\n)[ \\t*_]*your steps:"; "i") then gsub("(^|\\n)[ \\t]*[0-9]+[.)][^\\n]*"; "") else . end) as $scan
     | ([ $scan | match(offer; "gi") | .string ] | last
        // ([ $scan | splits("(?<=[.!?])\\s+|\\n") | select(test("\\b(I|I.(ll|d|m)|me)\\b"))
@@ -337,9 +349,9 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
       # Drafts for the user in the final reply are on screen: the turn ends on them, whatever note follows the fence.
       elif $skill and ($text | fences | any(.[]; draftblock($skill))) then "pass"
       # A closing line that names drafts over a reply with no fenced block points at text the user cannot see.
-      elif $skill and ($lastLine | test("^[\\s*_>#-]*(nothing (else |more )?(is )?left\\b|done:.*\\bopen:)"; "i"))
+      elif $skill and ($lastLine | test("^[\\s*_>#-]*(nothing (else |more )?(is )?left\\b|done[*_]*:.*\\bopen( items)?[*_]*:)"; "i"))
            # What follows "Open:" is not delivered, so it names no draft the user should see here.
-           and ($lastLine | sub("\\bopen:.*$"; ""; "i") | gsub("\\bdraft (pr|pull request)s?\\b|#[0-9]+ (is|stays|remains) (still )?(a|in) draft\\b|\\bwait(s|ing)? (on|for) [^.;:]*"; ""; "i")
+           and ($lastLine | sub("\\bopen( items)?[*_]*:.*$"; ""; "i") | gsub("\\bdraft (pr|pull request)s?\\b|#[0-9]+ (is|stays|remains) (still )?(a|in) draft\\b|\\bwait(s|ing)? (on|for) [^.;:]*"; ""; "i")
                 | test("\\bdrafts?\\b|\\brepl(y|ies)\\b"; "i"))
            and ($lastLine | test("\\b(sent|recorded|filed|posted|logged|committed|opened|pushed)\\b"; "i") | not) and ($text | contains("```") | not) then "draftsNamed"
       elif $show != "" and ($prompt | test($show)) and ($text | length) >= 40 then
@@ -370,7 +382,12 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
         # "Nothing left ... Only the opening of the browser is undone" passed while the link the user asked for was never opened.
         if ($lastLine | test("\\b(undone|not (yet )?(done|opened|deployed|built|delivered|shown)|blocked|refused|could not|couldn.t)\\b"; "i")) then "undone" else "pass" end
       # "Done: … Open: …" names what is left, so a blocked or refused item on it is stated, not hidden.
-      elif ($lastLine | test("^[\\s*_>#-]*done:.*\\bopen:"; "i")) then "pass"
+      # Work of its own that it says it will still do, or has not done yet, is no open item: it is done now.
+      elif ($lastLine | test("^[\\s*_>#-]*done[*_]*:.*\\bopen( items)?[*_]*:"; "i")) then
+        ([ $lastLine | sub("^.*?\\bopen( items)?[*_]*:"; ""; "i")
+           | match("\\bi(.?ll| will)( now| also| then| next)? (check|look|search|read|push|commit|fix|update|correct|write|add|run|draft|log|deploy|build|test|send|open|do|start|finish|merge|install)\\b|\\bi (have not|haven.?t|did not|didn.?t)\\b[^.;]{0,60}\\byet\\b"; "gi")
+           | .string ] | last // "") as $mine
+        | if $mine != "" then "parked\t\($mine)" else "pass" end
       else "idle" end
     # A draft written in this turn and followed by a tool call is collapsed on the screen of the user; unless the final reply
     # holds it again, the refusal asks for it to be repeated.
@@ -451,6 +468,9 @@ elif [[ $VERDICT == picked* ]]; then
   REASON="Your reply ends the turn, but at ${WHEN:-an earlier point} the user picked \"$LABELS\" and this reply does not say what became of it (claude/rules/end-every-turn-with-a-next-step.md). A pick is an instruction: start it now, in this turn or in the background. If it was already done, or waits on something, say so for each pick by its label; a pick not done stays open, never under a 'Nothing left' line. This pick is not refused again."
 elif [[ $VERDICT == undone ]]; then
   REASON="Your closing 'Nothing left' line itself names something undone, blocked or refused, so it is not a closing line (claude/rules/end-every-turn-with-a-next-step.md). Do the undone part now if you can; if a hook or the user's own step blocks it, say that in one plain line without 'Nothing left', and ask with AskUserQuestion only if a decision is open."
+elif [[ $VERDICT == parked* ]]; then
+  PHRASE=${VERDICT#parked$'\t'}
+  REASON="What follows 'Open:' in your closing line is work of your own still to do (\"$PHRASE\") (claude/rules/end-every-turn-with-a-next-step.md). Open is for what cannot go on now: do it now, or name what it waits on. Your reply stays on screen as written: do not send it again."
 elif [[ $VERDICT == offerRejected* ]]; then
   PHRASE=${VERDICT#offerRejected$'\t'}
   REASON="The user rejected your last question, so do not ask it again, reworded or not, and do not offer it in prose (\"$PHRASE\") (claude/rules/end-every-turn-with-a-next-step.md). Do the authorized work now; otherwise say in one line what is unfinished, with no offer and no question, and end the turn in text: that turn passes."

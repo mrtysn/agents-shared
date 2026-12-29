@@ -57,7 +57,9 @@ GIT_LIMIT_S = 1.5
 LISTER_LIMIT_S = 5
 NOT_A_PICK = re.compile(r"^(stop here|leave it)\b", re.I)
 LIST_ITEM = re.compile(r"^\s*(\d+)[.)]\s+[`*]*(Blocked|Yours|Uncommitted|Partial\??|Running|Not started)\b[\s`*:]*(.*)$")
-OPEN_LINE = re.compile(r"^[\s*_>#-]*done:.*?\bopen:\s*(.+)$", re.I)
+OPEN_LINE = re.compile(r"^[\s*_>#-]*done[*_]*:.*?\bopen(?: items)?[*_]*:\s*(.+)$", re.I)
+# "Done: ..." with "Open: ..." under it, read as the one closing line it is
+TWO_LINES = re.compile(r"(?im)^([\s*_>#-]*done[*_]*:.*)\n\s*(?=[*_>#-]*[ \t]*open(?: items)?[*_]*:)")
 COMMIT_CALL = re.compile(r"\bgit\b[^\n;&|]*?\s(commit|cherry-pick|revert)\b")
 COMMIT_HASH = re.compile(r"^\[[^\]\n]*?\b([0-9a-f]{7,40})\] ", re.M)
 NO_SUBJECT = re.compile(r"\bcommit\b[^\n;&|]*?\s(?:-F\b|--file\b|--no-edit\b|--reuse-message\b)")
@@ -291,7 +293,7 @@ class Session:
             if r["label"] != "ASSISTANT":
                 continue
             numbered, open_items = [], []
-            for line in r["text"].split("\n"):
+            for line in TWO_LINES.sub(r"\1 ", r["text"]).split("\n"):
                 m = LIST_ITEM.match(line)
                 if m:
                     numbered.append(f"{m[1]}. {m[2]:<11}  {one_line(m[3].replace('`', ''), 100)}")

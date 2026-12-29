@@ -359,6 +359,11 @@ class QuestionTests(Case):
         self.assertIn('"Names"  -> Cart, Order', picked)
         self.assertNotIn("Leave it", picked)
 
+    def test_open_items_on_their_own_line(self):
+        self.t.say("**Done:** the rename.\n\n**Open items:** the API key; the paging plan.")
+        listed = self.section(self.run_script(), "last list, ")
+        self.assertIn("  1. the API key\n  2. the paging plan", listed)
+
     def test_list_replaced_by_a_newer_open_line(self):
         self.t.ask("Early", ["a", "b"], answer="a")
         self.t.say("**Outstanding: 2**\n\n1. `Not started` Rename the cart module\n    - next\n2. `Blocked    ` The key")
