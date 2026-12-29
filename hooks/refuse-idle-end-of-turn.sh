@@ -19,7 +19,9 @@
 #     transcript alone cannot tell a live old shell from one that never reported, 2026-10-28), and no last line
 #     "Nothing left …" or "Done: … Open: …" (the closing line when something of the session is still open; also
 #     "Open items:", or Done: and Open: on two lines). What follows "Open:" is read for offers like any other text,
-#     and for work of the agent's own still to do ("I will write it next", "which I have not run yet").
+#     and for work of the agent's own still to do ("I will write it next", "which I have not run yet"). An item that
+#     names what it waits on ("once Dana confirms") is open, not parked, and another person's decision or reply named
+#     there ("the decision is Dana's", "the next reply from legal") offers nothing.
 # It lets the stop through when
 #   - the reply's last text is a fenced block holding only a /compact command, over one line or several, with no prose
 #     offer above it: the user copies it, so nothing may follow it (claude/skills/compact-time),
@@ -284,6 +286,11 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
     # Fenced blocks (``` or ~~~, an unclosed one runs to the end) are handed-over text, such as a first message for
     # another session, not an offer the user is asked to answer: the offer patterns never see them.
     | ($text | gsub("(^|\\n)[ \\t]*(?<m>```|~~~)[\\s\\S]*?(\\n[ \\t]*\\k<m>[^\\n]*|$)"; "\n")) as $unfenced
+    # What follows "Open:" may speak of another person\u2019s decision or reply: those words offer nothing there. It is
+    # blanked at the same length, so the last 600 characters stay where they were.
+    | ($unfenced | gsub("(?<a>(^|\\n)[ \\t*_>#-]*done[*_]*:[^\\n]*\\bopen( items)?[*_]*:)(?<b>[^\\n]*)";
+         .a + (.b | gsub("(?<w>the (choice|decision|question)( that [a-z ]+)? is|(?<!my )next (message|reply|turn|response)|tell me which)";
+           " " * (.w | length); "i")); "i")) as $unfenced
     | ($unfenced | lastpart) as $tail
     # A walk-through asked anywhere in the session, by its command or a Skill call: later turns go on with it.
     | (any($rows[];
@@ -362,6 +369,9 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
     # Work of its own named after "Open:" of the closing line, as work it will still do or has not done yet.
     | (if ($lastLine | test("^[\\s*_>#-]*done[*_]*:.*\\bopen( items)?[*_]*:"; "i")) then
          ([ $lastLine | sub("^.*?\\bopen( items)?[*_]*:"; ""; "i")
+           # One item at a time: an item that names what it waits on ("once Dana confirms") is open, not parked.
+           | splits("(?<=[.!?;])\\s+")
+           | select(test("\\b(once|after|when|until|as soon as)\\s+(?!I\\b)\\w|\\b(waits?|waiting) (on|for)\\b|\\bpending\\b|\\bblocked (on|by)\\b|\\bdepends on\\b"; "i") | not)
            | match("\\bi(.?ll| will)( now| also| then| next)? (check|look|search|read|push|commit|fix|update|correct|write|add|run|draft|log|deploy|build|test|send|open|do|start|finish|merge|install)\\b|\\bi (have not|haven.?t|did not|didn.?t)\\b[^.;]{0,60}\\byet\\b"; "gi")
            | .string ] | last // "")
        else "" end) as $mine

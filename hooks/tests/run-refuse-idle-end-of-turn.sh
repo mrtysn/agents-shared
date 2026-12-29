@@ -633,6 +633,21 @@ check "simpler, an offer after Open is refused"              block false "$(prom
 check "simpler restating a Done and Open line"               pass  false "$(prompt 'SIMPLER')" "$(simpler_skill)" "$(say 'Done: the fix is in. Open: two imports are still open, both waiting on Dana.')"
 check "simpler, own work promised after Open"                block false "$(prompt 'SIMPLER')" "$(simpler_skill)" "$(say 'Done: the fix is in. Open: the changelog; I will write it next.')"
 
+# An Open item that names what it waits on, or speaks of another person's decision or reply, is no offer and no parked work.
+open_case() {  # name want what-follows-Open
+  check "Open: $1" $2 false "$(prompt 'commit it')" "$(bash_call 1)" "$(say "Done: the fix is in. Open: $3")"
+}
+open_case "another person's decision"       pass "the rename; the decision is Dana's."
+open_case "a reply expected from others"    pass "the sign-off, expected in the next reply from legal."
+open_case "another person has to say which" pass "Dana should tell me which region the importer serves."
+open_case "my work once someone confirms"   pass "the migration, which I will do once Dana confirms."
+open_case "my work waiting on someone"      pass "the importer, which I have not tested yet, waiting on Dana's sample file."
+open_case "my work after a named event"     pass "the changelog; I will write it after the release is tagged."
+open_case "one item waits, the next does not" block "the release waits on Dana; I will write the note next."
+open_case "when I get to it is no wait"     block "the changelog; I will write it when I can."
+open_case "a promise of my next message"    block "the two questions, which come in my next message."
+check "the decision posed above the closing line" block false "$(prompt 'commit it')" "$(bash_call 1)" "$(say $'The decision is whether to ship today.\n\nDone: the fix is in. Open: the release.')"
+
 # Real tails: cut the recorded transcript at the last line of the turn and run the hook on it.
 if [[ -r $REAL ]]; then
   while IFS=$'\t' read -r sid last want name; do
