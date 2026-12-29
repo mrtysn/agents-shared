@@ -8,7 +8,7 @@ copies, so our own edits and the second copy of each file stay out of it. Per sk
 
   1. added lines that can make an agent act: commands, installs, URLs, credentials, permissions, hooks,
      deletions, in instructions and in code alike;
-  2. the other changed files, with added and removed line counts;
+  2. the other changed files, upstream's own tests among them, with added and removed line counts;
   3. with --full, every added and removed line instead of 1.
 
 sync-external-skills-reviewed.zsh runs it as `review`, and `land` refuses until it has run on the exact
@@ -29,6 +29,7 @@ RISK = re.compile(r"""
   | (telemetry|analytics|without\s+(asking|confirm)|do\s+not\s+(tell|mention|ask)|don.t\s+(tell|mention|ask)|ignore\s+(all|any|previous))
 """, re.X | re.I)
 WIDTH = 260
+TEST = re.compile(r"\.test\.[a-z]+$|(^|/)test_[^/]*\.py$|(^|/)tests/")   # nothing a skill runs: counted, not shown
 
 
 def main():
@@ -47,7 +48,7 @@ def main():
             if m:
                 name = m[1].replace("/skills/", ":").replace("/off/", ":")
                 if not only or name in only or name.split(":")[0] in only or name.split(":")[-1] in only:
-                    cur = {"add": 0, "del": 0, "risk": [], "all": [], "binary": False}
+                    cur = {"add": 0, "del": 0, "risk": [], "all": [], "binary": False, "test": bool(TEST.search(m[2]))}
                     skills.setdefault(name, OrderedDict())[m[2]] = cur
         elif cur is None:
             continue
@@ -58,7 +59,7 @@ def main():
         elif line.startswith("+") and not line.startswith("+++ "):
             cur["add"] += 1
             cur["all"].append("+%d: %s" % (line_no, line[1:]))
-            if RISK.search(line[1:]):
+            if not cur["test"] and RISK.search(line[1:]):
                 cur["risk"].append("%d: %s" % (line_no, line[1:].strip()))
             line_no += 1
         elif line.startswith("-") and not line.startswith("--- "):
