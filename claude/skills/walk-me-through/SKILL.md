@@ -43,7 +43,7 @@ Two lines: where they are, with what changed since the last list; where this end
   asks for a screenshot if it differs.
 - A PR, ticket or file is a link with a few plain words saying what it is.
 - About 250 words outside the fenced blocks.
-- The list is the whole reply and its end: no report of other work, no account of picks, no `Nothing left` line.
+- The list is the whole reply and its end: no report of other work, no account of picks, no closing line (`Nothing left`, `Done:`).
 - No step for them: the last line is `Nothing for you now: <who or what it waits on>.`
 
 In every later reply that gives steps, read the state again, say what changed, and give every step still ahead, numbered
