@@ -493,6 +493,19 @@ check "follow-up of a walk-through, an edit then nothing now" block false "$(pro
 check "follow-up of a walk-through, a write then nothing now" block false "$(prompt $WALK)" "$(say $NONE_NOW)" "$(prompt 'fix it')" "$(call toolu_e Write '{"file_path":"/tmp/x"}')" "$(say $NONE_NOW)"
 check "follow-up of a walk-through, a read then nothing now" pass  false "$(prompt $WALK)" "$(say $NONE_NOW)" "$(prompt 'and now')" "$(call toolu_r Read '{"file_path":"/tmp/x"}')" "$(say $NONE_NOW)"
 check "follow-up of a walk-through, a Later list, nothing now" pass false "$(prompt $WALK)" "$(say $NONE_NOW)" "$(prompt 'and later')" "$(say $LATER_ONLY)"
+# A long Later list must not take the hook past the 15 s settings.json gives it: a killed hook passes unchecked.
+LATER_HUGE=$'Your steps:\n\n1. **Log in.** The page shows your name.\n\nLater:\n'"$(for i in {1..1500}; do print -r -- "- After step $i of the review: open the settings page and check that row $i shows the new value."; done)"
+long_list() {  # name want reply
+  local t=$work/$total.jsonl got=pass from=$SECONDS out
+  print -rl -- "$(prompt $WALK)" "$(bash_call 1)" > $t; total=$(( total + 1 ))
+  out=$(jq -cn --arg p $t --arg l "$3" '{session_id: "s", transcript_path: $p, stop_hook_active: false, last_assistant_message: $l}' \
+    | HOOK_STATE_DIR=$work NOTIFY_CMD=/usr/bin/true $HOOK)
+  [[ $(print -r -- "$out" | jq -r '.decision // empty' 2>/dev/null) == block ]] && got=block
+  if [[ $got == $2 ]] && (( SECONDS - from < 15 )); then (( verbose )) && print "ok    $1"
+  else fail=$(( fail + 1 )); print "FAIL  $1: want $2 got $got in $(( SECONDS - from )) s"; fi
+}
+long_list "1500 Later bullets are blanked in time"            pass  "$LATER_HUGE"
+long_list "an offer after 1500 Later bullets is still seen"   block "$LATER_HUGE"$'\n\nWant me to do step 2?'
 
 # Real tails: cut the recorded transcript at the last line of the turn and run the hook on it.
 if [[ -r $REAL ]]; then

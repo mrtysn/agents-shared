@@ -169,9 +169,15 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
   def greetingcode: plainwords | test("[=({]|;\\s*$");
   # A list of steps for the user: a "Your steps" line with a numbered 1 under it.
   def steplist: test("(^|\\n)[ \\t*_>#-]*your steps\\b[^\\n]*\\n(\\s*\\n)*[ \\t]*1[.)][ \\t]+\\S"; "i");
-  # The bullets under a "Later:" line, blanked in place so the length of the reply stays the same.
-  def blanklater: gsub("(?<h>(^|\\n)[ \\t*_>#-]*later[*_]*:[*_]*[ \\t]*)(?<b>(\\n[ \\t]*(?=\\n))*(\\n[ \\t]*[-*+][ \\t][^\\n]*|\\n[ \\t]{2,}[^ \\t\\n][^\\n]*)+)";
-      .h + (.b | gsub("[^\\n]"; " ")); "i");
+  # The bullets under a "Later:" line, blanked in place so the length of the reply stays the same. One pass over the
+  # lines: a gsub per character took 2.4 s at 400 bullets. State 1 is the header (blank lines may follow), 2 the list.
+  def blanklater:
+    [ foreach split("\n")[] as $x ({s: 0};
+        if ($x | test("^[ \\t*_>#-]*later[*_]*:[*_]*[ \\t]*$"; "i")) then {s: 1, line: $x}
+        elif .s > 0 and ($x | test("^([ \\t]*[-*+][ \\t]|[ \\t]{2,}[^ \\t])")) then {s: 2, line: ($x | " " * length)}
+        elif .s == 1 and ($x | test("^[ \\t]*$")) then {s: 1, line: $x}
+        else {s: 0, line: $x} end;
+        .line) ] | join("\n");
   # The last 600 characters, quoted words and code spans blanked: where an offer is looked for.
   def lastpart: .[(length - 600 | if . < 0 then 0 else . end):] | gsub("\"[^\"]*\"|`[^`]*`|“[^”]*”"; " ");
   def draftblock($skill): (.[0] | ascii_downcase | test("^\\s*(text|markdown|md)?\\s*$")) as $plain
