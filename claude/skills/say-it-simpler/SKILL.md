@@ -17,7 +17,7 @@ The reader arrives from another tab. Go one level up: drop how it works, keep wh
 
 **Always kept:** every action, decision, date, warning and next idea of the first answer, every item of a list they are
 tracking, and each number they will use. **Dropped:** how it works, the history, who said what. When something dropped
-could be missed, the last line says what in one clause ("Left out: how the retry is built").
+could be missed, a closing clause says what ("Left out: how the retry is built").
 
 - Every PR, ticket, file or code name that stays has three to five plain words beside it. One they do not need goes.
 - No alarm the facts do not carry: "one risk" says how likely and what it would cost, or is not called a risk.
