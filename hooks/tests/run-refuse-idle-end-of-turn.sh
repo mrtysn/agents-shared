@@ -242,6 +242,10 @@ check "promise to ask once a running agent reports"  pass  false "$(prompt 'revi
 check "Agent call refused by a hook, nothing asked"   block false "$(prompt 'fix the setup')" "$(refused_spawn 1)" "$(bash_call 1)" "$(say 'Fixed in three commits.')"
 check "Agent call refused in an earlier turn"        block false "$(prompt 'vet the plan')" "$(refused_spawn 1)" "$(say 'Nothing left: vetted by hand.')" "$(prompt 'now fix it')" "$(bash_call 1)" "$(say 'Fixed.')"
 check "refused Agent call, then one that launched"   pass  false "$(prompt 'vet the plan')" "$(refused_spawn 1)" "$(spawn 2)" "$(say 'The reviewer is out.')"
+# A foreground spawn (run_in_background false) has returned by the time the turn ends: it is not pending work.
+fg_spawn() { print -r -- "$(call toolu_a$1 Agent '{"description":"do a thing","prompt":"do it","model":"sonnet","run_in_background":false}')"$'\n'"$(result toolu_a$1 "The report.
+agentId: a$1 (use SendMessage with to: 'a$1' to continue this agent)")"; }
+check "foreground agent that returned, nothing asked" block false "$(prompt 'fix the setup')" "$(fg_spawn 1)" "$(say 'It fixed the setup in three commits.')"
 check "background Bash refused by a hook"            block false "$(prompt 'serve it')" "$(call toolu_b9 Bash '{"command":"serve","run_in_background":true}')" "$(result toolu_b9 'PreToolUse:Bash hook error: [x]: BLOCKED: not this way')" "$(bash_call 1)" "$(say 'Served another way.')"
 check "background agent reported, nothing asked"     block false "$(prompt 'fix the setup')" "$(spawn 1)" "$(handback 1)" "$(say 'It fixed the setup in three commits.')"
 check "agent from an earlier turn still running"     pass  false "$(prompt 'vet the plan')" "$(spawn 1)" "$(say 'The reviewer is out.')" "$(prompt 'also search the web')" "$(say 'Both run; I relay them when they report.')"
@@ -311,6 +315,7 @@ check "show and continue, text only (incident shape)"  block false "$(prompt 'ok
 check "show and continue, ScheduleWakeup armed"        pass  false "$(prompt 'ok, list me /outstanding and continue')" "$(say $SC)" "$(call toolu_w ScheduleWakeup '{"delaySeconds":60,"reason":"resume","prompt":"continue"}')"
 check "show and continue, background Bash started"     pass  false "$(prompt 'list me the names, then continue')" "$(say $SC)" "$(bash_call 1 bg)"
 check "show and continue, background Agent started"    pass  false "$(prompt 'show me the plan and proceed')" "$(say $SC)" "$(spawn 1)"
+check "show and continue, foreground Agent is not armed" block false "$(prompt 'show me the plan and proceed')" "$(say $SC)" "$(fg_spawn 1)"
 check "show and continue, foreground Bash is not armed" block false "$(prompt 'show me the plan and continue')" "$(bash_call 1)" "$(say $SC)"
 check "show and continue, content reply also offers"   block false "$(prompt 'list me the names and continue')" "$(say "$SC"$'\n\nWant me to rename one?')"
 check "show request alone still passes"                pass  false "$(prompt 'ok, list me /outstanding')" "$(say $SC)"

@@ -224,7 +224,7 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
     | (reduce ($rows[] | select(.label == "RESULT Agent")) as $x ({};
          reduce ($x.text // "" | capture("agentId: (?<id>[A-Za-z0-9]+)").id) as $id (.; .[$x.tool_use_id // ""] += [ $id ]))) as $receipts
     | ([ range(0; $rows | length) as $i | $rows[$i] as $r
-         | if $r.label == "AGENT-SPAWN" and (($r.input.run_in_background // true) != false) then
+         | if $r.label == "AGENT-SPAWN" and $r.input.run_in_background != false then
              ($receipts[$r.tool_use_id // ""] // []) as $receipt
              | if ($receipt | length) == 0 then empty else { i: $i, keys: ([ $r.tool_use_id ] + $receipt) } end
            elif $r.label == "RESULT SendMessage" and (($r.text // "") | test("resumedAgentId")) then
@@ -286,7 +286,7 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
         if $cont != "" and ($prompt | test($cont))
            and ([ $turn[] | select((.group == "calls" and (.tool == "ScheduleWakeup" or .tool == "Monitor"
                                                            or (.tool == "Bash" and (.input.run_in_background // false) == true)))
-                                   or (.label == "AGENT-SPAWN" and ((.input.run_in_background // true) != false))) ] | length) == 0
+                                   or (.label == "AGENT-SPAWN" and .input.run_in_background != false)) ] | length) == 0
            and $pending == 0 and $workflowsPending == 0
         then "continue" else "pass" end
       # "do we keep X or swap to Y": the answer is the verdict, and it ends the turn as text with no question.

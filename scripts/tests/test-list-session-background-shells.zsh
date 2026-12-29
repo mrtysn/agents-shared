@@ -46,5 +46,25 @@ out=$($LISTER --session $QUIET); code=$?
 check "exit status with no launch in the transcript" 0 $code
 check "and it lists nothing" "" "$(ours "$out")"
 
+# A shell that ends between the process snapshot and lsof: lsof exits 1 and still prints the others. Built from
+# a stub ps and lsof, so it needs no live claude process.
+GONE=55555555-5555-4555-8555-555555555555
+mkdir -p $work/bin
+{
+  print -r -- '#!/bin/sh'
+  print -r -- 'echo "  900001       1 10:00 claude"'
+  print -r -- 'echo "  900002  900001 10:00 /bin/zsh -c source /x/shell-snapshots/s && eval sleep-300 < /dev/null"'
+  print -r -- 'echo "  900003  900001 10:00 /bin/zsh -c source /x/shell-snapshots/s && eval ended < /dev/null"'
+} > $work/bin/ps
+{
+  print -r -- '#!/bin/sh'
+  print -r -- "case \"\$*\" in *'-d 1 -Fpn') printf '%s\n' p900002 n$work/$GONE/tasks/a.output ;; esac"
+  print -r -- 'exit 1'
+} > $work/bin/lsof
+chmod +x $work/bin/ps $work/bin/lsof
+out=$(PATH=$work/bin:$PATH $LISTER --session $GONE); code=$?
+check "exit status with a listed shell already gone" 0 $code
+check "and the live one is still listed" "*900002  10:00  sleep-300*" "$out"
+
 print "background shell listing: $passed passed, $failed failed"
 (( failed == 0 ))
