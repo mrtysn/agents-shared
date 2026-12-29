@@ -10,7 +10,8 @@
 #     record; `run=` names its state folder; found from any working folder, and read by no other session), or a file
 #     `.private/run-active` in the working folder or one above it. Its first line may be `session=<id>`: the
 #     question of another session in the same project then passes. A marker alone is not enough, since a crashed
-#     run leaves it behind,
+#     run leaves it behind. A closed run keeps its marker, with a `closed=` line, so agents started after the
+#     close are covered too,
 #   - the session has pending background work (scripts/session-pending-work.sh: an agent or workflow that has not
 #     reported, a live background shell or monitor). The heartbeat's cron is not counted.
 # Passed otherwise, and always when the payload, jq or the checker is missing (it fails open).
@@ -44,7 +45,7 @@ if [ -n "$SESSION" ] && [ -f "$MARKERS/$SESSION" ]; then
     MARKER=$MARKERS/$SESSION
     STATE=$(tr -d '\r' < "$MARKER" 2>/dev/null | sed -n 's/^run=//p' | head -n 1)
     if [ -z "$STATE" ]; then
-        echo "run marker $MARKER has no run= line: ignored; rewrite it with project= and run= (orchestrate-a-run, step 2)" >&2
+        echo "run marker $MARKER has no run= line: ignored; rewrite it with project= and run= (claude/skills/orchestrate-a-run/setup.md)" >&2
         exit 0
     fi
 fi
@@ -74,6 +75,6 @@ PENDING=$("$CHECK" --session "$SESSION" --transcript "$TRANSCRIPT" 2>/dev/null |
     echo "Do not ask now. Write 'Stopped for the user: <question>; options <...>; recommended <...>' into the task's entry in $STATE/session-log.md,"
     echo "add the question to the run's pending form ($STATE/decisions/pending.json, or pending.md without project-lifecycle), and go on with the recommended answer or with other work."
     echo "The form is opened when no work is left that does not wait on an answer (claude/skills/orchestrate-a-run/SKILL.md, Never block on the user)."
-    echo "If the run is over, its close removes the marker: delete $MARKER, then ask."
+    echo "If this run is over and only leftover work is pending, stop that work or wait for its notice, then ask. A marker of a run that will never continue: delete $MARKER."
 } >&2
 exit 2

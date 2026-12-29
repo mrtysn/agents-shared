@@ -1,7 +1,7 @@
 # The part every agent brief carries
 
-Copy this into `<state>/briefs/parts/common.md` at setup and fill the slots from the project's
-section. The orchestrator assembles each brief from it, the kind's part (`brief-build.md` for build
+Setup copies the block below into `<state>/briefs/parts/common.md` and fills the slots it can; the
+orchestrator fills the rest from the project's section. The orchestrator assembles each brief from it, the kind's part (`brief-build.md` for build
 work) and the task's own text. An agent sees no hook line and none of the orchestrator's context, so
 what a rule needs is written here, not assumed.
 
@@ -19,7 +19,9 @@ what a rule needs is written here, not assumed.
 - Keep every file you write outside the project in your own scratch folder, `<path>`.
 - **Windows:** open none, activate no app, send no synthetic click or key, open no menu; test controls
   headlessly.
-- **Waiting:** on a background command's completion notice only; never an `until`, `while` or `sleep`
+- **Waiting:** a slow command you must wait for (a check run, a commit) runs in the foreground with a
+  600000 ms timeout: a hook refuses a hand-back while a background command runs. One that runs in the
+  background is waited on by its completion notice only; never an `until`, `while` or `sleep`
   loop. With nothing else to do, end your turn in one line naming what you wait on. Hand back only once
   every command you started has ended and its result is read.
 - A question the design, the decisions file and the standards do not settle: stop and report it. Never

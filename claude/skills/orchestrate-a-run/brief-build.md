@@ -1,6 +1,6 @@
 # The build part of a brief
 
-Added after `common.md` for build and fix agents. Copy into `<state>/briefs/parts/build.md`.
+Added after `common.md` for build and fix agents. Setup copies it into `<state>/briefs/parts/build.md`.
 Only for a project whose section names a gate, git and a design-build-review cycle; fill or delete each line.
 
 ```markdown
