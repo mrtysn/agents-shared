@@ -18,7 +18,8 @@ Prints the facts of one session as plain text and exits 0. A part that failed or
 
 Sections: live background shells (list-session-background-shells.sh; SESSION_SHELLS_LISTER replaces it),
 agents and workflows not reported (one launched before the session's present process started is lost, not
-running: its own list, `lost` in the JSON), wakeups and cron jobs armed, per repository the session touched what is
+running: its own list, `lost` in the JSON; where nothing says when that process started, they are `unsure`
+and `agents` is not checked), wakeups and cron jobs armed, per repository the session touched what is
 uncommitted or not pushed (yours: files written with Edit, Write or NotebookEdit, and commits its own git
 commands made), questions with no pick, picks since the last list, the last list of open items, notes and
 pull requests written. `close check: clear` when nothing of this session runs, waits, is armed, is
@@ -88,9 +89,26 @@ def clock(stamp):
     return then.strftime("%H:%M" if then.date() == datetime.date.today() else "%b %d %H:%M")
 
 
-def process_started(session_id):
-    """When the running process of this session started, from its session record, or None. Agents and workflows
-    live inside that process, so one launched earlier is gone. With several live records, the earliest."""
+def process_table():
+    """{pid: (parent pid, start time, command)} of every process, {} where ps cannot run."""
+    try:
+        out = subprocess.run(["ps", "-axo", "pid=,ppid=,etime=,command="], capture_output=True, text=True,
+                             timeout=5).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return {}
+    now, table = time.time(), {}
+    for line in out.splitlines():
+        parts = line.split(None, 3)
+        age = re.match(r"(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+)$", parts[2]) if len(parts) == 4 else None
+        if age and parts[0].isdigit() and parts[1].isdigit():
+            days, hours, minutes, seconds = (int(x or 0) for x in age.groups())
+            table[int(parts[0])] = (int(parts[1]), now - (days * 86400 + hours * 3600 + minutes * 60 + seconds),
+                                    parts[3])
+    return table
+
+
+def recorded_starts(session_id, table):
+    """The start times in this session's records that still name the process that wrote them."""
     found = []
     for folder in config_dirs():
         for record in glob.glob(os.path.join(glob.escape(folder), "sessions", "*.json")):
@@ -99,20 +117,40 @@ def process_started(session_id):
                     data = json.load(handle)
                 if data["sessionId"] != session_id:
                     continue
-                started = float(data["startedAt"]) / 1000
-                os.kill(int(data["pid"]), 0)
+                pid, started = int(data["pid"]), float(data["startedAt"]) / 1000
+                os.kill(pid, 0)
             except PermissionError:
                 pass
             except (OSError, ValueError, KeyError, TypeError):
                 continue
-            found.append(started)
-    return min(found, default=None)
+            # a pid taken again by another process: that one started long after the record was written
+            if pid not in table or table[pid][1] <= started + 60:
+                found.append(started)
+    return found
+
+
+def process_started(session_id):
+    """When the running process of this session started, or None. Agents and workflows live inside that
+    process, so one launched earlier is gone. From the session record (with several, the earliest), else,
+    for the session this script runs in, from the claude process above it."""
+    table = process_table()
+    found = recorded_starts(session_id, table)
+    if found:
+        return min(found)
+    pid = os.getppid() if session_id == os.environ.get("CLAUDE_CODE_SESSION_ID") else 0
+    for _ in range(len(table)):
+        if pid not in table:
+            break
+        parent, started, command = table[pid]
+        program = command.split()[0]
+        if program == "claude" or program.endswith("/claude") or "/claude/versions/" in program:
+            return started
+        pid = parent
+    return None
 
 
 def split_lost(launched, started):
     """(running, lost): lost was launched before `started` and nothing of the same id runs since."""
-    if started is None:
-        return launched, []
     running = [a for a in launched if (epoch(a["since"]) or started) >= started]
     alive = {a["id"] for a in running}
     return running, [a for a in launched if a not in running and a["id"] not in alive]
@@ -456,7 +494,7 @@ def start_lister(session_id):
         return "no session id"
     out = tempfile.TemporaryFile()
     try:
-        return subprocess.Popen([lister, "--session", session_id], stdout=out,
+        return subprocess.Popen([lister, "--session", session_id, "--full"], stdout=out,
                                 stderr=subprocess.DEVNULL, start_new_session=True), out
     except OSError as e:
         return f"the shell lister did not start: {e.strerror}"
@@ -560,6 +598,9 @@ def render_bodies(facts):
         out["agents"] += [f"  {a['kind']} {a['id']}" + (f"  ({one_line(a['what'], 60)})" if a["what"] else "")
                           + f"  since {clock(a['since'])}  lost when the session restarted: start it again if its"
                           " result is needed." for a in facts.get("lost", [])]
+        out["agents"] += [f"  {a['kind']} {a['id']}" + (f"  ({one_line(a['what'], 60)})" if a["what"] else "")
+                          + f"  since {clock(a['since'])}  not checked whether it still runs."
+                          for a in facts.get("unsure", [])]
     if "wakeups" in facts:
         out["wakeups"] = [f"  {w['kind']}" + (f" {w['id']}" if w["id"] else "") + f"  {w['due']}  {w['what']}"
                           for w in facts["wakeups"]]
@@ -739,14 +780,20 @@ def main():
             except Exception as e:
                 not_checked.append((name, f"{NAMES.get(name, name)} ({type(e).__name__}: {e})"))
         if facts.get("agents"):
-            facts["agents"], lost = split_lost(facts["agents"], process_started(session_id or Path(path).stem))
-            if lost:
-                facts["lost"] = lost
+            born = process_started(session_id or Path(path).stem)
+            if born is None:
+                facts["unsure"], facts["agents"] = facts["agents"], []
+                not_checked.append(("agents", "agents (nothing says when this session's process started, so "
+                                              f"{len(facts['unsure'])} unreported may be lost)"))
+            else:
+                facts["agents"], lost = split_lost(facts["agents"], born)
+                if lost:
+                    facts["lost"] = lost
     if lister is not None:
         facts["running"] = finish_lister(lister, not_checked)
 
     if a.pending_lines:
-        for x in facts.get("agents", []):
+        for x in facts.get("agents", []) + facts.get("unsure", []):  # who blocks on this errs toward blocking
             print(f"{x['kind']} {x['id']} has not reported")
         if facts.get("running"):
             print("shell of this session is still running")

@@ -147,6 +147,16 @@ class Case(unittest.TestCase):
                 "children": [], "from": None}
 
 
+class Portable(unittest.TestCase):
+    @unittest.skipUnless(os.path.exists("/usr/bin/python3"), "no /usr/bin/python3")
+    def test_both_scripts_compile_with_the_system_python(self):
+        for script in (SCRIPT, os.path.join(ROOT, "scripts", "collect-session-facts.py")):
+            done = subprocess.run(["/usr/bin/python3", "-c",
+                                   "import sys; compile(open(sys.argv[1]).read(), sys.argv[1], 'exec')", script],
+                                  capture_output=True, text=True)
+            self.assertEqual(done.returncode, 0, done.stderr)
+
+
 class Setup(Case):
     @needs_page
     def test_clean_repo_gets_every_piece_of_state(self):
@@ -514,24 +524,81 @@ class Tick(Case):
         self.assertEqual(self.tick(), "stalled: nothing runs and nothing waits on you. Last log entry: "
                                       "2026-12-29 · two · running")
 
-    def test_an_agent_from_before_the_process_started_is_not_moving(self):
-        """The real facts script: the session record says the process started after the agent was launched."""
-        rows = [{"type": "assistant", "uuid": "a", "timestamp": stamp(-10800), "sessionId": ME, "cwd": self.repo,
+    def launched(self, session=ME):
+        """An agent in the session's transcript, launched three hours ago and never reported."""
+        rows = [{"type": "assistant", "uuid": "a", "timestamp": stamp(-10800), "sessionId": session, "cwd": self.repo,
                  "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_a1", "name": "Agent",
                              "input": {"description": "build the reader", "prompt": "do it"}}]}},
-                {"type": "user", "uuid": "b", "timestamp": stamp(-10799), "sessionId": ME, "cwd": self.repo,
+                {"type": "user", "uuid": "b", "timestamp": stamp(-10799), "sessionId": session, "cwd": self.repo,
                  "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_a1",
                              "content": "Async agent launched successfully.\nagentId: a1 (internal ID)"}]}}]
-        with open(self.at("cfg/projects/-p", f"{ME}.jsonl"), "a", encoding="utf-8") as handle:
+        with open(self.at("cfg/projects/-p", f"{session}.jsonl"), "a", encoding="utf-8") as handle:
             handle.write("".join(json.dumps(row) + "\n" for row in rows))
-        self.put("cfg/sessions/1.json", json.dumps({"pid": os.getpid(), "sessionId": ME,
-                                                   "startedAt": int((time.time() - 300) * 1000)}))
         lister = self.put("lister", "#!/bin/sh\nexit 0\n", mode=0o755)
-        env = {"ORCHESTRATE_FACTS": "", "SESSION_SHELLS_LISTER": lister, "HOME": self.tmp}
-        line = self.tick(env=env)
+        return {"ORCHESTRATE_FACTS": "", "SESSION_SHELLS_LISTER": lister, "HOME": self.tmp,
+                "CLAUDE_CODE_SESSION_ID": ""}
+
+    def test_an_agent_from_before_the_process_started_is_not_moving(self):
+        env = self.launched()
+        running = subprocess.Popen(["sleep", "60"])
+        self.addCleanup(running.wait)
+        self.addCleanup(running.kill)
+        self.put("cfg/sessions/1.json", json.dumps({"pid": running.pid, "sessionId": ME,
+                                                   "startedAt": int(time.time() * 1000)}))
+        line = self.ok("tick", "--session", ME, env=env).rstrip("\n")
         self.assertTrue(line.startswith("stalled:"), line)
-        out = self.ok("setup", "--resume", env={**env, "PATH": BARE_PATH})
+        out = self.ok("setup", "--resume", "--session", ME, env={**env, "PATH": BARE_PATH})
         self.assertRegex(out, r'(?m)^lost   agent "build the reader"')
+
+    def test_an_agent_with_no_session_record_is_unchecked(self):
+        env = self.launched()
+        line = self.ok("tick", "--session", ME, env=env).rstrip("\n")
+        self.assertTrue(line.startswith("unchecked:"), line)
+        self.assertIn("not checked: agents", line)
+        out = self.ok("setup", "--resume", "--session", ME, env={**env, "PATH": BARE_PATH})
+        self.assertRegex(out, r'(?m)^found  agent "build the reader", may still run')
+
+    def test_a_dead_sessions_unreported_agents_are_lost_without_a_record(self):
+        env = self.launched(EARLIER)
+        self.put("repo/.private/run-active", f"session={EARLIER}\n2026-12-20\n")
+        out = self.ok("setup", "--resume", "--session", ME, "--approve-spawns", "session",
+                      env={**env, "PATH": BARE_PATH})
+        self.assertRegex(out, r'(?m)^lost   agent "build the reader"')
+        self.assertNotIn("not checked", out)
+
+    def test_an_idle_server_is_not_stuck_and_not_the_runs_work(self):
+        server = self.shell("npm run dev", "50m", listen=["127.0.0.1:5173"])
+        self.facts(running=[server])
+        line = self.tick()
+        self.assertTrue(line.startswith("stalled: only a server runs"), line)
+        self.facts(running=[server], agents=[self.agent(quiet=5)])
+        self.assertTrue(self.tick().startswith("moving: 1 agent, 1 command"), self.tick())
+        self.facts(running=[server], agents=[self.agent(quiet=25 * 60, since=-3600)])
+        self.assertTrue(self.tick().startswith('stuck: agent "review the parser"'), self.tick())
+        self.assertIn("A server is left running.", self.set_up(env={"PATH": BARE_PATH}))
+
+    def real_lister(self, command, listening=""):
+        """The real facts script and shell lister over a made-up process table: one shell of this session."""
+        shell = f"/bin/zsh -c source /x/shell-snapshots/s.sh && eval '{command}' < /dev/null"
+        self.put("ps.txt", "100 1 02:00:00 /usr/local/bin/claude\n"
+                           f"200 100 01:00:00 {shell}\n201 200 01:00:00 node server.js\n")
+        self.put("bin/ps", f"#!/bin/sh\ncat {self.at('ps.txt')}\n", mode=0o755)
+        self.put("bin/lsof", "#!/bin/sh\ncase \"$*\" in\n"
+                             f"  *-iTCP*) printf '{listening}' ;;\n"
+                             f"  *'-d 1 -Fpn'*) printf 'p200\\nn/tmp/claude-501/p/{ME}/tasks/b1.output\\n' ;;\n"
+                             "esac\n", mode=0o755)
+        return {"PATH": self.at("bin") + ":" + BARE_PATH, "ZDOTDIR": self.tmp, "ORCHESTRATE_FACTS": ""}
+
+    def test_a_long_page_server_command_is_still_the_page_server(self):
+        command = f"cd {self.repo}/{'a-long-folder-name/' * 6} && project-lifecycle progress-serve /x/page.html"
+        line = self.tick(env=self.real_lister(command))
+        self.assertTrue(line.startswith("stalled: nothing runs"), line)
+
+    def test_a_listening_port_found_in_the_process_tree_is_a_server(self):
+        line = self.tick(env=self.real_lister("npm run dev", "p201\\nn127.0.0.1:5173\\n"))
+        self.assertTrue(line.startswith("stalled: only a server runs"), line)
+        line = self.tick(env=self.real_lister("npm test"))
+        self.assertTrue(line.startswith("stuck: command 200, 60 min: npm test"), line)
 
     def test_closed_and_unmarked(self):
         self.ok("close", env={"PATH": BARE_PATH})
@@ -644,8 +711,7 @@ class Status(Case):
         command = f"project-lifecycle progress-serve --until-finished {page}"
         other = self.shell("project-lifecycle progress-serve /elsewhere/copy.html", pid="8",
                            listen=["127.0.0.1:40000"])
-        # the lister cuts a command at 100 characters
-        self.facts(running=[other, self.shell(command[:100], listen=["127.0.0.1:40001"])])
+        self.facts(running=[other, self.shell(command, listen=["127.0.0.1:40001"])])
         self.assertIn("Progress page: http://127.0.0.1:40001/", self.ok("status"))
 
     def test_a_time_appears_only_from_two_samples(self):
@@ -695,7 +761,8 @@ class Close(Case):
             self.assertIn(heading, done.stdout)
         with open(self.at("repo/.private/session-log.md"), "a", encoding="utf-8") as handle:
             handle.write("### 2026-12-30 · one · done, two commits\n### 2026-12-30 · two · dropped\n"
-                         "### 2026-12-30 · three · waiting on the user\n")
+                         "### 2026-12-30 · three · waiting on the user\n"
+                         "### 2026-12-30 · four · verified\n### 2026-12-30 · five · parked, no trigger met\n")
         self.ok("close", env={"PATH": BARE_PATH})
 
     def test_the_marker_is_kept_and_marked(self):

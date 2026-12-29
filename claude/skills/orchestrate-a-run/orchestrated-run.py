@@ -54,7 +54,8 @@ PER_BRIEF = {
     "build.md": ("<worktree path>", "<branch>", "<the paths you commit>", "<paths>"),
 }
 # A log entry's last status that lets the run close.
-SETTLED = re.compile(r"(done|dropped|waiting on (the )?(owner|user|you))\b", re.I)
+# verified and parked are a build run's own final words (build-runs.md)
+SETTLED = re.compile(r"(done|verified|parked|dropped|waiting on (the )?(owner|user|you))\b", re.I)
 
 
 class Stop(Exception):
@@ -449,7 +450,7 @@ def heartbeat_prompt(run):
 Then act on the first word it prints:
 - moving: end the turn with that line as it is, nothing more.
 - waiting: where a task does not need the answer, or can go on with the recommended one, load the orchestrate-a-run skill and start it; otherwise end the turn with that line as it is, nothing more.
-- stuck: look first at what the named agent or command is doing. Stop it only if it makes no progress, then tell its agent why, and log it.
+- stuck: look first at what the named agent or command is doing. Stop it only if it makes no progress, then tell its agent why, and log it. A server is left running.
 - unchecked: the script could not see what runs. Stop nothing. If every agent and command you started has ended, treat it as stalled; otherwise end the turn with that line.
 - stalled: load the orchestrate-a-run skill, run its resume, and continue from the last entry of {run.path('session-log.md')}.
 - closed: remove this job with CronDelete.
@@ -479,11 +480,15 @@ def left_behind(run, holder):
         sessions.append(holder)
     for session in sessions:
         work = Work(session)
-        unchecked += work.not_checked
-        gone = work.lost + (work.agents if session != run.session else [])
-        lost.update((a["id"], a) for a in gone)
+        gone = work.lost
         if session == run.session:
+            unchecked += work.not_checked
             found += [f"found  agent \"{one_line(a['what'], 80)}\", still running" for a in work.agents]
+            found += [f"found  agent \"{one_line(a['what'], 80)}\", may still run" for a in work.unsure]
+        else:  # its process is gone, so everything it had not heard from is lost
+            unchecked += [why for why in work.not_checked if not why.startswith("agents (")]
+            gone = gone + work.agents + work.unsure
+        lost.update((a["id"], a) for a in gone)
         found += [f"found  command {c['pid']}, {minutes(c['age'])}: {one_line(c['command'], 80)}"
                   for c in work.commands]
     out = [f"lost   agent \"{one_line(a['what'], 80)}\", started {minutes(a['age'])} ago, never reported: brief it "
@@ -522,8 +527,9 @@ def setup(args):
     elif holder and holder != args.session and not old.get("closed") and not args.resume:
         known = run.info.get("title")
         if not known or args.title not in (None, known):
-            needs.append(f'NEEDS  run: {run.state} holds the unfinished run{f" \"{known}\"" if known else ""} of '
-                         f"session {holder}, which is gone. Go on with it (setup --resume), or end it first "
+            named = f' "{known}"' if known else ""
+            needs.append(f"NEEDS  run: {run.state} holds the unfinished run{named} of session {holder}, "
+                         "which is gone. Go on with it (setup --resume), or end it first "
                          "(setup --resume, then close).")
     section, section_file = section_text(run.root)
     if section is None:
@@ -630,7 +636,8 @@ class Work:
         argv = [stub] if stub else [sys.executable, os.path.join(SCRIPTS, "collect-session-facts.py")]
         argv += ["--only", "running,agents", "--json", "--session", session]
         argv += ["--transcript", transcript] if transcript else []
-        self.agents, self.lost, self.commands, self.forms, self.pages, self.not_checked = [], [], [], [], [], []
+        self.agents, self.lost, self.unsure, self.commands = [], [], [], []
+        self.forms, self.pages, self.not_checked = [], [], []
         try:
             done = subprocess.run(argv, capture_output=True, text=True, timeout=30)
             facts = json.loads(done.stdout)
@@ -656,11 +663,13 @@ class Work:
                     self.pages.append((block["command"], address))
                 continue
             self.commands.append({"pid": block.get("pid"), "kind": block.get("kind"),
-                                  "command": block.get("command", ""),
+                                  "command": block.get("command", ""), "server": bool(block.get("listen")),
                                   "age": elapsed_seconds(block.get("elapsed"))})
         folder = os.path.join(transcript[:-6], "subagents") if transcript else None
         # lost: launched before the session's present process started, so it can never report
+        # unsure: nothing says whether it is lost, so it counts as neither
         latest = {a["id"]: (a, self.lost) for a in facts.get("lost", [])}
+        latest.update((a["id"], (a, self.unsure)) for a in facts.get("unsure", []))
         latest.update((a["id"], (a, self.agents)) for a in facts.get("agents", []))
         for ident, (agent, into) in latest.items():
             started = epoch(agent.get("since")) or now
@@ -769,10 +778,12 @@ def tick_line(run):
     work = Work(run.session)
     limits = {**LIMITS, **(run.info.get("limits") or {})}
     unchecked = f"; not checked: {', '.join(work.not_checked)}" if work.not_checked else ""
+    # A command that listens on a port is a server: it makes no progress to judge it by.
+    working = [c for c in work.commands if not c["server"]]
     stuck = [(c["age"], f"command {c['pid']}, {minutes(c['age'])}: {one_line(c['command'], 120)}")
-             for c in work.commands
+             for c in working
              if c["kind"] != "monitor" and c["age"] >= limits["command_minutes"] * 60]
-    if not work.commands:
+    if not working:
         stuck += [(a["quiet"], f"agent \"{one_line(a['what'], 80)}\" has written nothing for {minutes(a['quiet'])}")
                   for a in work.agents
                   if a["quiet"] is not None and a["quiet"] >= limits["agent_silence_minutes"] * 60]
@@ -781,16 +792,17 @@ def tick_line(run):
         more = f" (+{len(stuck) - 1} more stuck)" if len(stuck) > 1 else ""
         advice = ". Look first; stop it only if it makes no progress."
         return one_line(f"stuck: {stuck[0][1]}{more}", TICK_LIMIT - len(advice)) + advice + unchecked
-    if work.agents or work.commands:
+    if work.agents or working:
         longest = max([(a["age"], f"\"{one_line(a['what'], 60)}\"") for a in work.agents]
-                      + [(c["age"], f"command {one_line(c['command'], 60)}") for c in work.commands])
+                      + [(c["age"], f"command {one_line(c['command'], 60)}") for c in working])
         return f"moving: {work.counts()}. Longest: {longest[1]}, {minutes(longest[0])}{unchecked}"
     asked = waiting(run, work)
     if asked:
         return waiting_line(asked, not_started(run)) + unchecked
     if work.not_checked:
         return f"unchecked: nothing is known to run or wait{unchecked}"
-    return one_line(f"stalled: nothing runs and nothing waits on you. Last log entry: {last_entry(run)}", TICK_LIMIT)
+    idle = "only a server runs" if work.commands else "nothing runs"
+    return one_line(f"stalled: {idle} and nothing waits on you. Last log entry: {last_entry(run)}", TICK_LIMIT)
 
 
 def power_line(run):
@@ -885,9 +897,7 @@ def page_address(run, work):
         plain = run.path("progress.md")
         return f"Progress: {plain}" if os.path.exists(plain) else None
     for command, address in work.pages:
-        # the lister cuts a long command, so the path at its end may be only the start of the page's
-        given = (command.split() or [""])[-1].strip("'\"")
-        if os.path.basename(page) in command or "/" in given and given in page:
+        if os.path.basename(page) in command:
             return f"Progress page: {address}"
     return f"Progress page: {page} (no server of this session)"
 
@@ -971,8 +981,7 @@ def wait(args):
 
 
 def open_log_entries(run):
-    """Entry headings `### <date> · <task> · <status>` whose task's latest status is not done, dropped or
-    waiting on the user."""
+    """Entry headings `### <date> · <task> · <status>` whose task's latest status is not a final one."""
     latest = {}
     for heading in re.findall(r"^###\s+(.+?)\s*$", read(run.path("session-log.md")), re.M):
         parts = [p.strip() for p in heading.split("·")]
@@ -1004,7 +1013,7 @@ def close(args):
         raise Stop(1, f"not closed, could not check what still runs: {', '.join(work.not_checked)}")
     left = [f"  agent \"{one_line(a['what'], 80)}\", {minutes(a['age'])}" for a in work.agents]
     left += [f"  command {c['pid']}, {minutes(c['age'])}: {one_line(c['command'], 80)}" for c in work.commands]
-    left += [f"  log entry not done, dropped or waiting on the user: {heading}" for heading in open_log_entries(run)]
+    left += [f"  log entry with no final status (done, verified, parked, dropped, waiting on the user): {heading}" for heading in open_log_entries(run)]
     if left:
         print("not closed. Still open:")
         print("\n".join(left))
