@@ -75,14 +75,17 @@
     "references/types/music.md",
     "references/types/vertical.md",
     "scripts/bake-basemap.mjs",
+    "scripts/lib/link-safe-write.mjs",
+    "scripts/lib/literal-media-input.mjs",
     "scripts/lib/main-module.mjs",
     "scripts/lib/main-module.test.mjs",
+    "scripts/lib/trusted-package.mjs",
     "scripts/lib/windows-exe-search.mjs",
     "scripts/lib/windows-exe-search.test.mjs",
     "scripts/locate.mjs",
     "scripts/plugin-cli.mjs",
     "scripts/plugin-cli.test.mjs"
   ],
-  "commit": "be740d0215f027f6987d69dfa75602279ab5af25",
-  "updated": "2026-11-15"
+  "commit": "3988c11e48ba743bba870e5d46c39b879d1c1568",
+  "updated": "2026-12-29"
 }

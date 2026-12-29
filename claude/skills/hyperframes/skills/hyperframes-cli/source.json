@@ -14,8 +14,9 @@
     "references/lambda.md",
     "references/lint-validate-inspect.md",
     "references/preview-render.md",
+    "references/unattended.md",
     "references/upgrade-info-misc.md"
   ],
-  "commit": "be740d0215f027f6987d69dfa75602279ab5af25",
-  "updated": "2026-11-15"
+  "commit": "3988c11e48ba743bba870e5d46c39b879d1c1568",
+  "updated": "2026-12-29"
 }
