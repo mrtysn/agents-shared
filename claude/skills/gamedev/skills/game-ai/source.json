@@ -3,9 +3,9 @@
   "path": "skills/disciplines/game-ai/SKILL.md",
   "files": [
     "SKILL.md",
-    "references/behavior-trees.md",
+    "references/fsm-perception-steering.md",
     "references/pathfinding.md"
   ],
-  "commit": "184b72be02884f782a0058f2eeae2ce4277453e4",
-  "updated": "2026-10-27"
+  "commit": "07bce98d05ba2a91b191a1e5fc543d9ea53dc6d1",
+  "updated": "2026-12-29"
 }

@@ -2,6 +2,7 @@
   "repo": "gamedev-skills/awesome-gamedev-agent-skills",
   "path": "skills/disciplines/create-game-assets/SKILL.md",
   "files": [
+    "SKILL.md",
     "agents/openai.yaml",
     "assets/art-direction-brief.md",
     "assets/asset-manifest.json",
@@ -11,9 +12,8 @@
     "references/three-d-pipeline.md",
     "scripts/asset_report.py",
     "scripts/build_preview_sheet.py",
-    "scripts/requirements.txt",
-    "SKILL.md"
+    "scripts/requirements.txt"
   ],
-  "commit": "2edd54a2af7234030770e862b155057df79988be",
+  "commit": "07bce98d05ba2a91b191a1e5fc543d9ea53dc6d1",
   "updated": "2026-12-29"
 }
