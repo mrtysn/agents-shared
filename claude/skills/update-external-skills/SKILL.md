@@ -103,6 +103,10 @@ refusals spread over several minutes end the run: stop and report.
    commits in the worktree, merges into the checkout (the first moment it is live) and removes the
    worktree; it refuses while conflict markers remain. Then push. One landing per skill or group.
    `abort` drops a sync that should not land.
+   **To land only part of a sync** (some skills wait on a listing answer), do not use `land`: it takes
+   everything and removes the worktree. In the worktree, `git add` and commit the finished skills by path,
+   then `git merge skill-sync` in the checkout; the waiting skills stay uncommitted in the worktree. A skill
+   whose updated text or code names a file we do not vendor waits too: `grep` for each added file's name.
 
 ## Report
 
