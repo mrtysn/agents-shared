@@ -591,7 +591,7 @@ class Work:
         try:
             done = subprocess.run(argv, capture_output=True, text=True, timeout=30)
             facts = json.loads(done.stdout)
-            self.not_checked = [why for _, why in facts.get("not_checked", [])]
+            self.not_checked = [str(why) for why in facts.get("not_checked", [])]
         except (OSError, subprocess.TimeoutExpired, ValueError) as error:
             self.not_checked = [f"running and agents ({type(error).__name__} from the facts script)"]
             return

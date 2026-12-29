@@ -423,10 +423,17 @@ class Tick(Case):
         line = self.tick()
         self.assertTrue(line.startswith("moving:"), line)
         self.assertIn("not checked: running and agents", line)
-        self.facts(not_checked=[["running", "running (the shell lister exited 1)"]])
+        self.facts(not_checked=["running (the shell lister exited 1)"])
         line = self.tick()
         self.assertNotIn("stalled", line)
         self.assertIn("not checked: running (the shell lister exited 1)", line)
+
+    def test_the_real_facts_script_reports_a_part_it_could_not_check(self):
+        lister = self.put("lister", "#!/bin/sh\nexit 1\n", mode=0o755)
+        self.said("run the units")
+        line = self.tick(env={"ORCHESTRATE_FACTS": "", "SESSION_SHELLS_LISTER": lister})
+        self.assertIn("not checked: running (the shell lister exited 1)", line)
+        self.assertNotIn("stalled", line)
 
     def test_the_line_stays_short_and_keeps_the_address(self):
         self.facts(running=[self.form(*[f"Question number {n} about a long matter " * 4 for n in range(7)])])
@@ -523,7 +530,7 @@ class Close(Case):
         self.assertEqual(done.returncode, 3)
         self.assertIn('agent "review the parser"', done.stdout)
         self.assertIn("command 4711", done.stdout)
-        self.facts(not_checked=[["running", "running (lister failed)"]])
+        self.facts(not_checked=["running (lister failed)"])
         self.assertEqual(self.run_it("close", env={"PATH": BARE_PATH}).returncode, 1)
         self.assertEqual(self.get("repo/.private/run-active"), marker)
 
