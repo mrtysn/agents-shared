@@ -22,6 +22,8 @@ parsers=$(python3 "$scripts/count-hand-rolled-transcript-parsers.py" --days 7 --
 commits=$(python3 "$scripts/count-manual-commit-requests.py" --days 7 --samples 0 | sed -n 's/^commit requests: \([0-9][0-9]*\) in.*/\1/p')
 invisible=$(python3 "$scripts/find-invisible-output-claims.py" --since "$since" --examples 0 --json | jq '.reference_hits | length')
 signals=$(python3 "$scripts/count-quality-signals.py" --json)
+# Recent fixes hold a watch for their return; its matches are noted before the trips are counted.
+"$scripts/record-unfixed-trip" recheck
 trips=$("$scripts/record-unfixed-trip" counts)
 
 # The skill-group usage cache that hooks/note-skill-groups-used-here.sh reads at session start.
@@ -48,8 +50,10 @@ notice() {  # <title> <message>
     /usr/bin/osascript -e 'on run argv' -e 'display notification (item 2 of argv) with title (item 1 of argv)' -e 'end run' "$1" "$2"
 }
 
-# The open trips are announced every morning there are any: nothing else brings the list back.
-waiting=$(print -r -- "$trips" | jq -r 'select(.open > 0) | "\(.open) open, \(.repeated) met more than once, \(.after_fix) back after a fix. /fix-it-at-its-source list"')
+# The open trips, and fixes that may be back, are announced every morning there are any: nothing else brings the list back.
+waiting=$(print -r -- "$trips" | jq -r 'select(.open > 0 or .maybe > 0)
+    | "\(.open) open, \(.repeated) met more than once, \(.after_fix) back after a fix"
+      + (if .maybe > 0 then ", \(.maybe) may be back" else "" end) + ". /fix-it-at-its-source list"')
 [[ -z "$waiting" ]] || notice "Unfixed agent trips" "$waiting"
 
 previous=$(jq -s --arg cutoff "$since" 'map(select(.date <= $cutoff)) | last // empty' "$rows")

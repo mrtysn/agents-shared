@@ -1,5 +1,5 @@
 ---
-description: Find out why something keeps going wrong or keeps being asked for, and which fix it deserves: a skill, rule, trigger row, hook, mod or script. Works from the failure just discussed, or counts a habit across recent transcripts. Gives the verdict first, and on a yes writes the fix. Use when the user says "fix it at its source", "fix your rule", "scour my recent chats for my patterns", "how often do I ask for X", "find the times this happened", "I got tired of asking the same thing", "would this tool help me", or asks whether a repeated request should become a skill.
+description: Find out why something keeps going wrong or keeps being asked for, and which fix it deserves: a skill, rule, trigger row, hook, mod or script. Works from the failure just discussed, or counts a habit across recent transcripts. Gives the verdict first, and on a yes writes the fix and sets a later check that it held. Use when the user says "fix it at its source", "fix your rule", "scour my recent chats for my patterns", "how often do I ask for X", "find the times this happened", "I got tired of asking the same thing", "would this tool help me", or asks whether a repeated request should become a skill.
 user-invocable: true
 allowed-tools: Bash, Read, Edit, Write, Agent, AskUserQuestion
 argument-hint: [the message, habit or failure to look for; empty means the failure just discussed]
@@ -58,4 +58,16 @@ question, for the wording.
 
 1. Write it in the repo that owns it, under that repo's `CLAUDE.md` and tests, with a test for the three cases where the
    fix is code. Commit it alone and push.
-2. Report in one line: what tripped, what now prevents it. Then go back to what was under way.
+2. **Set the later check**, so that someone notices if it comes back:
+
+       record-unfixed-trip record --what "<the wider form>" --reproduce "<how it shows>" --cost "<counts>" \
+         --fix-in <repo>/<path> --fixed <commit> \
+         --watch-for '<regex>' --sample '<the user's correction>'
+
+   The regex matches what the user would type if it came back, in any of its forms, not only this time's words. The
+   sample is tested against it and not stored. The daily survey reads new prompts against it for 45 days and announces
+   hits; `/fix-it-at-its-source list` judges them. A failure the user would never type about: leave `--watch-for` out and
+   say that nothing watches it. Exit 3 means this file already has a trip. For a different failure, repeat the call with
+   `--new`. For the same one, which came back and so needs a mechanical fix (step 3): `record-unfixed-trip again <id>`,
+   then `record-unfixed-trip close <id> --fixed <commit>` with the same `--watch-for` and `--sample`.
+3. Report in one line: what tripped, what now prevents it, what watches it. Then go back to what was under way.
