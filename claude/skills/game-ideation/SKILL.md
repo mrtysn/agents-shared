@@ -228,7 +228,7 @@ user will open, so it lives in a repo, never in the scratchpad.
 When the session refined an earlier concept page, open the new page with a line
 `Supersedes: <path of the earlier page>`.
 
-Fill them with semantic HTML only. Then render and read the page as `/new-html-page` step 4
+Fill them with semantic HTML only. Then render and read the page as `/new-html-page` step 5
 says, and hand over the absolute path on its own line. Do not publish it.
 
 ## Rules

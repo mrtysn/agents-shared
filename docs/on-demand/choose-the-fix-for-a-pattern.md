@@ -16,6 +16,7 @@ second thing. Find out why the first did not work:
 |---|---|
 | Agents never knew the tool, rule or script existed | a trigger row or hook at the moment it applies |
 | It exists but loads too late, or only at launch and gets ignored | move it to the moment of action (trigger row) |
+| It was read in time and ignored, or it came back after a fix | a mechanical check: a guard in the tool, a hook, a script; more text only where no check can see the moment |
 | It fires and agents follow it, but it is too vague to act on | make it specific; specificity, not volume, is what changes behaviour |
 | It exists and fires, and agents follow it, but it is wrong | edit it |
 | Nothing covers it | choose from the table below |

@@ -24,15 +24,16 @@ Empty means every open item in this session.
    - An item that **needs nothing from the user** (Running, Uncommitted) goes in
      `intro_html`, one line each, so the page is the sole document.
 2. **Context from the sources.** Read the files, state and the user's own words on each
-   item again; check each fact the question rests on. Follow /new-html-page decision-form
-   step 1 and /ask-open-decisions "Assume the user read nothing else": the item named in
-   full, no session shorthand, screenshots where the choice turns on something seen.
+   item again; check each fact the question rests on. Follow /new-html-page's
+   `decision-form.md` (the user asked for every item, so its size limit and filter do not apply)
+   and /ask-open-decisions "Assume the user read nothing else": the item named in full, no session
+   shorthand, screenshots where the choice turns on something seen.
 3. **An item that already has a form open** stays on that form: page-new never overwrites
    a file, so adding to it in place is not possible. Leave the item off the new page and
    name that form's absolute path in `intro_html`.
 4. **Last question, free text.** A question with no options and `allow_other` left on is a
    text box. Heading "Anything to add or wrap up", skippable.
-5. **Scaffold, open, wait** as /new-html-page says: write the spec and form in the repo the
+5. **Scaffold, open, wait** as that `decision-form.md` says: write the spec and form in the repo the
    decisions concern (the notebook when several), run `decision-wait` in the background
    with no `--timeout`, give the form's absolute path on its own line, and stop. Nothing
    open: say so in one line and build no form.
