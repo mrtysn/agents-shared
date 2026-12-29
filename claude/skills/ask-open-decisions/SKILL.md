@@ -22,7 +22,7 @@ Empty: every open decision. Otherwise only those it names.
    - work of another session, and a decision that a page or report you handed over informs, until they raise it.
 3. Add one question for the unfinished parts of the request that still wait for their word. One part: a plain question,
    "Do it" or "Leave it". Several: `multiSelect`, at most three and `Stop here`, the rest folded into one option that
-   says what it covers. A step only the user can take is never an option.
+   says what it covers. A step only the user can take is never an option: it goes under `Your steps:`.
 
 ## Write each question
 
@@ -52,5 +52,6 @@ and keep working: a question box holds every report until it is answered.
   line. A question with no pick says it is still open.
 
 **Closing line**, from the facts: `Nothing left: <what>.` or `Done: <what>. Open: <item>; <item>.` Add `Safe to close.`
-when the script's close check is clear and every open item is written down in a file. Nothing to ask: that line is the
-whole reply.
+when the close check is clear (changes you judged not yours aside), nothing started with `nohup`, `open`, `docker run`,
+`tmux` or `launchctl` is alive, and every open item is written down in a file. Only a `Your steps:` block may follow
+it. Nothing to ask: that line, with any steps, is the whole reply.

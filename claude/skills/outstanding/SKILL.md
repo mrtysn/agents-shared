@@ -22,7 +22,8 @@ Empty: everything. Otherwise only that.
 
 **Not items:** an option of yours the user did not pick; backlog that comes only from project docs; what the user does
 with a finished deliverable; work handed to another session, unless yours waits on it. A pick or instruction of theirs
-leaves the list only when done or by their own words, never for your reason.
+leaves the list only when done or by their own words, never for your reason. What the script marks maybe another
+session's is no item, and never committed, unless this conversation shows you made it.
 
 ## Reply
 
@@ -54,8 +55,9 @@ Write it yourself, never through a subagent. Nothing outstanding: no list and no
 
 Finished work of yours that is uncommitted is committed now, per the commit rule, not asked about. Go on with what they
 already ordered or picked. What needs their word (a Blocked item that is a decision, an unfinished part of the request)
-is asked with AskUserQuestion, written as the asking-for-decisions rule says. `Yours` steps end the turn as text
-instead, under `Your steps:`.
+is asked with AskUserQuestion, written as the asking-for-decisions rule says. `Yours` steps are not asked: they go
+under `Your steps:`, below the closing line.
 
 **Closing line**, from the facts: `Nothing left: <what>.` or `Done: <what>. Open: <item>; <item>.` Add `Safe to close.`
-when the script's close check is clear and every open item is written down in a file.
+when the close check is clear (changes you judged not yours aside), nothing started with `nohup`, `open`, `docker run`,
+`tmux` or `launchctl` is alive, and every open item is written down in a file. Only a `Your steps:` block may follow it.

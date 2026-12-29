@@ -18,8 +18,8 @@ Run `"$AGENTS_SHARED/scripts/collect-session-facts.py"` (`--changed` when it alr
 cannot see: a process this conversation started with `nohup`, `open`, `docker run`, `tmux` or `launchctl`. What it
 reports as `not checked:` is yours to check by hand.
 
-**Close check clear, nothing like that alive, nothing open or all of it written down in a file you can name:** go
-straight to the verdict.
+**Close check clear (so no `git:` lines), nothing like that alive, nothing open or all of it written down in a file you
+can name:** go straight to the verdict.
 
 ## 2. Running
 
@@ -32,22 +32,19 @@ apps):
 - One the user asked in so many words to keep is left and named. A background shell cannot be kept: the session's end
   kills it, so that is a blocker.
 
-## 3. Changes
+## 3. What remains
 
-Commit and push your own finished work. Work left uncommitted on purpose gets one line in the reply, and a line in that
-repo's `CLAUDE.md` or TODO only when a later session would otherwise revert or commit it.
-
-## 4. What remains
-
-Take the list of the last recap when there is one, and correct it. Otherwise list what is unfinished: agreed work,
-decisions that wait on the user, steps of theirs your work waits on, a stopped process they will want back. An offer they
-did not pick and what they set aside are not items. A trip not fixed at its source goes to `record-unfixed-trip`.
+Take the list of the last recap when there is one, and correct it. Otherwise list what is unfinished: agreed work, a
+defect you found and left, decisions that wait on the user, steps of theirs your work waits on, a stopped process they
+will want back. An offer they did not pick and what they set aside are not items. A trip not fixed at its source goes
+to `record-unfixed-trip`.
 
 Each item must be in a file a fresh session reads: the repo's plan, TODO or `CLAUDE.md`, else a handoff file (Markdown,
 in the repo the work belongs to). Write what is missing: what it is, where it stands, its next step, any value or
 restart command that exists nowhere else, a trap the code does not show, an approach that failed. For a multi-step
-process also this session's id and where its record is. Not how the session got there, and no claim nobody checked. A
-handoff of this session whose items are all closed is deleted, if nobody changed it since. Nothing remains: write nothing.
+process also this session's id and where its record is. Commit and push it where the repo is tracked; a notebook file
+stays local. Not how the session got there, and no claim nobody checked. A handoff of this session whose items are all
+closed is deleted, if nobody changed it since. Nothing remains: write nothing.
 
 **Task Board**, only when `~/.config/task-board/config.json` exists and its `session_folder` is the working directory or
 a repo this session edited: read `$AGENTS_SHARED/claude/skills/closing-time/task-board.md` and follow it.
@@ -57,11 +54,19 @@ a repo this session edited: read `$AGENTS_SHARED/claude/skills/closing-time/task
 files alone, what is the next step, what is already done, and what would you need that is not written down?", at most
 150 words. Fix what is really missing, once.
 
+## 4. Changes
+
+Commit and push your own finished work, per the commit rule, unless the repo's `CLAUDE.md` says to ask. What the script
+marks maybe another session's is yours only if this conversation shows you made it; else neither list nor commit it. Work
+left uncommitted on purpose gets one line in the reply, and a line in that repo's `CLAUDE.md` or TODO only when a later
+session would otherwise revert or commit it. Then run the script again (`--changed`): the verdict reads that run.
+
 ## Verdict
 
-`Safe to close.` when the script's close check is clear, nothing started another way is alive except what the user keeps,
-nothing running is still needed, and every open item is in a file. Work you left uncommitted or unpushed on purpose, as
-step 3 says, does not count against the close check. Otherwise `Not yet:`. The conditions decide, not judgment.
+`Safe to close.` when the script's close check is clear, nothing started another way is alive except what the user
+keeps, nothing running is still needed, and every open item is in a file. Work you left uncommitted or unpushed on
+purpose, as step 4 says, does not count against the close check, nor do changes you judged another session's. Otherwise
+`Not yet:`. The conditions decide, not judgment.
 
 - **Safe, nothing open:** the whole reply is `Nothing left: <what the session delivered>. Safe to close.`
 - **Safe, something open:** first line `Safe to close.` and the file's absolute path; one line per open item with its next
