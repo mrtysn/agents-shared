@@ -21,9 +21,9 @@ to one reply and one question, and afterwards go back to what was under way, nam
 ## 1. Name the failure and its wider form
 
 - **The instance**, in one line: what the agent did, and what the user wanted.
-- **The wider form**, in one line: the same mistake where the tool, the place or the wording differs. "Asked the user
-  for a mail it could read" is one case of "asks the user for something the session can look up". Most fixes that did
-  not hold covered only the instance.
+- **The wider form**, in one line that does not name this instance's subject: the same mistake where the tool, the
+  place or the wording differs. "Asked the user for a mail it could read" is one case of "asks the user for something
+  the session can look up". Most fixes that did not hold covered only the instance.
 
 ## 2. Find what already covers it, and why it did not hold
 
@@ -41,18 +41,22 @@ Read `$AGENTS_SHARED/docs/on-demand/choose-the-fix-for-a-pattern.md` and take on
 - **It must catch the wider form and leave the ordinary case alone.** Name two cases it has to catch, the instance and a
   different one, and one it must not touch.
 - It edits, merges or replaces the piece that exists; it never adds a second one beside it.
-- The mechanism the user names is the mechanism.
+- **The mechanism the user names is the one built, even over the first point.** Where that point calls for a
+  mechanical check and they named something else, the verdict recommends the check beside theirs.
 
 ## 4. Verdict
 
-One reply, about 150 words before the wording: the cause; the wider form; the fix, its file by absolute path, and what
-it replaces; the two cases it catches and the one it leaves alone. Then the exact new or changed lines in a code block. A
-rule says the one way to do it, as the user said it, and leaves out what is fine and the incident. In a public repo
-nothing quotes the user's chats.
+One reply, about 150 words: the cause; the wider form; the fix, its file by absolute path, and what it replaces; the
+two cases it catches and the one it leaves alone. A rule says the one way to do it, as the user said it, and leaves out
+what is fine and the incident. In a public repo nothing quotes the user's chats.
 
 Then ask once with AskUserQuestion, the question holding the verdict's facts and the path: build it as shown
 (recommended), have it vetted first (/vet-fable), change it, or leave it. An order ("fix your rule") gets the same one
 question, for the wording.
+
+The exact new or changed lines go in the recommended option's `description`, or in its `preview` where the client shows
+one; a call rejected for `preview` is sent again with them in `description`. They never go in a code block ahead of the
+question: a hook refuses a question that follows one.
 
 ## 5. Build, on a yes
 

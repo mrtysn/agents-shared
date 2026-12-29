@@ -2,9 +2,13 @@
 
 Read when the question is how often, across sessions, or whether a tool would help. Its result feeds step 2 of SKILL.md.
 
-**Run it out of the user's way.** The search and the reading (steps 2 to 4) go to one background agent (`sonnet`,
-`general-purpose`), briefed with this file's path, the kind and the user's words, and asked for counts, kinds and quotes.
-It reads the matches itself and starts no agent. The session goes on with the user's work and relays the verdict.
+**Run it out of the user's way.** The search and the reading (steps 2 to 4) go to one background agent, briefed with this
+file's path, the kind and the user's words, and asked for counts, kinds and quotes. It reads the matches itself and
+starts no agent. The session goes on with the user's work and relays the verdict.
+
+The agent is `subagent_type: general-purpose`, `model: sonnet`, `effort: medium`, per
+`$AGENTS_SHARED/docs/size-subagents-to-the-task.md`. It is not the read-only reviewer because it writes files: the
+matches and its verdict on each (real or noise), in the scratchpad.
 
 ## 1. Say which kind of pattern
 
@@ -88,3 +92,5 @@ instances share a purpose, and the right response has steps worth fixing. It doe
 judgment. The verdict adds, before the cause: the corrected count, its sessions, the window edge, the trend, the kinds
 with a quote each, and the command lines used. More than about 15 rows of it is a page from `/new-html-page` in the
 notebook repo. A search script worth running again goes in `agents-shared/scripts/`.
+
+The counted path ends like the other, with the one question of step 4. Only a verdict of no fix asks nothing.
