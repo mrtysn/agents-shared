@@ -1,6 +1,6 @@
 --- a/SKILL.md
 +++ b/SKILL.md
-@@ -40,37 +40,12 @@
+@@ -41,37 +41,12 @@
  Say "stop ponytail" or "normal mode". Resume anytime with `/ponytail`.
  `/ponytail off` also works.
  

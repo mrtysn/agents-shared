@@ -1,6 +1,6 @@
 ---
 name: big-arrow
-description: "Point at something on the human's macOS screen with a big arrow and a sign (\"Click HERE\"), and hand over values, secrets and questions on a floating cue card, using the bigarrow CLI. Use whenever the human has to look at, click, type into or choose a specific spot, button, field, window, tab or menu: show me where, point to it, which button, where do I click, zeig mir wo, guide me through this UI, the human must approve or sign something, or you need the human's hand and they may not be looking at the terminal; also to hand over credentials, a password, token, 2FA code, IBAN or command to paste, or to ask the human a question or a choice while they are away from the terminal. Mandatory when it is time-critical: a code that expires, a login or payment page that times out, a build waiting on the human."
+description: Point at a spot on the human's macOS screen with a big arrow and sign, or hand over secrets and questions on a cue card (bigarrow CLI). Use when the human must click, approve, sign, enter 2FA, or is away; mandatory when time-critical.
 license: MIT
 allowed-tools: Bash(bigarrow:*)
 metadata:
@@ -12,8 +12,8 @@ metadata:
 `bigarrow` draws a click-through arrow with a sign, needs no permission and never takes the
 focus. Point at the thing itself, a line in the terminal is easy to miss.
 
-Needs bigarrow 0.5.1 or newer. If `bigarrow --version` prints an older one, run
-`brew upgrade franzenzenhofer/tap/bigarrow` first: an old binary has no `card` and prints
+Needs bigarrow 0.6.0 or newer. If `bigarrow --version` prints an older one, run
+`brew upgrade franzenzenhofer/tap/bigarrow` first: an old binary has no `confetti` or `card` and prints
 `{{value}}` as plain text.
 
 ```bash
@@ -65,6 +65,14 @@ bigarrow wait          # blocks until an answer: {"result":"button","value":"don
 - A row can point: in a JSON card, `"point": {"element": "Password"}` aims the arrow at where that
   value goes, and it moves on when the human copies the next one. `start ... --card card.json`
   shows an arrow and a card together. Row types and JSON: [reference.md](reference.md#cards).
+
+## Confetti
+
+A long job is done and it worked (build green, deploy live, PR merged, the human's step
+succeeded): `bigarrow confetti --detach` fires confetti from every side over the whole screen for 5 s,
+click-through, gone by itself. `--confetti` on `point`/`start` adds it to an arrow, for a happy
+last step ("Franz, all green: merge it"). Only for real success you have verified, once per
+milestone; never on errors, never with an arrow at a pay, delete or send button.
 
 ## Targets
 
