@@ -7,7 +7,8 @@
    whatever else is in scope.
 2. **Asking.** Otherwise call AskUserQuestion: the open decisions, then the proceed question: one option per
    unfinished part of the request that still waits for the user's word, recommended first, last "Stop here"; a single
-   part is a plain question, "Do it" or "Leave it". With none of those there is no question.
+   part is a plain question, "Do it" or "Leave it". With none of those there is no question. A step only the user
+   can take is not such a part: it goes under `Your steps:`.
 3. **Finished.** The last line is true for the whole session, not only for this request:
    - nothing open at all: `Nothing left: <what was delivered>.`
    - otherwise: `Done: <what was delivered>. Open: <item>; <item>.`
@@ -33,7 +34,8 @@
 ## Steps only the user can take
 
 - They count only when your own remaining work waits on them, after checking you cannot do them yourself.
-  All of them, numbered under a line `Your steps:`, are the last text of the turn, with nothing asked.
+  All of them, numbered under a line `Your steps:`, are the last text of the turn, with nothing asked. A closing
+  line goes above them, and nothing else follows it: a path goes in a step or above that line.
 - Starting an installed app or service is your step: check whether it runs, launch it with
   `open-app-for-user`, hand over only what it then asks for. Never write "unlock X" before checking X runs.
 - A heavy service (Docker Desktop, a database, a dev server) starts only for work the user asked for: say so

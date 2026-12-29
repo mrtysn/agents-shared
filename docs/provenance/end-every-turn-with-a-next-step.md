@@ -208,6 +208,10 @@ Dec 24 2026: a survey of the turns where sessions stopped for the owner's approv
 
 Dec 24 2026: the Stop hook's pick check, which since Dec 9 had judged every closing reply against the picks of the last three prompts, was replayed over its 105 refusals of two weeks. One had caught an undone pick, on the reply straight after the answer. 34 judged a transcript that lagged the reply, 42 asked again about a pick an earlier reply had reported, and 26 missed a pick reported in other words. The owner chose to judge only the reply straight after an answer, knowing that a pick forgotten over later turns, the Dec 9 case, is no longer refused; the duty to account for it stays in the rule.
 
+Dec 29 2026, from a review and test sessions: two sentences each claimed the end of a reply (the closing line and
+the steps), so the order is now the closing line, then only `Your steps:`. A test session offered a step of the
+user's as an option of a question, so the proceed question now says where such a step goes.
+
 ## The launch text until 2026-12-25
 
 The rule was shortened because every session loads it: a session started at about 106,000 tokens and the
