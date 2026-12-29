@@ -158,9 +158,12 @@ close_check() {
   # An item counts as said only where the closing line or the steps carry its name: a report names what it wrote.
   carried=$line$'\n'$(print -r -- "$LAST" | awk 'tolower($0) ~ /^[[:space:]*_>#-]*your steps/ {s=1} s')
   [[ -n $SESSION && -x $FACTS ]] || return 0
-  # "nothing uncommitted" claims the opposite, so it is cut before looking for a reply that says so.
-  said=$(print -r -- "$LAST" | sed -E 's/([Nn]othing|[Nn]o|[Nn]one)( [a-z]+){0,3} (uncommitted|not committed|not pushed)//g')
-  print -r -- "$said" | grep -Eiq 'uncommitted|not committed|not pushed' && return 0
+  # "nothing uncommitted" and "Uncommitted: none" claim the opposite, so they are cut before looking for a reply that
+  # says so.
+  said=$(print -r -- "${(L)LAST}" | sed -E \
+    -e 's/(nothing|no|none)( [a-z]+){0,3} (uncommitted|not committed|not pushed)//g' \
+    -e 's/(uncommitted|not committed|not pushed)( files| changes| commits)?[*_ ]*[:|=-][*_ ]*(nothing|none|zero|0)([^a-z0-9]|$)/\4/g')
+  print -r -- "$said" | grep -Eq 'uncommitted|not committed|not pushed' && return 0
   facts=$("$FACTS" --session "$SESSION" --transcript "$TRANSCRIPT" --exact-for-close 2>/dev/null) || return 0
   mine=${CLOSE_CHECK_ACCOUNT:-$(account_of "$(git -C $HERE/.. remote get-url origin 2>/dev/null)")}
   while IFS=$'\t' read -r kind repo item; do

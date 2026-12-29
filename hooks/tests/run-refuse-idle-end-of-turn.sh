@@ -647,6 +647,9 @@ open_case "one item waits, the next does not" block "the release waits on Dana; 
 open_case "when I get to it is no wait"     block "the changelog; I will write it when I can."
 open_case "a promise of my next message"    block "the two questions, which come in my next message."
 check "the decision posed above the closing line" block false "$(prompt 'commit it')" "$(bash_call 1)" "$(say $'The decision is whether to ship today.\n\nDone: the fix is in. Open: the release.')"
+CLOSE_CHECK=refuse check_last_close "\"Uncommitted: none\" excuses nothing"  block none-colon $'Uncommitted: none.\n\n'"$CLOSE" $ask_close "$(wrote 11 $work/repos/local/none.txt)"
+CLOSE_CHECK=refuse check_last_close "a bold \"Not pushed:\" none excuses nothing" block none-bold $'**Not pushed:** nothing\n\n'"$CLOSE" $ask_close "$(wrote 12 $work/repos/local/bold.txt)"
+CLOSE_CHECK=refuse check_last_close "not pushed, with its reason, is said"      pass none-reason $'Not pushed: no remote answers.\n\n'"$CLOSE" $ask_close "$(wrote 13 $work/repos/local/reason.txt)"
 
 # Real tails: cut the recorded transcript at the last line of the turn and run the hook on it.
 if [[ -r $REAL ]]; then
