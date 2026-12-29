@@ -51,6 +51,7 @@ project() {  # kind
   case $1 in
     bare) : > $d/.private/run-active ;;
     mine) print "session=sess-1" > $d/.private/run-active ;;
+    closed) print "session=sess-1\n2026-12-05\nclosed=2026-12-05T10:00:00+00:00" > $d/.private/run-active ;;
     other) print "session=sess-2" > $d/.private/run-active ;;
     sessnorun) print "project=demo" > $RUN_MARKERS_DIR/sess-1 ;;
     sessempty) : > $RUN_MARKERS_DIR/sess-1 ;;
@@ -127,6 +128,32 @@ print "project=x\nrun=/nowhere" > $RUN_MARKERS_DIR/sess-9
 check "run-active and another session's marker: refused as before"  2 mine src "$P" "$(spawn 1)"
 check "no marker of any kind, agent pending: passed"                 0 none .. "$P" "$(spawn 1)"
 rm -f $RUN_MARKERS_DIR/*
+
+# A closed run keeps its marker, so an agent started after the close is still covered.
+check "closed marker, agent pending: refused"        2 closed src "$P" "$(spawn 1)"
+check "closed marker, no pending work: passed"       0 closed src "$P"
+check "closed marker, an unreported workflow: refused" 2 closed src "$P" "$(wf_launch 1)"
+# The run's own open form is a live shell: after the close it must not refuse every question.
+SESSION_SHELLS_LISTER=$work/live-shell check "closed marker, only a live shell: passed" 0 closed src "$P"
+SESSION_SHELLS_LISTER=$work/live-shell check "closed marker, a shell and an agent: refused" 2 closed src "$P" "$(spawn 1)"
+
+# The refusal opens the form as SKILL.md says, never only once the other work is over.
+d=$(project mine); t=$work/words.jsonl; print -rl -- "$P" "$(spawn 1)" > $t
+total=$(( total + 1 ))
+err=$(jq -cn --arg p $t --arg c $d '{session_id: "sess-1", transcript_path: $p, cwd: $c, tool_name: "AskUserQuestion"}' | $HOOK 2>&1 >/dev/null)
+if [[ $err == *"as soon as its questions are ready"* && $err != *"no work is left"* ]]; then
+  (( verbose )) && print "ok    the refusal says when the form opens"
+else
+  fail=$(( fail + 1 )); print "FAIL  the refusal says when the form opens (got '$err')"
+fi
+d=$(project closed); t=$work/closed.jsonl; print -rl -- "$P" "$(spawn 1)" > $t
+total=$(( total + 1 ))
+err=$(jq -cn --arg p $t --arg c $d '{session_id: "sess-1", transcript_path: $p, cwd: $c, tool_name: "AskUserQuestion"}' | $HOOK 2>&1 >/dev/null)
+if [[ $err == *"only leftover work is pending"*"will never continue: delete "*"${d:t}/.private/run-active."* ]]; then
+  (( verbose )) && print "ok    closed marker: the refusal says what to do with leftover work"
+else
+  fail=$(( fail + 1 )); print "FAIL  closed marker: the refusal says what to do with leftover work (got '$err')"
+fi
 
 # Fails open.
 check "empty transcript, marker: passed"             0 mine src

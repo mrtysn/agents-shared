@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -48,9 +49,9 @@ class Transcript:
             self.row("user", [block], at=done or at)
         return uid
 
-    def spawn(self, agent, **inp):
+    def spawn(self, agent, at=None, **inp):
         return self.call("Agent", {"description": "read things", "prompt": "do it", **inp},
-                         f"Async agent launched successfully.\nagentId: {agent} (internal ID)")
+                         f"Async agent launched successfully.\nagentId: {agent} (internal ID)", at=at)
 
     def notify(self, agent, uid):
         self.row("user", f"<task-notification>\n<task-id>{agent}</task-id>\n<tool-use-id>{uid}</tool-use-id>\n"
@@ -83,6 +84,29 @@ class Case(unittest.TestCase):
         self.env.update(GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null", GIT_AUTHOR_NAME="t",
                         GIT_AUTHOR_EMAIL="t@example.com", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com")
         self.lister("exit 0")
+        # the built session's process: running, and older than every row a test stamps "now"
+        self.records((self.process(), time.time() - 5))
+
+    def process(self):
+        """A process of this test's own, started now: a session's process for a record to name."""
+        running = subprocess.Popen(["sleep", "60"])
+        self.addCleanup(running.wait)
+        self.addCleanup(running.kill)
+        return running.pid
+
+    def records(self, *records):
+        """The session records of a temporary config dir: (pid, startedAt in seconds or None) each, or raw text."""
+        cfg = self.tmp / "cfg"
+        (cfg / "projects").mkdir(parents=True, exist_ok=True)
+        shutil.rmtree(cfg / "sessions", ignore_errors=True)
+        (cfg / "sessions").mkdir()
+        self.env.update(CLAUDE_CONFIG_DIR=str(cfg), HOME=str(self.tmp))
+        for n, record in enumerate(records):
+            if not isinstance(record, str):
+                pid, started = record
+                record = json.dumps({"pid": pid, "sessionId": "s1",
+                                     **({} if started is None else {"startedAt": int(started * 1000)})})
+            (cfg / "sessions" / f"{n}.json").write_text(record)
 
     def lister(self, body):
         path = self.tmp / "lister"
@@ -94,7 +118,7 @@ class Case(unittest.TestCase):
         if write:
             self.t.write()
         extra = ["--transcript", str(self.t.path)] if transcript else []
-        done = subprocess.run(["python3", str(SCRIPT), *extra, *args], env=self.env, capture_output=True, text=True,
+        done = subprocess.run([sys.executable, str(SCRIPT), *extra, *args], env=self.env, capture_output=True, text=True,
                               timeout=30)
         self.assertEqual(done.returncode, 0, done.stderr)
         return done.stdout
@@ -315,6 +339,58 @@ class BackgroundTests(Case):
         self.assertNotIn("a1", out)
         self.assertIn("a2", out)
 
+    def agent_ids(self, *args):
+        facts = self.facts("--session", "s1", *args)
+        return {key: [a["id"] for a in facts.get(key, [])] for key in ("agents", "lost", "unsure")}, facts
+
+    def test_an_agent_from_before_the_process_started_is_lost_not_running(self):
+        self.t.spawn("a1", at=time.time() - 3600)
+        self.t.spawn("a2", at=time.time() + 30)
+        self.records((self.process(), time.time()))
+        ids, facts = self.agent_ids()
+        self.assertEqual(ids, {"agents": ["a2"], "lost": ["a1"], "unsure": []})
+        self.assertEqual(facts["not_checked"], [], "a normal live run is fully checked")
+        self.assertIn("lost when the session restarted", self.section(self.run_script("--session", "s1"), "agents:"))
+
+    def test_with_no_usable_record_an_agent_is_not_checked(self):
+        self.t.spawn("a1", at=time.time() - 3600)
+        gone = 2 ** 22 + 1
+        stale = (self.process(), time.time() - 86400)  # its pid now names a process started long after the record
+        for label, records in (("no record", ()), ("unreadable", ("{",)), ("no startedAt", ((os.getpid(), None),)),
+                               ("dead pid", ((gone, time.time()),)), ("pid reused", (stale,))):
+            self.records(*records)
+            ids, facts = self.agent_ids()
+            self.assertEqual(ids, {"agents": [], "lost": [], "unsure": ["a1"]}, label)
+            self.assertTrue(any(why.startswith("agents (") for why in facts["not_checked"]), label)
+        out = self.run_script("--session", "s1")
+        self.assertIn("agent a1", self.section(out, "agents:"))
+        self.assertIn("close check: not clear (not everything was checked)", out)
+        wrapper = subprocess.run([str(WRAPPER), "--session", "s1", "--transcript", str(self.t.path)], env=self.env,
+                                 capture_output=True, text=True, timeout=30)
+        self.assertEqual((wrapper.returncode, wrapper.stdout), (0, "agent a1 has not reported\n"),
+                         "the hook stays careful")
+
+    def test_a_stale_record_does_not_win_over_the_live_one(self):
+        self.t.spawn("a1", at=time.time() - 3600)
+        self.records((self.process(), time.time() - 86400), (self.process(), time.time()))
+        self.assertEqual(self.agent_ids()[0], {"agents": [], "lost": ["a1"], "unsure": []})
+
+    def test_the_claude_process_above_stands_in_for_a_missing_record(self):
+        """No record, but the script runs under the session's own process: an agent launched in its life runs."""
+        self.records()
+        os.symlink("/bin/sh", self.tmp / "claude")
+        self.env["CLAUDE_CODE_SESSION_ID"] = "s1"
+        self.t.spawn("a1", at=time.time() - 3600)
+        self.t.spawn("a2", at=time.time() + 30)
+        self.t.write()
+        done = subprocess.run([str(self.tmp / "claude"), "-c", '"$0" "$@"; exit $?', sys.executable, str(SCRIPT),
+                               "--transcript", str(self.t.path), "--session", "s1", "--json"],
+                              env=self.env, capture_output=True, text=True, timeout=30)
+        facts = json.loads(done.stdout)
+        self.assertEqual([a["id"] for a in facts["agents"]], ["a2"], done.stdout)
+        self.assertEqual([a["id"] for a in facts["lost"]], ["a1"])
+        self.assertEqual(facts["not_checked"], [])
+
     def test_refused_and_foreground_spawns_are_not_pending(self):
         self.t.call("Agent", {"description": "x", "prompt": "y"}, "PreToolUse:Agent hook error: name a model",
                     error=True)
@@ -449,7 +525,7 @@ class ModeTests(Case):
 
     def test_bad_arguments(self):
         for args in (["--only", "nope"], ["--what"], []):
-            done = subprocess.run(["python3", str(SCRIPT), *args], env=self.env, capture_output=True, text=True)
+            done = subprocess.run([sys.executable, str(SCRIPT), *args], env=self.env, capture_output=True, text=True)
             self.assertEqual(done.returncode, 2, args)
 
     def test_session_from_the_environment(self):

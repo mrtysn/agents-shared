@@ -490,5 +490,81 @@ class CliTest(unittest.TestCase):
         self.assertIn("give a session, or --all", bare.stderr)
 
 
+class ToolRowsTest(unittest.TestCase):
+    """AskUserQuestion rows: uncut with --max-chars 0, named in --help, and selectable with --tool."""
+
+    LONG = "Base directory for this skill " + "q" * 5000  # a phrase text output shortens in a skill's body
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+
+        def reply(ts, id_, body):
+            return {"type": "user", "timestamp": ts, "message": {"content": [result(id_, body)]}}
+        self.path = write_session(self.tmp.name, "-p", "s1", [
+            user("2026-10-01T10:00:00Z", "go"),
+            assistant("2026-10-01T10:00:01Z", [call("a1", "AskUserQuestion", questions=[{"question": self.LONG}])]),
+            reply("2026-10-01T10:00:02Z", "a1", "yes"),
+            assistant("2026-10-01T10:00:03Z", [call("b1", "Bash", command="ls")]),
+            reply("2026-10-01T10:00:04Z", "b1", 'the other tools are "Read" and "AskUserQuestion"'),
+            assistant("2026-10-01T10:00:05Z", [call("r1", "Read", file_path="/x"), call("g1", "Agent", prompt=self.LONG)]),
+            reply("2026-10-01T10:00:06Z", "r1", "body"),
+            assistant("2026-10-01T10:00:07Z", [call("m1", "SendMessage", message=self.LONG)]),
+            user("2026-10-01T10:00:08Z", "thanks"),
+        ])
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_cli(self, *args):
+        return subprocess.run([sys.executable, str(EXTRACT), str(self.path), *args], capture_output=True, text=True)
+
+    def rows(self, *args):
+        out = self.run_cli(*args, "--json")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return [json.loads(line) for line in out.stdout.splitlines()]
+
+    def test_max_chars_zero_cuts_no_agents_row(self):
+        for row in self.rows("--kinds", "agents", "--max-chars", "0"):
+            if row["label"] in ("ASK", "AGENT-SPAWN", "SENDMSG"):
+                self.assertIn(self.LONG, row["text"], row["label"])
+        self.assertIn(self.LONG, self.run_cli("--kinds", "agents").stdout)  # text output cuts nothing by default
+        cut = {r["label"]: len(r["text"]) for r in self.rows("--kinds", "agents")}  # --json default is as before
+        self.assertEqual((cut["ASK"], cut["SENDMSG"]), (4000, 3000))
+
+    def test_help_says_which_kinds_hold_which_rows(self):
+        shown = " ".join(self.run_cli("--help").stdout.split())
+        self.assertIn("AskUserQuestion", shown)
+        self.assertIn("only in agents", shown)
+
+    def test_tool_keeps_only_the_named_tools_calls_and_results(self):
+        got = [(r["label"], r["group"]) for r in self.rows("--tool", "AskUserQuestion")]
+        self.assertEqual(got, [("ASK", "agents"), ("RESULT AskUserQuestion", "agents")])
+        got = [r["label"] for r in self.rows("--tool", "Read", "--tool", "Bash")]
+        self.assertEqual(got, ["CALL Bash", "TOOL-RESULT Bash", "CALL Read", "TOOL-RESULT Read"])
+        self.assertIn("CALL Bash", self.run_cli("--tool", "Bash").stdout)  # text output too
+
+    def test_tool_with_next_user_still_sees_the_typed_prompts(self):
+        rows = self.rows("--tool", "Bash", "--next-user")
+        self.assertEqual([r["next_user"] for r in rows], ["thanks", "thanks"])
+
+    def test_tool_with_all(self):
+        out = subprocess.run([sys.executable, str(EXTRACT), "--all", "--tool", "Bash", "--json"],
+                             capture_output=True, text=True,
+                             # no PATH: no pgrep, so a running claude's config dir is never read
+                             env={**os.environ, "HOME": self.tmp.name, "CLAUDE_CONFIG_DIR": self.tmp.name, "PATH": ""})
+        rows = [json.loads(line) for line in out.stdout.splitlines()]
+        mine = [r["label"] for r in rows if r["session"] == "s1"]
+        self.assertEqual(mine, ["CALL Bash", "TOOL-RESULT Bash"], out.stderr)
+
+    def test_tool_does_not_parse_lines_that_cannot_hold_it(self):
+        with mock.patch.object(ti.json, "loads", side_effect=json.loads) as loads:
+            got = [i["label"] for i in ti.items(str(self.path), tools={"Read"})]
+        self.assertEqual(got, ["CALL Read", "TOOL-RESULT Read"])
+        self.assertEqual(loads.call_count, 2)  # the call and its result; a name quoted inside a string is escaped
+
+    def test_tool_refuses_kinds_and_a_comma_list(self):
+        self.assertIn("drop --kinds", self.run_cli("--tool", "Bash", "--kinds", "calls").stderr)
+        self.assertIn("repeat the flag", self.run_cli("--tool", "Bash,Read").stderr)
+
 if __name__ == "__main__":
     unittest.main()

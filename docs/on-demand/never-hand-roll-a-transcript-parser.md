@@ -11,6 +11,7 @@ tokens to write, it is thrown away, and the next session writes it again.
 |---|---|
 | One session, as text | `$AGENTS_SHARED/scripts/extract-session-text.py <session-id> --kinds user,assistant,calls,tools [--grep REGEX] [--around YYYY-MM-DDTHH:MM]` |
 | Many sessions, as rows | `extract-session-text.py --all --days N [--project TEXT] [--session-mentions REGEX] --kinds ... --json [--next-user]`, then `jq` over the rows |
+| Every call of one tool with its result | `extract-session-text.py <session-id>` or `--all --days N`, `--tool NAME` (repeatable, in place of `--kinds`) `--json` |
 | Whether a rule or hook note reached a session, and where | `extract-session-text.py <session-id> --kinds user,calls,attachments`: RULE-LOADED rows (a path-scoped rule) and HOOK-CONTEXT rows (a hook's added text) sit in order with the calls |
 | How long the Stop hooks took | `extract-session-text.py <session-id> --kinds hooks`: one STOP-HOOKS row per end of turn, slowest hook first |
 | A session found by keyword | `$AGENTS_SHARED/scripts/search-history.py` |
