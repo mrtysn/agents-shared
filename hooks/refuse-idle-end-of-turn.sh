@@ -57,10 +57,13 @@
 #     ("1."), with no prose offer after it. Such steps are text on the user's screen, never a question
 #     (claude/rules/asking-for-decisions.md; 2026-11-27: a refusal here turned a walk-through into "Where are you?"
 #     questions with the steps folded inside). A bulleted report under the same heading is still judged,
+#   - a walk-through was asked (the walk-me-through skill or command) and the last line is "Nothing for you now: <who or
+#     what it waits on>", with no work of the agent's own named as undone,
 #   - the session loaded the drafting skill (a Skill call whose skill name contains "draft-message" or "message-style") and the final
 #     reply (the text after the turn's last tool call) holds a fenced block that is a message draft for the user (a greeting
 #     opening, or an untagged / text / markdown block with a line of 4+ words and no code punctuation, not starting like a
-#     shell command), whatever text follows its fence: the draft is on the user's screen, so it ends the turn (an offer in
+#     shell command; links, addresses, code spans, spaced parentheses and commit-title prefixes are not code punctuation),
+#     whatever text follows its fence: the draft is on the user's screen, so it ends the turn (an offer in
 #     the prose is still refused). A refused offer or
 #     idle reply gets a first sentence asking to repeat drafts only when a draft written in this turn sits above a tool call
 #     and the final reply does not hold it: text before a tool call is collapsed on the user's screen, text after none is not.
@@ -148,16 +151,21 @@ ROWS=$(python3 "$READER" "$TRANSCRIPT" --kinds user,assistant,agents,calls,tools
 VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATTERN" --arg either "$EITHER_PATTERN" --arg cont "$CONTINUE_PATTERN" --arg question "$QUESTION_PATTERN" --arg ownwork "$OWN_WORK_PATTERN" --arg walk "$WALK_PATTERN" '
   # "tell me when/if something happens", "your call" as a meeting or an owner ("on your call") and "which one" outside
   # a question offer nothing (2026-12-16: they made many of the needless refusals in two weeks).
-  def offer: "say the word|say go ahead|(do you |would you )?want me to|would you like me to|shall i |should i (go|proceed|build|run|start|do|edit|add|make|commit|fix|wire|set)|let me know (if|when|whether|which)|(?<!will )(?<!ll )(?<!to )(?<!would )(?<!can )(?<!could )(?<!it )(?<!that )tell me (to|which)|tell me (if|when) (you want|you.d like|you.d rather|you prefer|you.re ready|i should)|ready (to (go|proceed) )?when you are|(?<!in )(?<!on )(?<!as )(?<!after )(?<!before )(?<!for )(?<!from )(?<!of )(?<!see )your call(?![a-z])|up to you|(waits?|waiting) (for|on) your (word|go|call|ok)|(?<!ends )(?<!ends only )on your (word|go-ahead|say-so)|(?:(?<![a-z] )|(?<=so ))the (choice|decision|question)( that [a-z ]+)? (is(?! in )|here is)|which one(?=[^.:\\n]*\\?)|which (would you|do you)|(in|with|on) (my|the|your) next (message|reply|turn|response)";
+  def offer: "say the word|say go ahead|(do you |would you )?want me to|would you like me to|shall i |should i (go|proceed|build|run|start|do|edit|add|make|commit|fix|wire|set)|let me know (if|when|whether|which)|(?<!will )(?<!ll )(?<!to )(?<!would )(?<!can )(?<!could )(?<!it )(?<!that )tell me (to|which)|tell me (if|when) (you want|you.d like|you.d rather|you prefer|you.re ready|i should)|ready (to (go|proceed) )?when you are|(?<!in )(?<!on )(?<!as )(?<!after )(?<!before )(?<!for )(?<!from )(?<!of )(?<!see )(?<!per )your call(?![a-z])|up to you|(waits?|waiting) (for|on) your (word|go|call|ok)|(?<!ends )(?<!ends only )on your (word|go-ahead|say-so)|(?:(?<![a-z] )|(?<=so ))the (choice|decision|question)( that [a-z ]+)? (is(?! in )|here is)|which one(?=[^.:\\n]*\\?)|which (would you|do you)|(in|with|on) (my|the|your) next (message|reply|turn|response)";
   # A message draft for the user: a fenced block opening like a message, or (with the drafting skill) an untagged,
   # text, markdown or md block holding a line of 4+ words with no code punctuation, not starting like a shell command.
+  # Markdown links, bare addresses, code spans, a parenthesis after a space and a commit-title prefix ("fix(rest):") are
+  # prose in a chat message, so they are taken out before the code test.
+  def plainwords: gsub("\\[(?<t>[^\\]\\n]*)\\]\\([^()\\s]*\\)"; .t) | gsub("https?://\\S+"; "link") | gsub("`[^`\\n]*`"; "code")
+    | gsub("(?<s>^|\\s)\\([^()\\n]*\\)"; .s) | sub("^(?<b>\\W*)(feat|fix|chore|refactor|docs|test|perf|build|ci|style|revert)(\\([^()]*\\))?!?:\\s*"; .b);
+  def codelike: plainwords | test("[=({]|;\\s*$|&&|\\|\\||\\s\\|\\s|\\s--|\\$\\(");
   def draftblock($skill): (.[0] | ascii_downcase | test("^\\s*(text|markdown|md)?\\s*$")) as $plain
     | (.[1] | split("\n") | map(select(test("\\S")) | sub("^\\s+"; "")) ) as $lines
     | ($lines | length) > 0
       and ( (($lines[0] | test("^(hi|hello|hey|dear|thanks|thank you|merhaba|selam|selamlar|good (morning|afternoon|evening))\\b|^[^\\W\\d_]+ (selamlar|merhaba)\\b|^@[^\\W\\d_][\\w.]*[ ,]+[^\\W\\d_]"; "i"))
-              and ($lines[0] | test("[=({;]") | not))
+              and ($lines[0] | codelike | not))
             or ($skill and $plain and ($lines[0] | test("^(/|~|\\$|cd |open |git )") | not)
-                and any($lines[]; test("^\\S+(\\s+\\S+){3,}$") and (test("[=({;]|&&|\\|\\||\\s\\|\\s|\\s--|\\$\\(") | not))) );
+                and any($lines[]; (plainwords | test("^\\S+(\\s+\\S+){3,}\\s*$")) and (codelike | not))) );
   def fences: [ scan("(?:^|\n)[ \\t]*```([^\n]*)\n([\\s\\S]*?)\n[ \\t]*```[ \\t]*(?=\n|$)") ];
   [ .[] | select(type == "object" and (.sidechain | not)) ] as $rows
   | any($rows[]; .group == "calls" and .tool == "Skill" and ((.input.skill // "") | tostring | test("draft-message|message-style"))) as $skill
@@ -187,7 +195,7 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
     # only in a sentence where the agent speaks of itself ("If you want, I can..."), not in a description ("the
     # slider is there if you want an offset"). 2026-12-06: 12 false offers made the agent re-send whole replies.
     | ($tail | gsub("(^|\\n)[ \\t*_>#-]*nothing (else |more )?(is )?left\\b[^\\n]*"; ""; "i")
-       | if test("(^|\\n)[ \\t*_]*your steps:"; "i") then gsub("(^|\\n)[ \\t]*[0-9]+[.)][^\\n]*"; "") else . end) as $scan
+       | if ($text | test("(^|\\n)[ \\t*_>#-]*your steps\\b"; "i")) then gsub("(^|\\n)[ \\t]*[0-9]+[.)][^\\n]*"; "") else . end) as $scan
     | ([ $scan | match(offer; "gi") | .string ] | last
        // ([ $scan | splits("(?<=[.!?])\\s+|\\n") | select(test("\\b(I|I.(ll|d|m)|me)\\b"))
              | match("if you.?d like|if you want|if you prefer"; "gi") | .string ] | last)
@@ -266,6 +274,10 @@ VERDICT=$(print -r -- "$ROWS" | jq -rs --arg last "$LAST" --arg show "$SHOW_PATT
         else "pickcheck" end
       # Steps for the user end the turn.
       elif ($text | test("(^|\\n)[ \\t*_>#-]*your steps\\b[^\\n]*\\n(\\s*\\n)*[ \\t]*1[.)][ \\t]+\\S"; "i")) then "pass"
+      # "Walk me through" with no step of theirs: the reply says so and what it waits on ("Nothing for you now: ...").
+      elif $ownwork != "" and ($lastLine | test("^[\\s*_>#-]*nothing for you (right )?now:\\s+\\S+(\\s+\\S+){2,}"; "i")) and ($tail | test($ownwork) | not)
+           and (($rows[$p].text // "" | test("<command-name>/?walk-me-through<"))
+                or any($turn[]; .group == "calls" and .tool == "Skill" and ((.input.skill // "") | tostring | test("walk-me-through")))) then "pass"
       # Drafts for the user in the final reply are on screen: the turn ends on them, whatever note follows the fence.
       elif $skill and ($text | fences | any(.[]; draftblock($skill))) then "pass"
       # A closing line that names drafts over a reply with no fenced block points at text the user cannot see.

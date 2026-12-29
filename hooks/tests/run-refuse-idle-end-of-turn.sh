@@ -422,6 +422,25 @@ then fail=$(( fail + 1 )); print "FAIL  a reply with no draft block gets no draf
 
 AWAY_OBLIGATION=$work/away-open check "away stretch open"  pass  false "$(prompt 'build it')" "$(say $REPORT)"
 
+# A draft that holds a link or a commit title is still a draft, a long step list hides no offer under it, and a
+# walk-through may end on "Nothing for you now".
+LINKED=$'Redrafted:\n\n```\n[the invite fix](https://example.com/pull/12) is ready, could you take a look (no rush)\n```'
+TITLED=$'For the channel:\n\n```\nfix(web): show the invite limit on the invite page @Dana\n```'
+SCRIPT=$'The change:\n\n```\nconst total = items.reduce((a, b) => a + b);\nif (total > limit) return refuse(total);\n```'
+LONG_STEPS=$'Your steps:\n\n1. Open the app.\n'"$(for i in 2 3 4 5 6 7 8; do print -r -- "$i. Open the settings page, choose the tab named Limits and check that row $i shows the new value, then go on."; done)"$'\n9. Read both names on that page and tell me which one is right.'
+NONE_NOW=$'Both fixes are in review.\n\nNothing for you now: the review waits on Dana, and the checks are green.'
+WALK=$'<command-message>walk-me-through</command-message>\n<command-name>/walk-me-through</command-name>'
+check "draft whose only prose line holds a markdown link"   pass  false "$(prompt 'redraft it')" "$(skill_call)" "$(bash_call 1)" "$(say $LINKED)"
+check "draft that opens with a commit title"                pass  false "$(prompt 'post it')" "$(skill_call)" "$(bash_call 1)" "$(say $TITLED)"
+check "code in a fence is still no draft, skill loaded"     block false "$(prompt 'change it')" "$(skill_call)" "$(bash_call 1)" "$(say $SCRIPT)"
+check "a linked draft without the drafting skill"           block false "$(prompt 'change it')" "$(bash_call 1)" "$(say $LINKED)"
+check "a step far above the end that says tell me which"    pass  false "$(prompt 'walk me through it')" "$(bash_call 1)" "$(say $LONG_STEPS)"
+check "an offer after a long step list is still refused"    block false "$(prompt 'walk me through it')" "$(bash_call 1)" "$(say "$LONG_STEPS"$'\n\nWant me to do step 2?')"
+check "walk-through with nothing for the user"              pass  false "$(prompt $WALK)" "$(bash_call 1)" "$(say $NONE_NOW)"
+check "the same line with no walk-through asked"            block false "$(prompt 'fix it')" "$(bash_call 1)" "$(say $NONE_NOW)"
+check "nothing for the user, own work still undone"         block false "$(prompt $WALK)" "$(bash_call 1)" "$(say $'Nothing for you now: the fix is built, not yet pushed.')"
+check "per your call is no offer"                           pass  false "$(prompt 'state it')" "$(say 'The column is required, per your call to settle it first.')"
+
 # Real tails: cut the recorded transcript at the last line of the turn and run the hook on it.
 if [[ -r $REAL ]]; then
   while IFS=$'\t' read -r sid last want name; do
