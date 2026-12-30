@@ -229,8 +229,8 @@ Verify the output matches expected behavior and tone.
 
 ## Orchestrated runs
 
-**Before any step of a run, load the `orchestrate-a-run` skill with the Skill tool**, in a fresh,
-resumed or heartbeat-woken session alike. This section holds what is specific to this project and
+**Before any step of a run, load the `orchestrate-a-run` skill with the Skill tool**, in a fresh or
+resumed session. A heartbeat does not load it: its prompt says what to do. This section holds what is specific to this project and
 wins over the skill's defaults. A session takes the role with `/orchestrate-a-run <plan>` and resumes
 with `/orchestrate-a-run resume`.
 
@@ -243,13 +243,13 @@ Core, in force even before the skill is loaded:
   is marked active and work is pending.
 - **Heartbeat.** One recurring cron job (about every 25 minutes) continues a stalled run from
   `.private/session-log.md`. `CronList` before creating one. It dies with the session; resume
-  recreates it.
+  recreates it. Status, "why idle" and the heartbeat all come from the skill's `orchestrated-run.py`.
 - **The orchestrator does not do the tasks.** Agents do, by role (survey on haiku, build on sonnet,
   design on opus, review on a fresh fable); this session briefs, reads reports and records.
 - **Push hold.** While `.private/push-hold` exists no agent pushes: it ends its turn saying it is
   held, and the orchestrator resumes it when the file is removed.
 - A run starts only in a session the spawn guard will not stop: one launched with
-  `CLAUDE_SUBAGENT_GUARD_BYPASS=1`, or one the user approved through the skill's setup question.
+  `CLAUDE_SUBAGENT_GUARD_BYPASS=1`, or one approved through setup (the user typed the command, or picked it).
 
 **Tasks and the ledger:** `.private/ledger.md`, one row per skill with its status (`queued · evidence ·
 design · build · test · review · ready · approved · landed`), taken most used first.
@@ -268,7 +268,8 @@ question of its own. The owner test in the skill's `project-section.md` applies.
 **Fresh-session tests** run headless on made-up projects only, never on a real repo or a real transcript,
 with the version under test loaded for that session alone. The run's cap on sessions is in its log.
 
-**Machine limits:** at most 4 agents and 4 test sessions at once.
+**Machine limits:** at most 4 agents and 4 test sessions at once. A command is stuck after `45` minutes, a
+silent agent after `20`.
 
 **Git:** `~/.claude` links into this checkout, so an edit here is live in every session. Changes are
 committed on a local branch in a worktree; nothing is merged to `main` or pushed before the proposal is

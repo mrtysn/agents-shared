@@ -23,6 +23,12 @@
 # Its reason asks for the draft to be repeated only if recording the lesson took tool calls, which collapse the draft
 # above them; with no lesson recorded the draft is still on screen and is not sent again.
 #
+# The same test of "the last reply held a draft" runs when the user types: "--prompt", called by
+# nudge-named-skills-and-stale-shells.sh with the UserPromptSubmit payload, prints one line asking that a correction be
+# recorded before the new draft is shown (recording takes tool calls, which collapse a draft shown before them). A turn
+# that carries that line is not asked again at its end. Provenance, 2026-12-29: of 5 lesson refusals since 12-19, 2 were
+# corrections and printed the draft twice, 3 were not and added a line for nothing.
+#
 # The buried-draft check runs whatever stop_hook_active says, since it exists to catch the end of a turn a Stop hook
 # continued. It fires when, since the user's last typed prompt, an assistant text held a message-shaped fenced block,
 # a "Stop hook feedback:" row followed it, a tool call sits between that draft and the turn's final text, and the final
@@ -36,9 +42,10 @@
 #
 # A fenced block is message-shaped when its first non-empty line opens like a message: a greeting (Hi, Hello,
 # Hey, Dear, Thanks, Merhaba, Selam, "<Name> selamlar"…) or an @-mention followed by words, and the line holds no
-# code punctuation (= ( { ; ). A second recognizer applies only when the session loaded the drafting skill (a Skill
+# code punctuation (= ( { or a closing ;), once links, addresses, code spans, spaced parentheses and commit-title
+# prefixes are taken out. A second recognizer applies only when the session loaded the drafting skill (a Skill
 # call whose skill name contains "draft-message" or "message-style", anywhere in the transcript): a block with no language tag (or text,
-# markdown, md) is a draft when it holds a line of 4+ words with none of = ( { ; && || " | " " --" $( and its first
+# markdown, md) is a draft when it holds a line of 4+ words with none of = ( { && || " | " " --" $( or a closing ; and its first
 # non-empty line does not start with / ~ $ "cd " "open " "git ". Any read failure lets the stop through. No network,
 # no model call.
 #
@@ -60,6 +67,11 @@
 HERE=${0:A:h}
 READER=${TRANSCRIPT_READER:-$HERE/../scripts/extract-session-text.py}
 BURIED_MARK="now sits above tool calls"
+# "--prompt": called by nudge-named-skills-and-stale-shells.sh when the user types, before the reply is written. Prints
+# one line when the last reply held a message draft, so a correction is recorded before the new draft is shown.
+NOTE_MARK="Your last reply held a message draft."
+MODE=stop
+[[ ${1:-} == --prompt ]] && MODE=prompt
 
 INPUT=$(cat)
 command -v jq >/dev/null 2>&1 || exit 0
@@ -69,11 +81,12 @@ TRANSCRIPT=$(print -rn -- "$INPUT" | jq -r '.transcript_path // empty' 2>/dev/nu
 
 # The transcript lags the turn's last reply; the payload carries it (see refuse-idle-end-of-turn.sh).
 FINAL=$(print -rn -- "$INPUT" | jq -r '.last_assistant_message // empty' 2>/dev/null)
-ROWS=$(python3 "$READER" "$TRANSCRIPT" --kinds user,assistant,calls --json --max-chars 0 2>/dev/null) || exit 0
+ROWS=$(python3 "$READER" "$TRANSCRIPT" --kinds user,assistant,calls,attachments --json --max-chars 0 2>/dev/null) || exit 0
 
 VERDICT=$(print -r -- "$ROWS" | python3 -I -c '
 import json, re, sys
 active, mark, final_msg = sys.argv[1] == "true", sys.argv[2], sys.argv[3]
+mode, note = sys.argv[4], sys.argv[5]
 rows = []
 for line in sys.stdin:
     line = line.strip()
@@ -93,9 +106,22 @@ skill = any(r.get("group") == "calls" and r.get("tool") == "Skill"
             and re.search("draft-message|message-style", str((r.get("input") or {}).get("skill", ""))) for r in rows)
 OPEN = re.compile(r"^(hi|hello|hey|dear|thanks|thank you|merhaba|selam|selamlar|good (morning|afternoon|evening))\b"
                   r"|^[^\W\d_]+ (selamlar|merhaba)\b|^@[^\W\d_][\w.]*[ ,]+[^\W\d_]", re.I)
-NOT_PROSE = re.compile(r"[=({;]|&&|\|\||\s\|\s|\s--|\$\(")
+NOT_PROSE = re.compile(r"[=({]|;\s*$|&&|\|\||\s\|\s|\s--|\$\(")
 SHELLISH = re.compile(r"^(/|~|\$|cd |open |git )")
 NOTHING_LEFT = re.compile(r"^[\s*_>#-]*nothing (else |more )?(is )?left\b", re.I)
+COMMIT = re.compile(r"^(\W*)(feat|fix|chore|refactor|docs|test|perf|build|ci|style|revert)(\([^()]*\))?!?:\s*")
+def plainwords(line):
+    """The line as chat prose: a markdown link, a bare address, a code span, a parenthesis after a space and a
+    commit-title prefix are not code. Same steps as plainwords in refuse-idle-end-of-turn.sh; change both."""
+    line = re.sub(r"\[([^\]\n]*)\]\([^()\s]*\)", r"\1", line)
+    line = re.sub(r"https?://[^\s)]+", "link", line)
+    line = re.sub(r"`[^`\n]*`", "code", line)
+    line = re.sub(r"(^|\s)\([^()\n]*\)", r"\1", line)
+    return COMMIT.sub(r"\1", line)
+def codelike(line):
+    return bool(NOT_PROSE.search(plainwords(line)))
+# A greeting line is chat already: only = ( { and a closing ; mark code there.
+GREETING_CODE = re.compile(r"[=({]|;\s*$")
 def blocks(text):
     """Closed fenced blocks as (tag, body lines), and whether the last non-empty line closes one.
     A Nothing left line after the last block, which refuse-idle-end-of-turn.sh asks for, keeps it closed."""
@@ -117,10 +143,10 @@ def is_draft(tag, body, skill):
     first = next((l.strip() for l in body if l.strip()), None)
     if first is None:
         return False
-    if OPEN.search(first) and not re.search(r"[=({;]", first):
+    if OPEN.search(first) and not GREETING_CODE.search(plainwords(first)):
         return True
     if skill and tag in ("", "text", "markdown", "md") and not SHELLISH.search(first):
-        return any(len(l.split()) >= 4 and not NOT_PROSE.search(l) for l in body)
+        return any(len(plainwords(l).split()) >= 4 and not codelike(l) for l in body)
     return False
 def norm(body):
     return " ".join("\n".join(body).split())
@@ -128,6 +154,12 @@ def drafts_in(text):
     return [norm(b) for t, b in blocks(text)[0] if is_draft(t, b, skill)]
 def drafted(text):
     return bool(drafts_in(text))
+if mode == "prompt":
+    # The prompt just typed may or may not be in the transcript yet; the reply before it is what counts.
+    said = [i for i, r in enumerate(rows) if r.get("group") == "assistant"]
+    calls = [i for i, r in enumerate(rows) if r.get("group") == "calls"]
+    since = max([c for c in calls if said and c < said[-1]] + [p for p in prompts if said and p < said[-1]], default=-1)
+    print("note" if skill and any(drafted(rows[i].get("text") or "") for i in said if i > since) else "pass"); sys.exit()
 last = prompts[-1]
 turn = list(enumerate(rows))[last + 1:]
 said = [(i, r.get("text") or "") for i, r in turn if r.get("group") == "assistant"]
@@ -178,6 +210,9 @@ def records(r):
         return bool(STORE.search(str(given.get("file_path", ""))))
     command = str(given.get("command", ""))
     return r.get("tool") == "Bash" and bool(STORE.search(command)) and bool(re.search(r"\bcommit\b", command))
+# The note shown with this prompt already asked for the record before the draft: nothing is asked again after it.
+if any(r.get("group") == "attachments" and note in (r.get("text") or "") for _, r in turn):
+    print("pass"); sys.exit()
 if any(records(r) for _, r in turn):
     print("pass"); sys.exit()
 before = prompts[-2]
@@ -186,7 +221,11 @@ now = drafts_in(said[-1][1]) if said else []
 earlier = {d for t in was for d in drafts_in(t)}
 # Drafts shown again word for word are no revision.
 print("lesson" if now and earlier and not all(d in earlier for d in now) else "pass")
-' "$ACTIVE" "$BURIED_MARK" "$FINAL" 2>/dev/null) || exit 0
+' "$ACTIVE" "$BURIED_MARK" "$FINAL" "$MODE" "$NOTE_MARK" 2>/dev/null) || exit 0
+if [[ $MODE == prompt ]]; then
+  [[ $VERDICT == note ]] && print -r -- "$NOTE_MARK If this prompt corrects it (its wording, an ask, a tag, the tone, what it reveals), record the correction first, where the message-style-* skill that covers this reader says corrections go, and commit it; then show the revised draft in a fenced block as the last text, with no tool call after it. If it corrects nothing, record nothing and do not mention it."
+  exit 0
+fi
 
 case $VERDICT in
   buried) REASON="A message draft you wrote earlier in this turn $BURIED_MARK, where the user's screen collapses it. Repeat every draft that has a tool call after it, in full, each in its own fenced block, in your final reply, with no tool call after them. If work the user approved is still open (an option they picked, a step you said comes next), first start it in the background or arm a ScheduleWakeup so it resumes, then write the final reply. Close with a Nothing left line after the drafts only when nothing else is open." ;;

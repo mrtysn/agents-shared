@@ -208,6 +208,10 @@ Dec 24 2026: a survey of the turns where sessions stopped for the owner's approv
 
 Dec 24 2026: the Stop hook's pick check, which since Dec 9 had judged every closing reply against the picks of the last three prompts, was replayed over its 105 refusals of two weeks. One had caught an undone pick, on the reply straight after the answer. 34 judged a transcript that lagged the reply, 42 asked again about a pick an earlier reply had reported, and 26 missed a pick reported in other words. The owner chose to judge only the reply straight after an answer, knowing that a pick forgotten over later turns, the Dec 9 case, is no longer refused; the duty to account for it stays in the rule.
 
+Dec 29 2026, from a review and test sessions: two sentences each claimed the end of a reply (the closing line and
+the steps), so the order is now the closing line, then only `Your steps:`. A test session offered a step of the
+user's as an option of a question, so the proceed question now says where such a step goes.
+
 ## The launch text until 2026-12-25
 
 The rule was shortened because every session loads it: a session started at about 106,000 tokens and the
@@ -299,3 +303,25 @@ a text-only turn through when the user asked to see content, unless the prompt s
 `hooks/refuse-requested-content-before-tool-call.sh` (PreToolUse) refuses, once, that content
 written ahead of a question, skill or agent call, and a copy-ready draft (a fenced block) written ahead of any tool call; it also refuses, once, the first Edit, Write or state-changing Bash call of a turn whose prompt asked to see content that is not delivered yet (a one-line announcement is not delivery; reads that gather the data are fine); on a choice question (`hooks/either-or-question-pattern.txt`) it refuses, once, an AskUserQuestion after the answer, and the Stop hook lets the answer end the turn as text; `hooks/end-turn-for-queued-slash-command.py`
 says when a slash command is queued and refuses the question or the skill call meanwhile.
+
+## A close checked against git, log only
+
+Dec 29 2026: `/closing-time` committed leftovers in 20 of 92 runs, so a closing line can be wrong about the one
+thing a script knows exactly. Matching the words of a reply against a list had failed before (see the pick check),
+so the new check refuses on exact facts only: an uncommitted file this session wrote, or a commit of its own not
+pushed, in the owner's repositories. It starts in log-only mode, since past git state cannot be replayed, and is
+switched on only if every logged case is right.
+
+## A single open part is asked as a plain question
+
+Dec 29 2026: with one unfinished part the proceed question was still a multiSelect of that part and "Stop here".
+It is now a plain question, "Do it" or "Leave it", and the hook does not count "Leave it" as a pick to account for.
+
+## The closing line says what is still open
+
+Dec 29 2026, counted over 44 days of this Mac's transcripts: of 212 typed `/outstanding` and `/ask-open-decisions`
+runs whose previous turn ended "Nothing left", 100 found something. Of 147 items listed in `/outstanding` runs, 2
+were uncommitted work and none a running process, so checking git could not fix it. The rule had defined "Nothing
+left" as nothing left of what the user asked for and told the agent to leave side findings out; the line then read as
+"the session is empty", and the command was typed to hear the rest. The line now names what is open, as a statement:
+`Done: <what>. Open: <items>.` `Nothing left:` is kept for a session with nothing open.

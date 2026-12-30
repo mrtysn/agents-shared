@@ -135,6 +135,29 @@ for p in "<pasted_content id=\"a\">they said walk me through it</pasted_content 
     out=$(hook_out "$p")
     case "$out" in *"walk-me-through skill"*) check "no walk line: $p" 0 ;; *) check "no walk line: $p" 1 ;; esac
 done
+# The draft line: in a session that loaded a drafting skill, a prompt after a reply that held a draft carries it, a
+# slash command too; a session without the skill does not.
+row() { jq -cn --arg t "$1" --argjson c "$2" '{parentUuid: null, isSidechain: false, uuid: "u",
+    timestamp: "2026-11-12T05:00:00.000Z", sessionId: "00000000-0000-4000-8000-000000000003", type: $t}
+    + (if $t == "user" then {origin: {kind: "human"}} else {} end) + {message: {role: $t, content: $c}}'; }
+typed_row=$(row user '[{"type":"text","text":"draft it"}]')
+skill_row=$(row assistant '[{"type":"tool_use","id":"s1","name":"Skill","input":{"skill":"draft-message-for-user"}}]')
+draft_row=$(row assistant "$(jq -cn --arg x $'```\nSounds good, Tuesday morning works better for me.\n```' '[{type: "text", text: $x}]')")
+printf '%s\n' "$typed_row" "$skill_row" "$draft_row" > "$WORK/drafted.jsonl"
+printf '%s\n' "$typed_row" "$draft_row" > "$WORK/no-skill.jsonl"
+draft_line() { # transcript prompt
+    jq -n --arg p "$2" --arg t "$1" '{session_id: "d", prompt: $p, transcript_path: $t}' \
+        | SESSION_SHELLS_LISTER="$WORK/lister-none" bash "$HOOK" | context | grep -q 'held a message draft'
+}
+for p in "softer" "/outstanding"; do
+    draft_line "$WORK/drafted.jsonl" "$p" && ok=1 || ok=0
+    check "draft line <- $p" "$ok"
+done
+draft_line "$WORK/no-skill.jsonl" "softer" && ok=0 || ok=1
+check "no draft line without a drafting skill" "$ok"
+draft_line "$WORK/drafted.jsonl" "<agent-message from=\"x\"> done </agent-message>" && ok=0 || ok=1
+check "no draft line on relayed text" "$ok"
+
 # A roster cache from before the mark existed (bare names) is not read.
 mkdir -p "$CLAUDE_CONFIG_DIR/nudge-named-skills"
 printf 'refocus\n' > "$CLAUDE_CONFIG_DIR/nudge-named-skills/roster.cache"
@@ -161,21 +184,22 @@ prime "$WORK/lister-shell" shells-c
 out=$(run "$WORK/lister-shell" shells-c "<agent-message from=\"x\"> done </agent-message>" | context)
 case "$out" in *"background shell"*) check "shells line on relayed text" 1 ;; *) check "shells line on relayed text" 0 ;; esac
 
-# A slow lister never delays a prompt: cold cache, and a stale cache that is used as it stands.
+# A slow lister never delays a prompt: cold cache, and a stale cache that is used as it stands. The bound is far above
+# the hook's own run and far below the lister's sleep: at 3 s against 5 s both checks failed on a loaded machine.
 cat > "$WORK/lister-slow" <<'STUB'
 #!/bin/bash
-sleep 5
+sleep 30
 echo "bash 4242 elapsed 90m: sleep 9999"
 STUB
 chmod +x "$WORK/lister-slow"
 start=$(date +%s)
 run "$WORK/lister-slow" slow-cold "hello there how are you doing today" >/dev/null
-[ $(( $(date +%s) - start )) -lt 3 ] && check "cold cache does not wait on the lister" 1 || check "cold cache does not wait on the lister" 0
+[ $(( $(date +%s) - start )) -lt 20 ] && check "cold cache does not wait on the lister" 1 || check "cold cache does not wait on the lister" 0
 printf '%s' "This session has 2 background shell(s) running over 60 minutes (first: old). Check." > "$TMPDIR/session-shells-warn-slow-stale"
 touch -t 202001010000 "$TMPDIR/session-shells-warn-slow-stale"
 start=$(date +%s)
 out=$(run "$WORK/lister-slow" slow-stale "hello there how are you doing today" | context)
-[ $(( $(date +%s) - start )) -lt 3 ] && check "stale cache does not wait on the lister" 1 || check "stale cache does not wait on the lister" 0
+[ $(( $(date +%s) - start )) -lt 20 ] && check "stale cache does not wait on the lister" 1 || check "stale cache does not wait on the lister" 0
 case "$out" in *"2 background shell(s)"*) check "stale cache is still used" 1 ;; *) check "stale cache is still used" 0 ;; esac
 out=$(run "$WORK/lister-none" shells-d "hello there how are you doing today" | context)
 [ -z "$out" ] && check "no shells, no skill, no output" 1 || check "no shells, no skill, no output" 0

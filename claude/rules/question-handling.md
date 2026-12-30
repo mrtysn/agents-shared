@@ -10,7 +10,7 @@
 - If uncertain whether something is a question or a request, treat it as a question.
 - A question about a draft ("why did you write X", "where did you get that") is answered; the draft is not re-issued.
 - **Answering is not stopping.** When the answer points at work (a follow-up it suggests, a build it
-  implies, items still open), end with AskUserQuestion offering that work, recommended first, per
+  implies, an unfinished part of the request), end with AskUserQuestion offering that work, recommended first, per
   [end every turn with a next step](end-every-turn-with-a-next-step.md). The offer authorizes nothing until picked.
 
 Questions are requests for information. Treating them as implicit action requests

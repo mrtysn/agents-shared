@@ -27,6 +27,9 @@
 #    leads a decision, in docs/size-subagents-to-the-task.md. It lands before the brief is written, which a
 #    PreToolUse note on the Agent call cannot.
 #
+# 5. In a session that loaded a drafting skill, a typed prompt that follows a reply holding a message draft gets the
+#    line note-lesson-on-revised-draft.sh --prompt prints: record a correction before showing the new draft.
+#
 # Both lines were part of the system-one prompt hook until 2026-10-15 and never used its model. They leave
 # in one additionalContext, newline-joined, skill line first. Never blocks; fails open and silent on any
 # missing directory or tool. The roster is cached for 10 minutes in $CLAUDE_CONFIG_DIR/nudge-named-skills/.
@@ -95,6 +98,10 @@ fi
 
 emit() { # skill line (may be empty); adds the shells line
     local out="$1"
+    if [ -n "${DRAFT_LINE:-}" ]; then
+        out="$DRAFT_LINE${out:+
+$out}"
+    fi
     if [ -n "${WALK_LINE:-}" ]; then
         out="$WALK_LINE${out:+
 $out}"
@@ -119,6 +126,13 @@ while IFS= read -r marker; do
         *"$marker"*) emit "" ;;
     esac
 done <<<"$SKIP_MARKERS"
+# --- the last reply held a message draft: a correction is recorded before the next one is shown ---
+# The transcript is read only in a session that loaded a drafting skill (a grep over the raw file, then one read).
+DRAFT_LINE=""
+TRANSCRIPT=$(printf '%s' "$INPUT" | jq -r '.transcript_path // empty' 2>/dev/null)
+if [ -r "$TRANSCRIPT" ] && grep -qE '"skill": ?"[^"]*(draft-message|message-style)' "$TRANSCRIPT" 2>/dev/null; then
+    DRAFT_LINE=$(printf '%s' "$INPUT" | "$HERE/note-lesson-on-revised-draft.sh" --prompt 2>/dev/null)
+fi
 case "$PROMPT" in
     /*) emit "" ;;
 esac

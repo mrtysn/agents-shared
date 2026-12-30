@@ -42,6 +42,9 @@
 # call alone, so it waits for nothing. To measure adoption, rerun the count over questions asked in sessions
 # started after 2026-11-12 (extract-session-text.py --all --kinds calls --json --grep AskUserQuestion) and
 # compare the share of long texts with no blank line against that 51%.
+# It also nudges when a question holds more than the choice needs: a text over 110 words, more than four codes
+# (#123, ABC-123, a path, a backticked name), or a preview, which some clients reject (2026-12-29: half of typed
+# answers, themselves 37 to 39% of all, asked what the question meant or for a second opinion).
 #
 # A fifth trigger refuses, once, a choice between things the user has to see: a question with two or more
 # options that asks "which …?" or "what should … be / look like?", while a picture or page file (html, png,
@@ -57,7 +60,14 @@ INPUT=$(cat)
 # A nudge that never blocks: when the hook ends with exit 0 and the question breaks the layout, the agent
 # gets a note (PreToolUse additionalContext) with the template. Read from the call alone, no transcript.
 LAYOUT=$(printf '%s' "$INPUT" | jq -r '
+  def codes: ([ scan("`[^`\n]+`") ] | length)
+    + ([ gsub("`[^`\n]+`"; " ")
+         | scan("#[0-9]+|\\b[A-Z]{2,}-[0-9]+\\b|(?<![\\w./])(?:~|\\.{1,2})?/[\\w.-]+(?:/[\\w.-]+)*|\\b[\\w.-]+(?:/[\\w.-]+)*/[\\w-]+\\.[A-Za-z0-9]{1,5}\\b") ]
+       | length);
   [ .tool_input.questions[]? |
+    (if ([ (.question // "") | splits("\\s+") | select(. != "") ] | length) > 110 then "words" else empty end),
+    (if ((.question // "") | codes) > 4 then "codes" else empty end),
+    (if has("preview") or any(.options[]?; has("preview")) then "preview" else empty end),
     (if ((.question // "") | length) > 300 and (((.question // "") | test("\n[ \t]*\n")) | not) then "paragraph" else empty end),
     (if any(.options[]?; ((.description // "") | test("[\r\n]"))) then "break" else empty end),
     (if any(.options[]?; ((.description // "") | length) > 240) then "long" else empty end)
@@ -67,7 +77,11 @@ emit_layout_nudge() {
     case ",$LAYOUT," in *,paragraph,*) msg="$msg a question text over 300 characters is one paragraph and renders as one bold block." ;; esac
     case ",$LAYOUT," in *,break,*) msg="$msg a line break inside an option description renders as a replacement character." ;; esac
     case ",$LAYOUT," in *,long,*) msg="$msg an option description over 240 characters crowds the options." ;; esac
-    msg="$msg Next time: the topic on line 1, a blank line, one fact per line (numbered when they are items), a blank line, the question alone on the last line; describe each item once, in its option or in a fact line; keep each option description to one line."
+    case ",$LAYOUT," in *,words,*) msg="$msg a question text is over 110 words." ;; esac
+    case ",$LAYOUT," in *,codes,*) msg="$msg a question text holds more than four codes (a number, an ID, a path or a backticked name)." ;; esac
+    case ",$LAYOUT," in *,preview,*) msg="$msg the call carries preview, which some clients reject." ;; esac
+    case ",$LAYOUT," in *,words,*|*,codes,*|*,preview,*) msg="$msg Keep what would change the pick: what it is in plain words, at most three facts, what happens if it is left alone, then the question." ;; esac
+    case ",$LAYOUT," in *,paragraph,*|*,break,*|*,long,*) msg="$msg Next time: the topic on line 1, a blank line, one fact per line (numbered when they are items), a blank line, the question alone on the last line; describe each item once, in its option or in a fact line; keep each option description to one line." ;; esac
     jq -cn --arg c "$msg" '{hookSpecificOutput: {hookEventName: "PreToolUse", additionalContext: $c}}'
 }
 trap 'rc=$?; [ "$rc" -eq 0 ] && [ -n "$LAYOUT" ] && emit_layout_nudge' EXIT

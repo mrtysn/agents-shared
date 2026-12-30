@@ -140,6 +140,32 @@ check "draft, feedback, a tool call, final text without it"     block true  "$(p
 check "draft as the last block after feedback, no call"         pass  true  "$(prompt 'draft it')" "$(say $ALEX)" "$(feedback $OFFER)" "$(say $ALEX)"
 check "draft repeated after the last call, then a note"         pass  true  "$(prompt 'draft it')" "$(say $ALEX)" "$(feedback $OFFER)" "$(call t1 Bash)" "$(say $ALEX)" "$(say 'That is the reply.')"
 
+# A linked draft is a draft, a turn that carried the prompt note is not asked again, and "--prompt" prints the note
+# only after a reply that held a draft, in a session with a drafting skill.
+LINKED=$'```\n[the invite fix](https://example.com/pull/12) is ready, could you take a look\n```'
+LINKED2=$'```\n[the invite fix](https://example.com/pull/12) is ready for a look when you have time\n```'
+NOTE=$(jq -cn '{type: "attachment", uuid: "h", timestamp: "2026-11-12T05:00:01.000Z", sessionId: "00000000-0000-4000-8000-000000000003", attachment: {type: "hook_additional_context", hookEvent: "UserPromptSubmit", content: ["Your last reply held a message draft. If this prompt corrects it, record it first."]}}')
+check "linked draft revised, no note shown"              block false "$(prompt 'draft it')" "$(skillcall)" "$(say $LINKED)" "$(prompt 'softer')" "$(say $LINKED2)"
+check "linked draft revised after the note was shown"    pass  false "$(prompt 'draft it')" "$(skillcall)" "$(say $LINKED)" "$(prompt 'softer')" "$NOTE" "$(say $LINKED2)"
+prompt_mode() {  # name want(note|none) transcript-lines...
+  local name=$1 want=$2 got=none t=$work/$total.jsonl; shift 2
+  print -rl -- "$@" > $t; total=$(( total + 1 ))
+  [[ $(jq -cn --arg p $t '{transcript_path: $p, prompt: "softer"}' | $HOOK --prompt) == "Your last reply held a message draft."* ]] && got=note
+  if [[ $got == $want ]]; then (( verbose )) && print "ok    $name"; else fail=$(( fail + 1 )); print "FAIL  $name: want $want got $got"; fi
+}
+prompt_mode "prompt after a draft"                       note "$(prompt 'draft it')" "$(skillcall)" "$(say $LINKED)"
+prompt_mode "prompt after a draft, prompt already saved" note "$(prompt 'draft it')" "$(skillcall)" "$(say $LINKED)" "$(prompt 'softer')"
+prompt_mode "prompt after a reply with no draft"         none "$(prompt 'draft it')" "$(skillcall)" "$(say $LINKED)" "$(prompt 'file it')" "$(say 'Filed.')"
+prompt_mode "a draft with no drafting skill loaded"      none "$(prompt 'draft it')" "$(say $EMAIL)"
+
+DASH=$'```\nHi Dana -- the fix is in\n```'
+DASH2=$'```\nHi Dana -- the fix landed\n```'
+PAREN=$'```\nthe invite fix is ready for a look (https://example.com/pull/12)\n```'
+PAREN2=$'```\nthe invite fix can be looked at now (https://example.com/pull/12)\n```'
+check "greeting draft with a double dash revised"        block false "$(prompt 'draft it')" "$(say $DASH)" "$(prompt 'softer')" "$(say $DASH2)"
+check "greeting draft with a double dash buried"         block true  "$(prompt 'draft it')" "$(say $DASH)" "$(feedback $OFFER)" "$(call t1 Bash)" "$(say 'Filed.')"
+check "draft with a link in parentheses revised"         block false "$(prompt 'draft it')" "$(skillcall)" "$(say $PAREN)" "$(prompt 'softer')" "$(say $PAREN2)"
+
 (( verbose || fail )) && print
 print "$(( total - fail ))/$total passed"
 (( fail == 0 ))

@@ -193,10 +193,36 @@
       ]
     },
     {
+      "name": "review model pick tests",
+      "run": [
+        "scripts/tests/test-pick-review-model.zsh"
+      ]
+    },
+    {
+      "name": "session facts tests",
+      "run": [
+        "python3",
+        "scripts/tests/test_collect_session_facts.py"
+      ]
+    },
+    {
+      "name": "orchestrated run script tests",
+      "run": [
+        "python3",
+        "scripts/tests/test_orchestrated_run.py"
+      ]
+    },
+    {
       "name": "record-unfixed-trip tests",
       "run": [
         "python3",
         "scripts/tests/test_record_unfixed_trip.py"
+      ]
+    },
+    {
+      "name": "rule failure survey tests",
+      "run": [
+        "scripts/tests/test-rule-failure-survey.zsh"
       ]
     },
     {

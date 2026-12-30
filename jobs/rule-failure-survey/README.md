@@ -13,7 +13,8 @@ less well, and notifies when a count rose against the count from 7 or more days 
 
 It also announces, every morning there are any, the trips agents recorded and did not fix
 (`scripts/record-unfixed-trip counts`): how many are open, met more than once, and back after a fix.
-`/fix-it-at-its-source list` works through them.
+`/fix-it-at-its-source list` works through them. Before counting them it runs `record-unfixed-trip recheck`, which
+reads the last 45 days of typed prompts against the watch of each recent fix; a match is announced as "may be back".
 
 Each run appends one JSON row per day (`date`, `parsers`, `commits`, `invisible`, `signals`, `trips`) to
 `${XDG_STATE_HOME:-~/.local/state}/rule-failure-survey/history.jsonl` and replaces that day's row on

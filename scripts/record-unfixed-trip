@@ -1,18 +1,25 @@
 #!/usr/bin/env python3
-# DESC: Keep the local list of trips agents met and did not fix: record, count again, list, close
+# DESC: Keep the local list of trips agents met: record, count again, list, close, and watch a fix for a return
 """
 record-unfixed-trip: the list behind claude/rules/fix-what-tripped-you-at-its-source.md.
 
 A trip is what slowed an agent down: a wrong refusal, a flaky check, a stale doc. One fixed
-during the task is never recorded. /fix-it-at-its-source list works through the open ones,
-and jobs/rule-failure-survey counts them each morning.
+during the task is recorded only to watch it for a return (`record --fixed`).
+/fix-it-at-its-source list works through the open ones, and jobs/rule-failure-survey counts them
+each morning.
+
+A fixed trip can hold a watch: regexes for what the user would type if it came back. `recheck`,
+which the survey runs first, reads the prompts typed since the fix against it and notes each match
+as "maybe back": the session and time, never the text. A match is a candidate, not a verdict:
+`again` confirms it and `not-it` clears it.
 
 The list is one append-only file on this machine, in no repo:
 ${XDG_STATE_HOME:-~/.local/state}/agents-shared/unfixed-trips.jsonl ($UNFIXED_TRIPS_FILE
-replaces it, for the tests). Each line is an event (record, again, close); a trip's state is
-what its events add up to. Writes take a lock, so sessions can record at the same time.
+replaces it, for the tests). Each line is an event (record, again, close, maybe, not-it); a
+trip's state is what its events add up to. Writes take a lock, so sessions can record at the same time.
 
-Exit status: 0 done, 2 wrong use, 3 not recorded because the same file already has a trip.
+Exit status: 0 done, 1 the list or the typed prompts cannot be read, 2 wrong use, 3 not recorded because
+the same file already has a trip.
 """
 
 import argparse
@@ -20,9 +27,14 @@ import datetime
 import fcntl
 import json
 import os
+import re
+import subprocess
 import sys
 
 CLOSED = ("fixed", "dropped")
+WATCH_DAYS = 45
+# Matches shown per trip by `list`; --json holds them all.
+SHOWN = 5
 
 
 def list_file():
@@ -48,7 +60,8 @@ def trips_from(handle):
             event = json.loads(line)
             kind, key = event["event"], event["id"]
             if kind == "record":
-                trips[key] = dict(event, state="open", count=1, last=event["at"], after_fix=0)
+                trips[key] = dict(event, state="open", count=1, last=event["at"], after_fix=0,
+                                  watch=[], maybe=[], seen=[])
                 continue
             trip = trips[key]
             if kind == "again":
@@ -57,9 +70,20 @@ def trips_from(handle):
                 if trip["state"] == "fixed":
                     trip["after_fix"] += 1
                 trip["state"] = "open"
+                trip["maybe"] = []
             elif kind == "close":
                 trip["state"] = event["state"]
                 trip["closed_by"] = event["reason"]
+                trip["closed_at"] = event["at"]
+                trip["closed_in"] = event.get("session")
+                trip["watch"] = event.get("watch") or trip["watch"]
+                trip["maybe"] = []
+            elif kind == "maybe":
+                match = {"session": event["session"], "time": event["time"]}
+                trip["seen"].append(match)
+                trip["maybe"].append(match)
+            elif kind == "not-it":
+                trip["maybe"] = []
         except (ValueError, KeyError, TypeError) as error:
             die("line %d of %s is not a trip event (%s: %s)" % (number, list_file(), type(error).__name__, error), 1)
     return trips
@@ -81,7 +105,18 @@ def show(trip):
         lines.append("  closed by:  " + trip["closed_by"])
     if trip.get("session"):
         lines.append("  session:    " + trip["session"])
+    if trip["maybe"]:
+        matches = ["%s %s UTC" % (m["session"], m["time"][:19]) for m in trip["maybe"][:SHOWN]]
+        if len(trip["maybe"]) > SHOWN:
+            matches.append("%d more" % (len(trip["maybe"]) - SHOWN))
+        lines.insert(1, "  maybe back: %d prompt%s since the fix, %s" % (
+            len(trip["maybe"]), "" if len(trip["maybe"]) == 1 else "s", "; ".join(matches)))
     return "\n".join(lines)
+
+
+def maybe_back(trips):
+    """Fixed trips with a watch match nobody has judged yet."""
+    return [t for t in trips.values() if t["maybe"]]
 
 
 def open_trips(trips):
@@ -90,10 +125,68 @@ def open_trips(trips):
     return sorted(rows, key=lambda t: (-t["after_fix"], -t["count"], int(t["id"])))
 
 
+def checked_watch(args):
+    """The watch patterns of a record or close call, or none; the call ends here when they cannot work."""
+    if not args.watch_for:
+        if args.sample is not None:
+            die("--sample tests a --watch-for pattern; give both or neither")
+        return []
+    if args.fixed is None:
+        die("--watch-for watches a fix for a return; it needs --fixed")
+    if not (args.sample or "").strip():
+        die("--watch-for needs --sample, the user's own correction, to test the pattern against (not stored)")
+    for pattern in args.watch_for:
+        try:
+            compiled = re.compile(pattern, re.I)
+        except re.error as error:
+            die("--watch-for %r is not a regular expression (%s)" % (pattern, error))
+        if compiled.search(""):
+            die("--watch-for %r matches the empty string, so it would match every prompt" % pattern)
+    if not any(re.search(pattern, args.sample, re.I) for pattern in args.watch_for):
+        die("no --watch-for pattern matches --sample; widen the pattern, then repeat the call")
+    return args.watch_for
+
+
+def moment(stamp):
+    return datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+
+
+def watched(trips, days):
+    """Fixed trips that hold a watch and were fixed at most `days` days ago."""
+    cutoff = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=days)
+    return [t for t in trips.values() if t["state"] == "fixed" and t["watch"] and moment(t["closed_at"]) >= cutoff]
+
+
+def typed_prompts(days):
+    """Every prompt typed in the last `days` days, read once by the shared finder."""
+    finder = os.path.join(os.path.dirname(os.path.realpath(__file__)), "find-repeated-user-prompts.py")
+    result = subprocess.run([sys.executable, finder, "--days", str(days), "--pattern", ".", "--json"],
+                            capture_output=True, text=True)
+    if result.returncode != 0:
+        die("recheck could not read the prompts: %s" % (result.stderr.strip() or "exit %d" % result.returncode), 1)
+    return json.loads(result.stdout)
+
+
+def new_matches(trip, prompts):
+    """Prompts that match the trip's watch, typed after the fix, outside the fixing session, not noted before."""
+    patterns = [re.compile(p, re.I) for p in trip["watch"]]
+    fixed_at = moment(trip["closed_at"])
+    noted = {(m["session"], m["time"]) for m in trip["seen"]}
+    out = []
+    for prompt in prompts:
+        key = (prompt["session"], prompt["time"])
+        if key in noted or (trip["closed_in"] and prompt["session"] == trip["closed_in"]):
+            continue
+        if moment(prompt["time"]) > fixed_at and any(p.search(prompt["text"]) for p in patterns):
+            noted.add(key)
+            out.append({"session": prompt["session"], "time": prompt["time"]})
+    return out
+
+
 def parse(argv):
     parser = argparse.ArgumentParser(
         prog="record-unfixed-trip",
-        description="Keep the local list of trips agents met and did not fix.",
+        description="Keep the local list of trips agents met.",
         epilog="Put no secret, token or message text in a trip: name the file or session instead.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
@@ -104,6 +197,7 @@ def parse(argv):
     add.add_argument("--fix-in", required=True, help="the file that owns the fix, as <repo>/<path>")
     add.add_argument("--looked", help="what was already looked at")
     add.add_argument("--new", action="store_true", help="record it although the same file already has a trip")
+    add.add_argument("--fixed", metavar="COMMIT", help="it is fixed already: record it and close it with this commit")
     again = sub.add_parser("again", help="count a trip met again; one closed as fixed opens again")
     again.add_argument("id")
     close = sub.add_parser("close", help="close a trip")
@@ -111,10 +205,19 @@ def parse(argv):
     how = close.add_mutually_exclusive_group(required=True)
     how.add_argument("--fixed", metavar="COMMIT", help="the commit or line that fixed it")
     how.add_argument("--dropped", metavar="REASON", help="why it will not be fixed")
-    ls = sub.add_parser("list", help="print the open trips, worst first")
+    for command in (add, close):
+        command.add_argument("--watch-for", action="append", metavar="REGEX",
+                             help="what the user would type if it came back (repeatable, case ignored); needs --fixed")
+        command.add_argument("--sample", metavar="TEXT", help="the correction --watch-for must match; not stored")
+    recheck = sub.add_parser("recheck", help="read the prompts typed since each recent fix against its watch")
+    recheck.add_argument("--days", type=int, default=WATCH_DAYS, help="how long a fix is watched (default %(default)s)")
+    recheck.add_argument("--json", action="store_true", help="the new matches as JSON")
+    clear = sub.add_parser("not-it", help="clear a trip's 'maybe back' matches: they were something else")
+    clear.add_argument("id")
+    ls = sub.add_parser("list", help="print the trips that may be back, then the open ones, worst first")
     ls.add_argument("--all", action="store_true", help="closed ones too")
     ls.add_argument("--json", action="store_true")
-    sub.add_parser("counts", help="print open, repeated and after_fix as JSON")
+    sub.add_parser("counts", help="print open, repeated, after_fix and maybe as JSON")
     return parser.parse_args(argv)
 
 
@@ -138,7 +241,15 @@ def main(argv):
                 die("no trip #%s; `record-unfixed-trip list --all` prints them" % key)
             return trips[key]
 
+        def close_fixed(key, reason, watch):
+            write(event="close", id=key, state="fixed", reason=reason, watch=watch or None,
+                  session=os.environ.get("CLAUDE_CODE_SESSION_ID"))
+
         if args.command == "record":
+            watch = checked_watch(args)
+            fixed = None if args.fixed is None else args.fixed.strip()
+            if fixed == "":
+                die("--fixed needs its commit")
             values = {k: " ".join(getattr(args, k).split()) for k in ("what", "reproduce", "cost", "fix_in")}
             for name, value in values.items():
                 if not value:
@@ -146,19 +257,25 @@ def main(argv):
             same = [t for t in trips.values() if t["fix_in"] == values["fix_in"] and t["state"] != "dropped"]
             if same and not args.new:
                 print("Not recorded: %s already has the trips below. The same one: "
-                      "`record-unfixed-trip again <id>`. A different one: repeat the call with --new.\n" % values["fix_in"],
+                      "`record-unfixed-trip again <id>` (fixed already: then `close <id> --fixed <commit>`). "
+                      "A different one: repeat the call with --new.\n" % values["fix_in"],
                       file=sys.stderr)
                 print("\n\n".join(show(t) for t in same), file=sys.stderr)
                 return 3
             key = str(max([int(k) for k in trips] or [0]) + 1)
             write(event="record", id=key, looked=args.looked, session=os.environ.get("CLAUDE_CODE_SESSION_ID"), **values)
-            print("recorded #" + key)
+            if fixed is None:
+                print("recorded #" + key)
+            else:
+                close_fixed(key, fixed, watch)
+                print("recorded #%s, closed as fixed%s" % (key, ", watched for %d days" % WATCH_DAYS if watch else ""))
         elif args.command == "again":
             trip = named(args.id)
             write(event="again", id=trip["id"], session=os.environ.get("CLAUDE_CODE_SESSION_ID"))
             print("#%s met %d times%s" % (trip["id"], trip["count"] + 1,
                                           "; it was closed as fixed and is open again" if trip["state"] == "fixed" else ""))
         elif args.command == "close":
+            watch = checked_watch(args)
             trip = named(args.id)
             if trip["state"] in CLOSED:
                 die("#%s is already closed (%s: %s)" % (trip["id"], trip["state"], trip["closed_by"]))
@@ -166,12 +283,41 @@ def main(argv):
             reason = (args.fixed if state == "fixed" else args.dropped).strip()
             if not reason:
                 die("--%s needs its commit or reason" % state)
-            write(event="close", id=trip["id"], state=state, reason=reason)
+            if state == "fixed":
+                close_fixed(trip["id"], reason, watch)
+            else:
+                write(event="close", id=trip["id"], state=state, reason=reason)
             print("#%s closed as %s" % (trip["id"], state))
+        elif args.command == "not-it":
+            trip = named(args.id)
+            if not trip["maybe"]:
+                die("#%s has no 'maybe back' match to clear" % trip["id"])
+            write(event="not-it", id=trip["id"], session=os.environ.get("CLAUDE_CODE_SESSION_ID"))
+            print("#%s cleared" % trip["id"])
+        elif args.command == "recheck":
+            found = []
+            if watched(trips, args.days):
+                # reading the transcripts takes seconds: other sessions may write meanwhile
+                fcntl.flock(handle, fcntl.LOCK_UN)
+                prompts = typed_prompts(args.days)
+                fcntl.flock(handle, fcntl.LOCK_EX)
+                handle.seek(0)
+                trips = trips_from(handle)
+                for trip in watched(trips, args.days):
+                    for match in new_matches(trip, prompts):
+                        write(event="maybe", id=trip["id"], **match)
+                        found.append(dict(match, id=trip["id"]))
+            if args.json:
+                print(json.dumps(found, indent=2))
+            else:
+                print("recheck: %d watched fix%s, %d new prompt%s to judge" % (
+                    len(watched(trips, args.days)), "" if len(watched(trips, args.days)) == 1 else "es",
+                    len(found), "" if len(found) == 1 else "s"))
         elif args.command == "list":
-            rows = open_trips(trips)
+            back = maybe_back(trips)
+            rows = back + [t for t in open_trips(trips) if t not in back]
             if args.all:
-                rows += [t for t in trips.values() if t["state"] != "open"]
+                rows += [t for t in trips.values() if t["state"] != "open" and t not in back]
             if args.json:
                 print(json.dumps(rows, ensure_ascii=False, indent=2))
             else:
@@ -179,7 +325,7 @@ def main(argv):
         else:
             rows = open_trips(trips)
             print(json.dumps({"open": len(rows), "repeated": sum(t["count"] > 1 for t in rows),
-                              "after_fix": sum(t["after_fix"] > 0 for t in rows)}))
+                              "after_fix": sum(t["after_fix"] > 0 for t in rows), "maybe": len(maybe_back(trips))}))
     return 0
 
 

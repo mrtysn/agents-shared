@@ -4,7 +4,7 @@ set -euo pipefail
 
 usage() {
   cat <<'USAGE'
-usage: list-session-background-shells.sh --session ID [--older-than MINUTES]
+usage: list-session-background-shells.sh --session ID [--older-than MINUTES] [--full]
 
 Prints the live background shells of the Claude Code session ID, one block each:
   PID  ELAPSED  COMMAND (trimmed to about 100 chars)
@@ -36,15 +36,18 @@ so a child that redirected its own output and lost its shell is not found.
 
   --session ID          session id to match (required)
   --older-than MINUTES  only shells running at least this long (orphans always print)
+  --full                whole commands, not their first 100 characters
 USAGE
 }
 
 session=""
 older=0
+width=100   # the last character of a command printed; -1 is the whole command
 while (( $# )); do
   case "$1" in
     --session) session="${2:-}"; shift 2 ;;
     --older-than) older="${2:-}"; shift 2 ;;
+    --full) width=-1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) print -u2 "unknown argument: $1"; usage >&2; exit 2 ;;
   esac
@@ -128,10 +131,10 @@ print_block() {  # $1 pid, $2 label ("" or "orphan")
   local pid=$1 label=${2:-} c cmd
   cmd=${cmdof[$pid]//$'\n'/ }
   local tag=""; [[ -n $label ]] && tag="$label "
-  print -r -- "${tag}${pid}  ${et[$pid]}  ${cmd[1,100]}${listen[$pid]:+  LISTEN ${listen[$pid]% }}"
+  print -r -- "${tag}${pid}  ${et[$pid]}  ${cmd[1,width]}${listen[$pid]:+  LISTEN ${listen[$pid]% }}"
   for c in $(descendants $pid); do
     cmd=${cmdof[$c]//$'\n'/ }
-    print -r -- "    ${c}  ${et[$c]}  ${cmd[1,100]}${listen[$c]:+  LISTEN ${listen[$c]% }}"
+    print -r -- "    ${c}  ${et[$c]}  ${cmd[1,width]}${listen[$c]:+  LISTEN ${listen[$c]% }}"
   done
 }
 
@@ -147,13 +150,15 @@ done
 typeset -A seen
 if (( ${#candidates} )); then
   pids=${(j:,:)candidates}
-  owned=$(lsof -a -p "$pids" -d 1 -Fpn 2>/dev/null | awk -v s="${(j: :)sessions}" '
+  # lsof exits 1 when any listed pid has ended since the process snapshot, with the rest still printed; under
+  # pipefail that would end the script.
+  owned=$( { lsof -a -p "$pids" -d 1 -Fpn 2>/dev/null || true; } | awk -v s="${(j: :)sessions}" '
     BEGIN { n = split(s, ids, " ") }
     /^p/ { p=substr($0,2) }
     /^n/ { for (i = 1; i <= n; i++) if (index($0, "/" ids[i] "/tasks/")) { print p; break } }')
   # A Monitor's shell writes to a pipe, not a task file: it carries no session id,
   # so it is attributed through the claude process this script runs under.
-  piped=$(lsof -a -p "$pids" -d 1 -Fpft 2>/dev/null | awk '
+  piped=$( { lsof -a -p "$pids" -d 1 -Fpft 2>/dev/null || true; } | awk '
     /^p/ { p=substr($0,2) } /^t(PIPE|unix)$/ { print p }')
   mypid=$$
   myclaude=0

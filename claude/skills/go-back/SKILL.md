@@ -62,7 +62,7 @@ Inspect `$ARGUMENTS`:
 
 - **Multiple candidate targets in default mode** — pick the earliest. Maximum cleanup.
 - **Drift confined to a single Claude response with no upstream contamination** — the rewind target is still the user message that prompted that response. Append a directive that pre-empts the bad response.
-- **The user's last message is a `/be-literal` (or similar) correction** — the rewind target is two messages back: the user message that preceded Claude's bad response, not the correction itself.
+- **The user's last message asks the same question again because the reply missed it** — the rewind target is two messages back: the user message that preceded Claude's bad response, not the correction itself.
 - **Pasted content contains triple-quoted or fenced blocks** — preserve them exactly; do not reformat or re-indent.
 - **`$ARGUMENTS` in user-chosen mode matches no message** — say so in one line and stop. Do not fall back to default mode silently.
 

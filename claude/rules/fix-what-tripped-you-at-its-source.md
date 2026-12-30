@@ -24,7 +24,7 @@ The mechanism of a fix (rule, trigger row, hook, skill, script, mod) is chosen f
 `docs/on-demand/choose-the-fix-for-a-pattern.md` in agents-shared, which shows itself
 the first time a session writes one. When the user says "fix it at its source" or
 "fix your rule" about an agent's own behaviour, run `/pattern-discovery-agent-fix`:
-it finds why existing coverage did not hold, and writes the fix once the user agrees.
+it finds why existing coverage did not hold, writes the fix once the user agrees, and leaves a watch for its return.
 
 ## How far to go
 

@@ -29,7 +29,8 @@ The argument is `list`: go to *Working through the list*. Otherwise:
    lines in a visible reply, then written once the user agrees. A rule says what to do; it
    does not list what is fine or narrate the incident. A code guard or error message is
    made directly.
-5. Run the repo's tests, commit with a pathspec as one atomic commit, and push.
+5. Run the repo's tests, commit with a pathspec as one atomic commit, and push, and record the later check as
+   `/pattern-discovery-agent-fix` step 5 says.
 6. Report one line: what tripped, what now prevents it.
 
 ## Working through the list
@@ -37,6 +38,9 @@ The argument is `list`: go to *Working through the list*. Otherwise:
 `record-unfixed-trip list` prints the open trips, worst first: those that came back after a fix, then the
 most repeated.
 
+0. **Judge each "maybe back" first.** Read the prompt at its session and time with `extract-session-text.py --around`.
+   The same failure in any form: `record-unfixed-trip again <id>`, and its fix is now mechanical. Not it:
+   `record-unfixed-trip not-it <id>`.
 1. **Reproduce each one** with its own steps. It no longer happens: find the commit that fixed it and
    `record-unfixed-trip close <id> --fixed <commit>`. It does not reproduce and no commit explains it: leave it open
    and say so.

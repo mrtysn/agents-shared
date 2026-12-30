@@ -1,41 +1,18 @@
 ---
-description: Stage your changes, draft a commit message, commit, and push.
+description: Commit and push this session's finished work now, in any repo. An argument narrows what goes in ("only the API files") or says otherwise ("no push").
+argument-hint: [what to include, or "no push"]
 allowed-tools: Bash, Read
 ---
 
-Stage the appropriate changes, draft a commit message, then commit and push.
-Run `git status` and `git diff` first to see everything.
+Commit this session's finished work now, the way the commit-atomically-as-you-build rule says: only files or hunks you
+changed, committed by pathspec so nothing another session staged goes along, one commit per logical change, one short
+lowercase clause starting with a verb.
 
-The user's instruction for this invocation (may be empty):
+The user's words for this run, which win over the rule: $ARGUMENTS
 
-> $ARGUMENTS
+- Typing this is the user's word to commit and push, also in a repo that is not theirs. There, never push to a branch
+  others share: when on one, make a branch first and say its name.
+- A changed file you cannot tell is yours stays out. Name it in one line only if your own change depends on it.
+- A failing repo test stops the commit: say which.
 
-## What to stage — resolve in order, stop at the first that applies
-
-1. If the instruction above gives a scope ("your changes only", "the API files", "everything"), it is authoritative: stage exactly what it names, exclude the rest, and ask nothing. Any other directive it gives also overrides the defaults below.
-2. Otherwise, stage the files you changed this session (clear memory of editing them).
-3. Only for files you cannot attribute (changed before your session, or context was compacted) **and** that no scope covers — list them briefly and ask the user whether to include them.
-
-**Safety (always):**
-- Never unstage anything that was staged before you started.
-- Never use `git checkout`, `git restore`, or any destructive command to revert or clean files — uncommitted changes you didn't make are the user's work.
-- For files with mixed (yours + theirs) hunks, use `git add -p` to stage only your hunks; if that's not feasible, ask how to proceed.
-- After staging, run `git diff --cached` to confirm.
-
-## Commit message
-
-**Style:** One short clause naming the single thing the commit accomplishes. Lowercase, no trailing period, under 50 characters, starting with a verb. Do not enumerate sub-changes or implementation details — implementation goes inside the commit body if it goes anywhere. Enumeration with "and" or commas is the exception, not the norm; use it only when two changes are genuinely inseparable.
-
-Examples:
-  add notifications to gamehub calls
-  fix port bindings for alb
-  enable remote command execution on ecs tasks
-  approve team join requests if private team goes public
-  improve slack messages
-
-## Commit & push
-
-- Commit with the drafted message.
-- Run `git push`; if it fails (e.g. no upstream), report the error.
-
-Present ONLY the `git log --oneline -1` output and push result. No explanation, no validation, no commentary.
+End with one line per commit, its short hash and message, and whether it was pushed.

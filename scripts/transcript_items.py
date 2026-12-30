@@ -30,6 +30,10 @@ A user or assistant entry with no text, tool call or tool result block
 text "", so a caller counting turns or delimiting them still sees the entry.
 Pass want without "empty" to leave markers out.
 
+items(tools={names}) yields only the calls of those tools and their results, and does not
+parse a line that can hold neither. items(full=True) cuts nothing; without it a spawn
+prompt and an AskUserQuestion are cut at 4000 characters and a SendMessage at 3000.
+
 `agents` holds sub-agent spawns, SendMessage, AskUserQuestion and their results;
 `tools` every other tool result; `calls` every other tool call; `attachments` the rule
 text a path match loaded (label RULE-LOADED <file>, with path and globs) and the context
@@ -62,6 +66,7 @@ from claude_dirs import config_dirs  # noqa: E402
 
 AGENT_TOOLS = ("Agent", "SendMessage", "AskUserQuestion")
 HOME_SLUG = os.path.expanduser("~").replace("/", "-") + "-"
+TOOL_USE_ID = re.compile(r'"tool_use_id":\s*"([^"]+)"')  # in a raw line; escaped quotes inside a string never match
 NOT_TYPED = ("<system-reminder", "<command-", "<local-command", "<task-notification", "[Request interrupted",
              "<agent-message", "<cross-session-message", "<teammate-message", "Another Claude session")
 
@@ -130,7 +135,7 @@ def thinking_label(signature):
     return "NARRATION" if b"narration" in head else "THINKING"
 
 
-def blocks(d, t, c, tool_names, keep, thinking=False):
+def blocks(d, t, c, tool_names, keep, thinking=False, full=False):
     """The content blocks of one user or assistant entry as (group, label, text, extra).
 
     text is None for a block that exists but whose group is not wanted, so the caller
@@ -168,11 +173,11 @@ def blocks(d, t, c, tool_names, keep, thinking=False):
             name = x["name"]
             extra = {"tool": name, "tool_use_id": x["id"], "input": inp}
             if name == "Agent":
-                yield "agents", "AGENT-SPAWN", f"{inp.get('description')}\n{inp.get('prompt', '')[:4000]}", extra
+                yield "agents", "AGENT-SPAWN", f"{inp.get('description')}\n{inp.get('prompt', '')[:None if full else 4000]}", extra
             elif name == "SendMessage":
-                yield "agents", "SENDMSG", json.dumps(inp, ensure_ascii=False)[:3000], extra
+                yield "agents", "SENDMSG", json.dumps(inp, ensure_ascii=False)[:None if full else 3000], extra
             elif name == "AskUserQuestion":
-                yield "agents", "ASK", json.dumps(inp, ensure_ascii=False)[:4000], extra
+                yield "agents", "ASK", json.dumps(inp, ensure_ascii=False)[:None if full else 4000], extra
             else:
                 yield "calls", "CALL " + name, call_text(inp), extra
 
@@ -210,24 +215,35 @@ def stop_hooks(d, item):
                hooks=ran, prevented=bool(d.get("preventedContinuation")))
 
 
-def items(path, project="", session=None, want=None):
+def items(path, project="", session=None, want=None, tools=None, full=False):
     """Yield one dict per content block of a transcript, in order.
 
-    want limits the groups built (a set of group names); None builds all."""
+    want limits the groups built (a set of group names); None builds all.
+    tools (tool names) keeps only the calls of those tools and their results.
+    full leaves spawn prompts, SendMessage and AskUserQuestion text uncut."""
     session = session or os.path.basename(path)[:-6]
     tool_names = {}  # tool_use_id -> tool name
     queue = None  # enqueue line -> state, replayed on the first queued message
+    quoted = [f'"{name}"' for name in tools or ()]
+    wanted_ids = set()  # tool_use_id of every call of a named tool seen so far
 
     def keep(group):
         return want is None or group in want
 
     with open(path, encoding="utf-8") as fh:
         for line_no, raw in enumerate(fh):
+            # A call's line quotes its tool's name and a result's line carries the call's id, so with
+            # tools any other line is skipped unparsed.
+            if tools and not any(q in raw for q in quoted) and not (
+                    '"tool_result"' in raw and not wanted_ids.isdisjoint(TOOL_USE_ID.findall(raw))):
+                continue
             try:
                 d = json.loads(raw)
             except json.JSONDecodeError:
                 continue
             t = d.get("type")
+            if tools and t not in ("user", "assistant"):
+                continue
             base = {
                 "session": session, "project": project, "time": d.get("timestamp", ""), "cwd": d.get("cwd", ""),
                 "line": line_no, "sidechain": bool(d.get("isSidechain")), "meta": bool(d.get("isMeta")),
@@ -268,11 +284,16 @@ def items(path, project="", session=None, want=None):
                 base["model"] = (d.get("message") or {}).get("model")
             base["content_kind"] = "str" if isinstance(c, str) else "list"
             seen = False
-            for group, label, text, extra in blocks(d, t, c, tool_names, keep, want is not None and "thinking" in want):
+            for group, label, text, extra in blocks(d, t, c, tool_names, keep,
+                                                    want is not None and "thinking" in want, full):
                 seen = True
+                if tools:
+                    if extra.get("tool") not in tools:
+                        continue
+                    wanted_ids.add(extra["tool_use_id"])
                 if text is not None and keep(group):
                     yield item(group, label, text, **extra)
-            if not seen and keep("empty"):
+            if not seen and not tools and keep("empty"):
                 yield item("empty", "EMPTY", "")
 
 
