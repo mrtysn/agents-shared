@@ -31,7 +31,7 @@ ok "the harness note is written" '[[ -f "$agy/rules/agents-shared--00-harness.md
 ok "an excluded rule is left out" '[[ ! -e "$agy/rules/agents-shared--end-every-turn-with-a-next-step.md" ]]'
 ok "personal rules stay out without the personal profile" '[[ -z "$(print -l "$agy"/rules/*personal*(N))" ]]'
 ok "a skill is linked" '[[ "$(readlink "$agy/skills/grilling")" == "$repo/claude/skills/grilling" ]]'
-ok "a command becomes a generated skill" '[[ -f "$agy/skills/refocus/.agents-shared-generated" && "$(<"$agy/skills/refocus/SKILL.md")" == *"name: refocus"* ]]'
+ok "a command becomes a generated skill" '[[ -f "$agy/skills/gs/.agents-shared-generated" && "$(<"$agy/skills/gs/SKILL.md")" == *"name: gs"* ]]'
 ok "a foreign link keeps its name" '[[ "$(readlink "$agy/skills/archify")" == "$tmp" ]]'
 ok "the taken name is reported" '[[ "$(<"$tmp/out")" == *"left alone: "*archify* ]]'
 ok "a foreign folder is kept" '[[ -d "$agy/skills/someone-elses" ]]'

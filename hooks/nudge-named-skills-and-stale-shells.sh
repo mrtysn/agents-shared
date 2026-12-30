@@ -2,7 +2,7 @@
 # UserPromptSubmit hook: two plain nudges added to the model's context, no model call.
 #
 # 1. Named skill. A typed prompt that names a skill or command from the roster ("/search-history" anywhere,
-#    or a bare hyphenated name such as sync-repos, or one of ALLOW_BARE below) gets one line telling the
+#    or a bare hyphenated name such as stg-msg-cmt, or one of ALLOW_BARE below) gets one line telling the
 #    agent to invoke it with the Skill tool instead of doing the work by hand. The roster is the top-level
 #    skills ($CLAUDE_CONFIG_DIR/skills/*/SKILL.md) and commands ($CLAUDE_CONFIG_DIR/commands/*.md); a plugin
 #    group's sub-skills are not in it. Skipped for a slash command itself, for a prompt under 3 words, for

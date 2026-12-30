@@ -95,6 +95,3 @@ read by agents-shared's `githooks/pre-push` refuses it. `hooks/require-approval-
 refuses a push to a public GitHub repo whose command carries neither
 `# public-push: no personal content` (refused anyway when an image or other media goes
 out) nor `# public-push: user approved "<their words>"`.
-
-2026-12-29: the commit commands (`stg-msg-cmt`, `stg-msg`, `cmt-msg`, `cmt`, `gs`, `send-it`) were removed. The rule does
-their work unasked, "commit this" does it on request, and `send-it` staged everything, against "only what you changed".

@@ -28,7 +28,7 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 export CLAUDE_CONFIG_DIR="$WORK/config" TMPDIR="$WORK/tmp"
 mkdir -p "$TMPDIR"
-for s in sync-repos search-history new-repo archify humanizer outstanding; do
+for s in stg-msg-cmt search-history new-repo archify humanizer outstanding; do
     mkdir -p "$CLAUDE_CONFIG_DIR/skills/$s"
     : > "$CLAUDE_CONFIG_DIR/skills/$s/SKILL.md"
 done

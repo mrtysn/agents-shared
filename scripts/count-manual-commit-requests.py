@@ -22,7 +22,6 @@ import re
 from claude_dirs import config_dirs
 
 SLASH = re.compile(r"<command-name>/?([\w:-]+)</command-name>")
-# Commands removed in December 2026; the names stay so old transcripts are counted.
 COMMIT_COMMANDS = {"stg-msg-cmt", "stg-msg", "cmt", "cmt-msg", "send-it", "commit"}
 TYPED = re.compile(r"\b(commit|push|cmt)\b", re.I)
 HOME_SLUG = os.path.expanduser("~").replace("/", "-") + "-"

@@ -42,9 +42,9 @@ for both commands anyway (AP ~0.1-0.26, no better than the rule search
 below); run it by hand from wherever it's kept if that changes.
 
 Usage:
-  command-moments-survey.py --commands outstanding,closing-time --out-dir DIR
-  command-moments-survey.py --commands outstanding,closing-time --history-only
-  command-moments-survey.py --commands outstanding,closing-time --rules
+  command-moments-survey.py --commands outstanding,stg-msg-cmt --out-dir DIR
+  command-moments-survey.py --commands outstanding,stg-msg-cmt --history-only
+  command-moments-survey.py --commands outstanding,stg-msg-cmt --rules
 
 Writes <out-dir>/command_moments_rows.jsonl -- one row per candidate Stop,
 labelled with the target command name, "other", "intermediate", or
