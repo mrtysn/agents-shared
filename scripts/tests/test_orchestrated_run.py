@@ -577,11 +577,11 @@ class Tick(Case):
         self.assertTrue(self.tick().startswith('stuck: agent "review the parser"'), self.tick())
         self.assertIn("A server is left running.", self.set_up(env={"PATH": BARE_PATH}))
 
-    def real_lister(self, command, listening=""):
+    def real_lister(self, command, listening="", child="node server.js"):
         """The real facts script and shell lister over a made-up process table: one shell of this session."""
         shell = f"/bin/zsh -c source /x/shell-snapshots/s.sh && eval '{command}' < /dev/null"
         self.put("ps.txt", "100 1 02:00:00 /usr/local/bin/claude\n"
-                           f"200 100 01:00:00 {shell}\n201 200 01:00:00 node server.js\n")
+                           f"200 100 01:00:00 {shell}\n201 200 01:00:00 {child}\n")
         self.put("bin/ps", f"#!/bin/sh\ncat {self.at('ps.txt')}\n", mode=0o755)
         self.put("bin/lsof", "#!/bin/sh\ncase \"$*\" in\n"
                              f"  *-iTCP*) printf '{listening}' ;;\n"
@@ -597,6 +597,8 @@ class Tick(Case):
     def test_a_listening_port_found_in_the_process_tree_is_a_server(self):
         line = self.tick(env=self.real_lister("npm run dev", "p201\\nn127.0.0.1:5173\\n"))
         self.assertTrue(line.startswith("stalled: only a server runs"), line)
+        line = self.tick(env=self.real_lister("./harness.py run", "p201\\nn127.0.0.1:49373\\n", "claude -p"))
+        self.assertTrue(line.startswith("stuck: command 200, 60 min: ./harness.py run"), line)
         line = self.tick(env=self.real_lister("npm test"))
         self.assertTrue(line.startswith("stuck: command 200, 60 min: npm test"), line)
 

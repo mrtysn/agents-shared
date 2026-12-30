@@ -169,6 +169,11 @@ def refused(result):
     return result is not None and result.get("error", False)
 
 
+# The notice of an agent that ended its turn while its own background work runs: it has not reported.
+STILL_WAITING = re.compile(r"<task-notification>(?:(?!</task-notification>).)*?"
+                           r"is waiting on its own background work</summary>.*?</task-notification>", re.S)
+
+
 class Session:
     """One transcript's rows, indexed once."""
 
@@ -200,9 +205,10 @@ class Session:
         for i, r in enumerate(self.rows):
             if r["group"] != "user":
                 continue
+            text = STILL_WAITING.sub("", r["text"])
             for rx in (r'<agent-message from="([^"]+)"', r"<task-id>([^<]+)</task-id>",
                        r"<tool-use-id>([^<]+)</tool-use-id>"):
-                for found in re.findall(rx, r["text"]):
+                for found in re.findall(rx, text):
                     reported[found] = i
         launches = []
         for i, r in enumerate(self.rows):
@@ -582,6 +588,10 @@ def finish_lister(started, not_checked):
     return parse_blocks(text)
 
 
+# A Claude Code session opens local ports for its own sandbox: that makes no server of the command that runs it.
+CLAUDE_SESSION = re.compile(r"(?:\S*/)?claude(?:\s|$)")
+
+
 def parse_blocks(text):
     """The lister's blocks: a header line per process tree, its children and notes indented."""
     row = re.compile(r"^(?:(orphan|monitor|inherited) )?(\d+)\s+(\S+)\s+(.*?)(?:\s{2}LISTEN (.*))?$")
@@ -595,7 +605,8 @@ def parse_blocks(text):
                 blocks[-1]["from"] = note[1]
             elif child:
                 blocks[-1]["children"].append(child[2])
-                blocks[-1]["listen"] += (child[5] or "").split()
+                if not CLAUDE_SESSION.match(child[4]):
+                    blocks[-1]["listen"] += (child[5] or "").split()
                 blocks[-1]["commands"].append(child[4])
             continue
         m = row.match(line)

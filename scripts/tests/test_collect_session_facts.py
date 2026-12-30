@@ -443,6 +443,20 @@ class BackgroundTests(Case):
         self.assertNotIn("a1", out)
         self.assertIn("a2", out)
 
+    def test_an_agent_waiting_on_its_own_background_work_has_not_reported(self):
+        uid = self.t.spawn("a1")
+        done = self.t.spawn("a2")
+        self.t.row("user", f"<task-notification>\n<task-id>a1</task-id>\n<tool-use-id>{uid}</tool-use-id>\n"
+                           "<status>completed</status>\n<summary>Agent \"read things\" is waiting on its own "
+                           "background work</summary>\n</task-notification>\n"
+                           f"<task-notification>\n<task-id>a2</task-id>\n<tool-use-id>{done}</tool-use-id>\n"
+                           "<status>completed</status>\n</task-notification>", origin={"kind": "task-notification"})
+        out = self.section(self.run_script(), "agents:")
+        self.assertIn("agent a1", out)
+        self.assertNotIn("a2", out)
+        self.t.notify("a1", uid)
+        self.assertNotIn("agent a1", self.run_script())
+
     def agent_ids(self, *args):
         facts = self.facts("--session", "s1", *args)
         return {key: [a["id"] for a in facts.get(key, [])] for key in ("agents", "lost", "unsure")}, facts
