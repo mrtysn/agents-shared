@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # DESC: Copy upstream skills into agents-shared as external skills (files, pristine .upstream base, source.json)
 """
-Vendor one or more skills from GitHub into this repo as external skills, the way the manual steps
-in CLAUDE.md ("Adding a new external skill") describe, in one go:
+Vendor one or more skills from GitHub into this repo as external skills, in the layout
+docs/external-skills.md describes:
 
   claude/skills/<name>/                     a flat skill, or
   claude/skills/<group>/skills/<name>/      a skill inside an existing group, or a new one (--new-group)

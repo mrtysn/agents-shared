@@ -401,4 +401,4 @@ bash scripts/sync-external-skills.sh --check-links [name]  # no network: relativ
 bash scripts/sync-external-skills.sh --establish-base [name]  # (re)build base + patch from the pin
 ```
 
-The `/update-external-skills` skill runs the whole procedure (sync in a worktree, resolve conflicts, read what upstream changed, land). See CLAUDE.md → *External (Third-Party) Skills* for the full model.
+The `/update-external-skills` skill runs the whole procedure (sync in a worktree, resolve conflicts, read what upstream changed, land). See [docs/external-skills.md](docs/external-skills.md) for the full model.

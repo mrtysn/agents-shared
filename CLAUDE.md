@@ -1,238 +1,58 @@
 # CLAUDE.md
 
-This repository contains shared Claude Code rules, skills, and commands, installed
-machine-wide via `~/.claude/` symlinks (`scripts/init-global.sh`).
+Shared Claude Code rules, skills, commands and hooks. `scripts/init-global.sh` links each entry into
+`~/.claude/`, so this one clone serves every project on the machine.
 
-**See [docs/MAINTAINING-RULES.md](docs/MAINTAINING-RULES.md)** for how the layers fit
-together, how a new machine is set up, how machines stay in sync, and what to do when a
-rule is added, edited, or deleted.
+- **An edit under `claude/` or `hooks/` is live in every session the moment it is saved.** The links point
+  into this checkout.
+- **This repo is public.** A personal host, gateway, domain or tool goes only in a `personal/` folder
+  (`claude/rules/`, `claude/skills/`, `docs/on-demand/`, `hooks/`). A partly personal rule keeps its generic
+  core outside and a `<name>-personal.md` companion inside. `scripts/check-personal-split.zsh` checks this;
+  a new personal tool gets its token in `scripts/personal-only-tokens.txt`.
 
-## Project Structure
+## Before a commit
 
-One line per directory — contents are not enumerated here, because the files
-are self-describing and a hand-kept list drifts. Use `ls`.
+1. **Added, renamed or removed a skill, command, rule, agent, mod or hook:** run `bash scripts/init-global.sh`
+   first, or the pre-commit refuses with "not linked". An edit to an existing file needs no run.
+2. Run `project-lifecycle test`. It takes minutes: once per batch of changes, never two runs at a time.
 
-- `claude/commands/` — slash commands, one `.md` per command, description in frontmatter
-- `claude/rules/` — behavioural rules, loaded at launch in **every** session. A rule
-  that applies only at a particular tool call keeps a short core here and its full
-  text in `docs/on-demand/<id>.md`; a row in `hooks/rule-triggers.tsv` brings the text
-  up the first time a session makes that call, with no settings edit.
-  `claude/rules/personal/` (and `claude/skills/personal/`, `docs/on-demand/personal/`, `hooks/personal/`) hold
-  what only the personal profile gets: the owner's own hosts, gateways and tools. A partly
-  personal rule keeps its generic core here and a `<name>-personal.md` companion there.
-  `scripts/check-personal-split.zsh` fails on a token from `scripts/personal-only-tokens.txt`
-  anywhere else, hooks (not `hooks/tests/`) included: a hook prints personal wording only when
-  `scripts/agent-profile` says personal, or the hook lives in `hooks/personal/`; see README, *Profiles*
-- `claude/mods/` — Claude Code mods (plugins of function hooks), one directory per mod
-  with its own README; `init-global.sh` links each into `~/.claude/skills/`, where it
-  loads as `<name>@skills-dir`. Test with `claude plugin test claude/mods/<name>`
-- `claude/agents/` — one file per sub-agent type, linked into `~/.claude/agents/`; when to name
-  which is `docs/size-subagents-to-the-task.md`
-- `claude/skills/` — one directory per skill; `SKILL.md` frontmatter is the
-  authoritative description. External skills additionally carry `source.json`,
-  `.upstream/`, and (if locally adapted) `override.patch` — see *External
-  (Third-Party) Skills* below
-- `scripts/` — machine tooling (global symlink setup, external-skill sync,
-  session utilities); each script states its purpose in a header comment
-- `hooks/` — shell scripts wired by hand into `settings.json`, documented in README
-- `docs/` — maintainer documentation, deliberately outside `claude/rules/` so it
-  is never loaded as an instruction; `docs/on-demand/` holds rule text that hooks
-  show at the action
-- `jobs/<name>/` — scheduled jobs kept by launchd through `project-lifecycle`, one
-  manifest each (`jobs/rule-failure-survey/` counts rule failures daily;
-  `jobs/warm-new-claude-build/` runs each new Claude Code build once so macOS scans it early;
-  `jobs/record-agent-durations/` records how long sub-agent work takes and scores its own forecasts)
+## Where things go
 
-## Command File Format
+Which kind of fix to write (rule, trigger row, hook, skill, script, mod):
+[docs/on-demand/choose-the-fix-for-a-pattern.md](docs/on-demand/choose-the-fix-for-a-pattern.md). How rules
+are added, edited and deleted, profiles, and a new machine: [docs/MAINTAINING-RULES.md](docs/MAINTAINING-RULES.md).
 
-Commands are markdown files with YAML frontmatter:
+| Path | Holds |
+|---|---|
+| `claude/rules/` | rules loaded at launch in **every** session, so keep each short. One that matters only at a tool call keeps a core here, its full text in `docs/on-demand/<id>.md`, and a row in `hooks/rule-triggers.tsv` that shows it at that call, with no settings edit |
+| `claude/skills/<name>/` | one skill each, kebab-case; a group (`.claude-plugin/plugin.json` and `skills/`) needs its default in `claude/skill-groups.json` (README, *Skill Groups*) |
+| `claude/commands/` | existing commands. A new `/name` is a skill, not a command |
+| `claude/mods/` | mods; test one with `claude plugin test claude/mods/<name>` |
+| `docs/` | documentation, never loaded as a rule. A `.md` put in `claude/rules/` is obeyed as one |
 
-```markdown
----
-description: Short description shown in command list
-allowed-tools: Read, Glob, Grep  # Optional: restrict available tools
----
+Directories not listed are self-describing: use `ls` and the header of each script.
 
-Command instructions here. Use $ARGUMENTS for user-provided arguments.
-```
+**A new hook takes four pieces in the same work:** the executable script; its row in the README's hooks table,
+with its events; its entry in `settings.json`, whose source is the `dev-env` repo; and `hooks/tests/run-<hook>.sh`,
+listed in `project-lifecycle.json`. The suite catches a documented hook that is not wired and a test that is not
+listed. It does not catch a missing README row or a missing test.
 
-**Frontmatter Fields:**
-- `description` — Required. Appears in `/help` and command listings.
-- `allowed-tools` — Optional. Comma-separated list restricting which tools the command can use. Omit for full access.
+## Third-party skills
 
-## Adding New Skills
+A folder with a `source.json` is vendored from upstream.
 
-1. Create `claude/skills/<skill-name>/SKILL.md`
-2. Add frontmatter with description
-3. Write clear, imperative instructions
-4. Optionally add supporting files (references, templates)
-5. Commits are gated: `scripts/init-global.sh` installs `scripts/pre-commit-check.zsh` as this repo's pre-commit, which refuses conflict markers and, when `claude/` changes, first drops links in `~/.claude` whose source is gone (`scripts/prune-dangling-links.zsh`; it never relinks, so run `scripts/init-global.sh` when a source returns) and then runs `check-skills.zsh`. Run `project-lifecycle test` before committing a skill: `scripts/check-skills.zsh` checks every skill's layout and frontmatter, the rules' links, and the `~/.claude` symlinks.
-
-**Naming:** Use lowercase kebab-case (e.g., `my-skill/SKILL.md` → `/my-skill`).
-
-Skills support additional features: reference files, templates, and advanced frontmatter (`context: fork`, `agent`, etc.).
-
-After adding, renaming, or deleting a skill, run `bash scripts/init-global.sh`
-(or `project-lifecycle install`, which runs it from `project-lifecycle.json`;
-`project-lifecycle status` checks every link's target)
-so `~/.claude/` picks up the change — symlinks are per-entry, so a pure edit to
-an existing file needs no re-run, but a new or removed directory does.
-
-## Adding New Commands
-
-1. Create `claude/commands/<command-name>.md`
-2. Add frontmatter with description
-3. Write clear, imperative instructions
-
-**Naming:** Use lowercase kebab-case (e.g., `my-command.md` → `/my-command`).
-
-**Note:** Commands and skills both create `/command` invocations. Per the [Anthropic docs](https://code.claude.com/docs/en/skills), commands are merged into skills and skills are recommended (commands are not deprecated and keep working). **New extensions here go in `claude/skills/<name>/SKILL.md`.** Existing commands stay as-is.
-
-## External (Third-Party) Skills
-
-Skills sourced from external repos follow a convention. A pack of them lives in a
-group — `claude/skills/<group>/` with a `.claude-plugin/plugin.json` and the skills
-under `<group>/skills/<name>/` — which Claude Code loads as the plugin `<group>@skills-dir`
-and can enable per project (see README, *Skill Groups*). A single skill, or a few used on
-demand, stays flat and is set to `name-only` in `skillOverrides`. Either way each skill carries:
-
-```
-claude/skills/[<group>/skills/]<skill-name>/
-├── SKILL.md        # Working copy (what runs) = base + local override applied
-├── references/…    # Other vendored upstream files (multi-file skills)
-├── source.json     # Provenance tracker + file list
-├── .upstream/      # Pristine base: the last-synced upstream files, verbatim (committed)
-└── override.patch  # Auto-generated diff(base → working); absent when verbatim
-```
-
-**Update model (borrowed from oh-my-zsh's `upgrade_oh_my_zsh_custom`).** Instead of
-blindly overwriting `SKILL.md`, a sync keeps a pristine copy of the last-synced
-upstream under `.upstream/` (the *base*) and does a 3-way merge of upstream's
-base→HEAD change into the working files. Local edits are replayed on top, not
-clobbered — the same guarantee oh-my-zsh gets from `git pull --autostash`. Every
-local deviation is recorded, human-readable, in `override.patch`, regenerated on
-each sync. A genuine conflict (upstream and local editing the same lines) is left
-as conflict markers in the working file and reported — never silently lost.
-
-**source.json format:**
-```json
-{
-  "repo": "owner/repo",
-  "path": "path/to/SKILL.md",
-  "files": ["SKILL.md", "references/foo.md"],
-  "commit": "<pinned SHA>",
-  "updated": "YYYY-MM-DD"
-}
-```
-- `path` — upstream-repo path of the primary file. Its dirname is the upstream skill directory.
-- `files` — skill-dir-relative list of what is vendored. A sync keeps it equal to upstream's skill directory; local-only artifacts (`.venv/`, gitignored) are never listed and never touched. A skill whose `SKILL.md` sits at the repo root keeps a hand-made list, since its directory is the whole repo.
-- `ignore` — optional, skill-dir-relative globs for upstream files deliberately not vendored. Upstream's test files (`*.test.mjs`, `test_*.py`, …) are left out without being listed here. A file already in `files` is never dropped by `ignore`.
-- `max_files`, `max_mb` — optional, raise the sync's size limit (500 files, 20 MB of changes) for a skill whose size was looked at and accepted.
-- `manual` — optional, the reason this skill cannot be merged by the script (generated files, a build step). A sync reports it as behind and never writes it; the steps are in the skill's `LOCAL.md`.
-
-**Adding a new external skill.** This is the only way a third-party skill is installed: never
-upstream's plugin or installer, never a repo's `.claude/skills/`. The procedure, with its safety
-read, is `/update-external-skills` → *Add a new skill*.
-(`scripts/vendor-upstream-skill.py <owner/repo> <path/to/SKILL.md> --group <name>|--new-group <name> --description TEXT|--flat`
-does all of this in one go; by hand:)
-1. Copy the upstream skill's files into `claude/skills/<name>/`, or into `claude/skills/<group>/skills/<name>/` for a pack
-2. Create `source.json` with `repo`, `path`, the current `commit` SHA, and (if multi-file) `files`
-3. Establish the pristine base: `bash scripts/sync-external-skills.sh --establish-base <name>` — fetches the files at the pinned commit into `.upstream/` and captures any local edits as `override.patch`
-
-**Updating external skills:** run `/update-external-skills`. `~/.claude/skills` links into this
-checkout, so a sync that writes here is live in every session at once: the skill runs it in a
-worktree through `scripts/sync-external-skills-reviewed.zsh` (`start`, `finish`, `drop`, `review`, `diff`,
-`land`, `abort`); `land` refuses content that `review` has not shown. `--dry-run`, `--check-links` and
-`--establish-base` on a single skill may run here. The underlying script:
-```bash
-bash scripts/sync-external-skills.sh --dry-run [<name>]  # preview only, writes nothing
-bash scripts/sync-external-skills.sh            # all → upstream HEAD
-bash scripts/sync-external-skills.sh <name>      # one skill or group
-bash scripts/sync-external-skills.sh --finish [<name>]   # after resolving a conflict; no network
-bash scripts/sync-external-skills.sh --list-new-skills   # all, with every new upstream skill's path
-```
-`--dry-run` trial-merges each behind skill on temp copies, reporting `merges clean`
-or `CONFLICT`.
-Files added to upstream's skill directory come in and files deleted there are dropped, except a deleted
-file that was edited here, which stops that skill. So does a skill that is gone upstream, or a folder over
-500 files or 20 MB that has no `max_files` or `max_mb` of its own.
-A full run (no name) also counts, per upstream repo, the `SKILL.md` files that no `source.json`
-vendors (new upstream skills such as a repo's new sibling skills); `--list-new-skills` prints every
-path. Decide them in the **Upstream** view of the Skill Tree
-app (the `dev-repos-skills` repo, `apps/skill-tree`; the third switch in its main window, or ⌘U). It is drawn
-like the Graph: each repository is a node that opens to its skills, and the right-hand panel shows the picked
-skill's description with a Copy / Undecided / Ignore choice. Where an installed skill came from (repo, pinned
-commit, sync date, local-change count from override.patch, uncommitted flag) and a Keep / Remove choice
-(folder deleted, skill ignored, nothing committed) are in the Graph tab's skill panel. Choices queue in the
-app; the footer button opens the plan, which says what will change before Apply appends ignore lines to
-`scripts/external-skills-ignore.txt` (`<owner/repo> <glob>`) and copies skills with
-`scripts/vendor-upstream-skill.py`. Both drop out of the report. The list is cached at
-`$XDG_CACHE_HOME/agents-shared/unvendored-skills.json` and rebuilt by the view's Refresh button
-(`scripts/catalog-unvendored-skills.py --json`, paced GitHub fetches). `--out <absolute html path>` builds
-a standalone page instead.
-`bash scripts/sync-external-skills.sh --check-links [<name>]` needs no network: it reports relative
-links in a skill's `SKILL.md` (and the vendored `.md` files it links to) whose target is not in the
-repo. It also runs on every skill a sync updates, so a merge that introduces a link to a file we
-never vendored is named at once.
-
-The script reads each `source.json` and does one blobless shallow fetch per distinct
-upstream repo (trees only, no file contents). It compares each listed file's upstream
-blob SHA with its `.upstream/` copy locally, so only files that actually changed are
-downloaded; a skill whose files are identical stays "up to date" and its pin is not
-bumped, even when the repo's HEAD moved. Changed files are 3-way merged, `.upstream/`
-advanced, `override.patch` refreshed, and `commit`/`updated` bumped. `scripts/merge-skill-file.py` does the
-merge; it lifts a local `disable-model-invocation` line and its LOCAL comment out first and puts them back
-after, so a reworded description is no conflict. A real conflict leaves markers in the working file and
-upstream's files in `.sync-pending/`; resolve the markers, then `--finish <name>` advances the base.
-
-After a sync, review the diff (the working files **and** `override.patch`) and commit.
-
-To (re)build a base + patch from the current pin without pulling HEAD:
-```bash
-bash scripts/sync-external-skills.sh --establish-base [<name>]
-```
-
-**Adapting an external skill locally.** To carry a deliberate local change on top of
-an upstream skill (e.g. `slack-gif-creator`'s `Environment` section), just edit the
-working file — never `.upstream/`. Fence the change with `<!-- LOCAL: … -->` /
-`<!-- LOCAL END -->` markers so it's obvious in the source, then run
-`--establish-base <name>` (or any sync) to regenerate `override.patch` from it. The
-patch is derived, not hand-maintained: it always reflects `diff(.upstream → working)`.
-On the next upstream update the merge replays your edit; only an upstream change to
-the same lines forces a conflict for you to resolve.
-
-## Design Principles
-
-- **Self-contained** — Commands should work without external dependencies
-- **Consistent tone** — Favor the aristocratic bearing established in existing commands
-- **Explicit instructions** — Tell Claude what to do, not what to think about
-- **Format specifications** — Include output format when structure matters
-
-## Integration Pattern
-
-One clone per machine; `scripts/init-global.sh` symlinks every command, skill,
-and rule into `~/.claude/`, where Claude Code's user-level config makes them
-available in every project. There is no per-repo integration — repos carry only
-their own project-specific `.claude/` content.
-
-## Testing Commands
-
-Test commands by invoking them in a Claude Code session:
-
-```
-/aristocrat
-/handoff
-/refocus
-```
-
-Verify the output matches expected behavior and tone.
+- **Add or update one only through `/update-external-skills`**: never upstream's plugin, installer or `npx`
+  line, and never a sync written straight into this live checkout.
+- **To change one locally, edit the working file, never `.upstream/` or `override.patch`.** Fence the change
+  with `<!-- LOCAL: why -->` and `<!-- LOCAL END -->`, then run
+  `bash scripts/sync-external-skills.sh --establish-base <name>`, which rewrites `override.patch`.
+- File layout, `source.json` fields and how a merge works: [docs/external-skills.md](docs/external-skills.md).
 
 ## Orchestrated runs
 
 **Before any step of a run, load the `orchestrate-a-run` skill with the Skill tool**, in a fresh or
-resumed session. A heartbeat does not load it: its prompt says what to do. This section holds what is specific to this project and
-wins over the skill's defaults. A session takes the role with `/orchestrate-a-run <plan>` and resumes
-with `/orchestrate-a-run resume`.
+resumed session. A heartbeat does not load it: its prompt says what to do. This section wins over the skill's
+defaults. A session takes the role with `/orchestrate-a-run <plan>` and resumes with `/orchestrate-a-run resume`.
 
 Core, in force even before the skill is loaded:
 
@@ -271,8 +91,8 @@ with the version under test loaded for that session alone. The run's cap on sess
 **Machine limits:** at most 4 agents and 4 test sessions at once. A command is stuck after `45` minutes, a
 silent agent after `20`.
 
-**Git:** `~/.claude` links into this checkout, so an edit here is live in every session. Changes are
-committed on a local branch in a worktree; nothing is merged to `main` or pushed before the proposal is
-approved. This repo is public: no transcript quote, client or private project name goes in a commit.
+**Git:** changes are committed on a local branch in a worktree, since this checkout is live; nothing is merged
+to `main` or pushed before the proposal is approved. No transcript quote, client or private project name goes
+in a commit.
 
 **Only the orchestrator edits:** `CLAUDE.md`, `.private/`.

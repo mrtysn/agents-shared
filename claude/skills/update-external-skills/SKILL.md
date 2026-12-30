@@ -7,8 +7,8 @@ allowed-tools: Bash, Read, Edit
 # Update external skills
 
 Run from the `agents-shared` repo root. The mechanism is `scripts/sync-external-skills.sh`;
-the model (`.upstream/` base, `override.patch`, 3-way merge) is in CLAUDE.md under
-*External (Third-Party) Skills*. This skill is the procedure around it.
+the model (`.upstream/` base, `override.patch`, 3-way merge) and the `source.json` fields are in
+`docs/external-skills.md`: read it first. This skill is the procedure around it.
 
 `$ARGUMENTS` is an optional skill name or group (`gamedev`, `interface:better-ui`).
 Empty means every external skill.
