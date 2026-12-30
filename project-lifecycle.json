@@ -364,6 +364,12 @@
       ]
     },
     {
+      "name": "review of upstream changes",
+      "run": [
+        "scripts/tests/test_review_upstream_changes.py"
+      ]
+    },
+    {
       "name": "external skill links",
       "run": [
         "bash",

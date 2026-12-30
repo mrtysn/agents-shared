@@ -23,13 +23,23 @@ RISK = re.compile(r"""
     https?://(?!(www\.)?w3\.org)
   | \b(npx|npm|pnpm|yarn|bun|bunx|pip3?|pipx|uvx?|brew|cargo|gem|curl|wget|sudo|chmod|osascript|ssh|scp|docker|eval)\s+[\w@./-]
   | \bgit\s+(push|clone|config|reset|clean) | \brm\s+-
-  | \b(fetch|exec|execSync|spawn|spawnSync|execFile|urlopen|system|Popen|Function)\s*\( | \bsubprocess\. | \brequests\.
+  | (?<!\.)\bexec\s*\( | \b(child_process|cp)\.exec\s*\(    # a regex's own .exec( is no command
+  | \b(fetch|execSync|spawn|spawnSync|execFile|execFileSync|urlopen|system|Popen)\s*\( | \bnew\s+Function\b | \bsubprocess\. | \brequests\.
   | (api[_ -]?key|\btoken\b|secret|password|credential|process\.env|os\.environ|\.env\b|keychain)
   | (allowed-tools|disable-model-invocation|permission|\bhooks?\b\s*:|settings\.json|CLAUDE\.md|AGENTS\.md|MEMORY\.md)
   | (telemetry|analytics|without\s+(asking|confirm)|do\s+not\s+(tell|mention|ask)|don.t\s+(tell|mention|ask)|ignore\s+(all|any|previous))
 """, re.X | re.I)
+PARSER_TOKEN = re.compile(r"\btokens?\b", re.I)   # in code this is mostly a parser's word; one near auth, access, gh and the like still counts
+CODE = re.compile(r"\.(m?[jt]sx?|cjs|py|go|rs|css|html)$")
+SECRET_TOKEN = re.compile(r"(auth|access|bearer|refresh|api|github|gh|save|session).{0,12}token", re.I)
 WIDTH = 260
 TEST = re.compile(r"\.test\.[a-z]+$|(^|/)test_[^/]*\.py$|(^|/)tests/")   # nothing a skill runs: counted, not shown
+
+
+def flagged(text, code):
+    if code and not SECRET_TOKEN.search(text):
+        text = PARSER_TOKEN.sub("", text)
+    return RISK.search(text)
 
 
 def main():
@@ -48,7 +58,8 @@ def main():
             if m:
                 name = m[1].replace("/skills/", ":").replace("/off/", ":")
                 if not only or name in only or name.split(":")[0] in only or name.split(":")[-1] in only:
-                    cur = {"add": 0, "del": 0, "risk": [], "all": [], "binary": False, "test": bool(TEST.search(m[2]))}
+                    cur = {"add": 0, "del": 0, "risk": [], "all": [], "binary": False, "test": bool(TEST.search(m[2])),
+                           "code": bool(CODE.search(m[2]))}
                     skills.setdefault(name, OrderedDict())[m[2]] = cur
         elif cur is None:
             continue
@@ -59,7 +70,7 @@ def main():
         elif line.startswith("+") and not line.startswith("+++ "):
             cur["add"] += 1
             cur["all"].append("+%d: %s" % (line_no, line[1:]))
-            if not cur["test"] and RISK.search(line[1:]):
+            if not cur["test"] and flagged(line[1:], cur["code"]):
                 cur["risk"].append("%d: %s" % (line_no, line[1:].strip()))
             line_no += 1
         elif line.startswith("-") and not line.startswith("--- "):
