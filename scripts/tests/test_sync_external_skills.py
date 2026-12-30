@@ -182,6 +182,24 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(self.src()["files"], ["SKILL.md", "pic.bin", "ref.md"])
         self.assertEqual(self.src()["ignore"], ["big/*"])
 
+    def test_size_limit_and_its_accepted_exception(self):
+        self.upstream({"skills/one/many/%d.md" % i: "x\n" for i in range(501)})
+        self.sync()
+        self.assertIn("504 files upstream, over 500", self.out)
+        self.assertFalse((self.dir / "many").exists())
+        src = dict(self.src(), max_files=510)
+        (self.dir / "source.json").write_text(json.dumps(src))
+        self.sync()
+        self.assertTrue((self.dir / "many/500.md").exists(), self.out)
+        self.assertEqual(self.src()["max_files"], 510)
+        self.upstream({"skills/one/big.bin": os.urandom(21 << 20)})
+        self.sync()
+        self.assertIn("over 20;", self.out)
+        self.assertFalse((self.dir / "big.bin").exists())
+        (self.dir / "source.json").write_text(json.dumps(dict(self.src(), max_mb=30)))
+        self.sync()
+        self.assertTrue((self.dir / "big.bin").exists(), self.out)
+
     def test_root_skill_keeps_its_own_list(self):
         self.upstream({"SKILL.md": "root\n", "a.md": "a\n", "other.md": "o\n"})
         d = self.root / "claude/skills/rooted"
