@@ -1,0 +1,20 @@
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -36,10 +36,16 @@
+ 
+ ## Running the Gate Evaluation
+ 
++<!-- LOCAL: the script is in the motion-studio skill, and only looks for files -->
++From the film project's folder, with `<motion-studio>` as that skill's absolute path (the folder beside this one):
++
+ ```bash
+-bash tools/scripts/gate-check.sh
++bash <motion-studio>/scripts/gate-check.sh
+ ```
+ 
++It reports which files exist. "READY TO PROCEED" from it is not a pass: judge each criterion above yourself.
++<!-- LOCAL END -->
++
+ ## Further Reading
+ 
+ - [references/director-gates-rubric.md](references/director-gates-rubric.md) for detailed scoring criteria.

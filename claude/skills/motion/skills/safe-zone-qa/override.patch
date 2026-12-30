@@ -1,0 +1,30 @@
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -42,11 +42,14 @@
+ 
+ ## Automated Safe Zone Overlay Verification
+ 
+-Generate a test frame with semi-transparent platform overlays before publishing:
++<!-- LOCAL: upstream passes the video as the argument, which is the file the script writes to -->
++Write the semi-transparent platform overlay, with `<motion-studio>` as that skill's absolute path (the folder
++beside this one), then lay it over sampled frames and look at them. The script does not read the video.
+ 
+ ```bash
+-python3 tools/scripts/safe-zone-verify.py renders/final.mp4
++python3 <motion-studio>/scripts/safe-zone-verify.py renders/safe-zone-overlay.svg
+ ```
++<!-- LOCAL END -->
+ 
+ ## Further Reading
+ 
+--- a/references/margin-budget-and-clip-audit.md
++++ b/references/margin-budget-and-clip-audit.md
+@@ -13,7 +13,7 @@
+ 
+ ## 2. Automated Clip Audit
+ 
+-Run the Playwright clip auditor from `skills/motion-director/scripts/clip-audit.js` against any page exposing `window.seek(t)` and `window.DURATION`:
++<!-- LOCAL: `skills/motion-director` is the motion-director folder beside this skill --> Run the Playwright clip auditor from `skills/motion-director/scripts/clip-audit.js` against any page exposing `window.seek(t)` and `window.DURATION`:
+ 
+ ```bash
+ node skills/motion-director/scripts/clip-audit.js http://127.0.0.1:8768/index.html \

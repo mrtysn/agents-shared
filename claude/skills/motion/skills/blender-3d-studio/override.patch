@@ -1,0 +1,14 @@
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -9,6 +9,11 @@
+ 
+ ## Setup Requirements
+ 
++<!-- LOCAL: the setup installs third-party code that can run Python inside Blender, for every project -->
++Check what is already installed first. Steps 1 to 3 are done only when the user has said yes to them; without
++Blender MCP, script Blender headless (`blender -b -P script.py`) or use the `art:blender` skill.
++<!-- LOCAL END -->
++
+ 1. Install Blender 4.2 or newer from the official blender repository.
+ 2. Install the Blender MCP bridge:
+    ```bash
