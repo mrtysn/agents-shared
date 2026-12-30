@@ -88,6 +88,8 @@
 #   - the reply's only offer or choice phrase sits inside a fenced block (``` or ~~~): a copy-ready message for the user
 #     to hand on ("Tell me which of the hooks fired") is quoted text, not a prose offer to the user (2026-11-17),
 #   - the transcript or the reader cannot be read: it never blocks on a read it could not make.
+# It refuses, before any of these passes, a "Your steps:" list whose reason is a limit on agents ("agents can't start
+# it", "not open to agents"): ordered work was handed back whole because one tool was closed, and nothing ran for hours.
 # It refuses one more thing: with the drafting skill loaded, a "Nothing left" closing line that names drafts or replies
 # ("all three drafts are written") over a reply holding no fenced block. Earlier turns are collapsed or scrolled away on
 # the user's screen, so the closing line points at drafts the user cannot see; the drafts are repeated, then the line.
@@ -216,6 +218,21 @@ source $HERE/hook-deadline.zsh && watch_hook_deadline refuse-idle-end-of-turn 12
 if [[ -n $SESSION && -x $OBLIGATION ]]; then
   STATE=$("$OBLIGATION" status --session "$SESSION" --json 2>/dev/null)
   [[ $(print -rn -- "$STATE" | jq -r '.open // false' 2>/dev/null) == true ]] && exit 0
+fi
+
+# Ordered work handed back under "Your steps:" because a tool is closed to agents. A limit on one tool is not a limit on
+# the work, and the user may walk away believing it runs. A line whose reason needs the person (a password, a login, a
+# device in the hand) is not read, nor are quotes and code; a reply that already says nothing runs until they act passes.
+HANDED=$(print -rn -- "$LAST" | jq -Rrs '
+  gsub("```[\\s\\S]*?```|`[^`\\n]*`|\"[^\"\\n]*\"|“[^”\\n]*”"; " ")
+  | select(test("(^|\\n)[ \\t*_>#-]*your steps\\b[^\\n]*\\n(\\s*\\n)*[ \\t]*1[.)][ \\t]+\\S"; "i"))
+  | select(test("nothing (runs|will run|starts|will start|happens|will happen|moves)\\b[^.\\n]{0,40}\\b(until|before)\\b"; "i") | not)
+  | [ split("\n")[] | select(test("password|passcode|passphrase|log(ging)? ?in\\b|login|sign(ing)? ?in\\b|\\b2fa\\b|\\bmfa\\b|touch id|fingerprint|\\bdevice\\b|\\bcable\\b|\\bplug"; "i") | not)
+      | match("\\bagents? (cannot|can not|can.t|may not|must not|never|(are|is) not (allowed|permitted)|(aren|isn).t (allowed|permitted))\\b|\\b(not open|closed|off.limits) to agents\\b"; "i").string ]
+  | first // empty' 2>/dev/null)
+if [[ -n $HANDED ]]; then
+  jq -cn --arg p "$HANDED" '{decision: "block", reason: "You are handing ordered work back to the user because of a limit on agents (\"\($p)\") (claude/rules/end-every-turn-with-a-next-step.md). A limit on one tool is not a limit on the work, and a rule against acting on your own initiative does not cover what the user ordered. Do every part another permitted route allows, now; never get round the limit itself. If no part is left, send the reply again opening with: nothing runs until you do step 1."}'
+  exit 0
 fi
 
 SHOW_PATTERN=""

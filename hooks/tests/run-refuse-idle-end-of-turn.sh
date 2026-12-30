@@ -128,6 +128,16 @@ check "permission asked in prose for settled work"   block false "$(prompt 'impr
 check "user-steps list, no tool call"                pass  false "$(prompt 'apply for her')" "$(say $STEPS)"
 check "user-steps list after work"                   block false "$(prompt 'apply for her')" "$(bash_call 1)" "$(say $STEPS)"
 HAND_STEPS=$'The old driver is out of the way; the rest needs your hands.\n\nYour steps:\n1. Open System Settings, then Keyboard.\n2. Click Modifier Keys and set Caps Lock to Escape.\n3. Restart the Mac.\n\nReply when done or stuck.'
+handed() {  # name want text
+  check_last "$1" $2 "$3" "$(prompt 'read the unread pages and save them')" "$(bash_call 1)"
+}
+handed "ordered run handed back, agents cannot start it" block $'The tools are ready.\n\nYour steps:\n1. Click Start. Only you can do this, because agents can\'t start the queue.\n2. Leave it open.'
+handed "...with the reason above the list"               block $'It waits on your click, because agents cannot start the queue.\n\nYour steps:\n1. Click Start.'
+handed "a deploy agents may not run"                     block $'The build is green.\n\n**Your steps:**\n1. Run the deploy; agents may not run it.'
+handed "a step that needs the user\'s password"          pass  $'Installed.\n\nYour steps:\n1. Type your password in the prompt; agents cannot enter it.'
+handed "a login only they have"                          pass  $'Installed.\n\nYour steps:\n1. Log in to the console, which an agent cannot do.'
+handed "handed back, but said that nothing runs"         pass  $'Nothing runs until you do step 1: agents cannot start the queue.\n\nYour steps:\n1. Click Start.'
+handed "the limit only quoted"                           pass  $'The page says "agents cannot start this".\n\nYour steps:\n1. Restart the Mac.'
 check "numbered steps for the user under Your steps, after work" pass false "$(prompt 'walk me through removing it')" "$(bash_call 1)" "$(say $HAND_STEPS)"
 check "numbered steps under a bold Your steps heading"   pass  false "$(prompt 'walk me through removing it')" "$(bash_call 1)" "$(say $'Removed what I could.\n\n**Your steps:**\n\n1. Restart the Mac.\n2. Enter your password at the prompt.')"
 check "numbered steps for the user, then a prose offer"  block false "$(prompt 'walk me through removing it')" "$(bash_call 1)" "$(say "$HAND_STEPS"$'\n\nLet me know when you are done.')"
