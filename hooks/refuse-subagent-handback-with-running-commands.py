@@ -8,6 +8,10 @@ The refusal names each command and offers three ways on: wait for its completion
 stop it (TaskStop), or hand back naming each command left running and why. A second
 hand-back (`stop_hook_active`) passes. Nothing is stopped by the hook.
 
+Only a report counts as a hand-back: a SubagentHandback call since the agent was last prompted
+or woken. A turn that ends without one is how an agent waits for its own command: Claude Code
+tells the parent it is still waiting and wakes it when the command ends.
+
 Whose commands: the ids in the agent's own transcript (`agent_transcript_path`): a Bash call
 that went to the background records `backgroundTaskId` in its tool result, a Monitor says
 "Monitor started (task <id>". They are intersected with `background_tasks`, which the input
@@ -21,30 +25,34 @@ import sys
 MONITOR = re.compile(r"Monitor started \(task (\w+)")
 
 
-def own_task_ids(path):
-    ids = set()
+def read_transcript(path):
+    """The ids of the commands this agent started, and whether it has reported since it was last woken."""
+    ids, reported = set(), False
     with open(path, encoding="utf-8") as f:
         for line in f:
-            if "backgroundTaskId" not in line and "Monitor started" not in line:
-                continue
             try:
                 entry = json.loads(line)
             except ValueError:
                 continue
+            message = (entry.get("message") or {}).get("content")
+            blocks = [b for b in message if isinstance(b, dict)] if isinstance(message, list) else []
+            if entry.get("type") == "assistant":
+                reported = reported or any(b.get("type") == "tool_use" and b.get("name") == "SubagentHandback"
+                                           for b in blocks)
+            elif entry.get("type") == "user" and not any(b.get("type") == "tool_result" for b in blocks):
+                reported = False
             res = entry.get("toolUseResult")
             if isinstance(res, dict) and isinstance(res.get("backgroundTaskId"), str):
                 ids.add(res["backgroundTaskId"])
-            content = (entry.get("message") or {}).get("content")
-            if isinstance(content, list):
-                for block in content:
-                    if isinstance(block, dict) and block.get("type") == "tool_result":
-                        text = block.get("content")
-                        if isinstance(text, list):
-                            text = " ".join(b.get("text", "") for b in text if isinstance(b, dict))
-                        m = MONITOR.search(text) if isinstance(text, str) else None
-                        if m:
-                            ids.add(m.group(1))
-    return ids
+            for block in blocks:
+                if block.get("type") == "tool_result":
+                    text = block.get("content")
+                    if isinstance(text, list):
+                        text = " ".join(b.get("text", "") for b in text if isinstance(b, dict))
+                    m = MONITOR.search(text) if isinstance(text, str) else None
+                    if m:
+                        ids.add(m.group(1))
+    return ids, reported
 
 
 def main():
@@ -57,8 +65,8 @@ def main():
                    if t.get("status") == "running" and t.get("type") in ("shell", "monitor")]
         if not path or not running:
             return 0
-        mine = own_task_ids(path)
-        left = [t for t in running if t.get("id") in mine]
+        mine, reported = read_transcript(path)
+        left = [t for t in running if t.get("id") in mine] if reported else []
     except Exception:
         return 0
     if not left:

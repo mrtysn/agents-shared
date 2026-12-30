@@ -21,8 +21,8 @@ what a rule needs is written here, not assumed.
   headlessly.
 - **Waiting:** run a slow command (a check run, a commit) in the foreground with a 600000 ms timeout. One
   still running after about 180 seconds moves to the background all the same: wait for its completion notice,
-  and hand back after it. With nothing else to do, end your turn in one line naming the command (a hook refuses
-  that once). Never an `until`, `while` or `sleep` loop.
+  and hand back after it. With nothing else to do, end your turn in one line naming the command: the notice
+  wakes you, and only a report counts as a hand-back. Never an `until`, `while` or `sleep` loop.
 - A question the design, the decisions file and the standards do not settle: stop and report it. Never
   guess a name the user or a client will see.
 - **A failure is reported, never absorbed:** a check that could not run, a command that failed, a step you
