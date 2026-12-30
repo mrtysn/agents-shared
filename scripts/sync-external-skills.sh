@@ -26,7 +26,8 @@
 # first failed fetch stops all further contact with GitHub for that run. The same tree is compared with source.json's `files` list, so
 # the skill follows upstream: files added there come in, files deleted there are dropped. Left out are
 # globs in "ignore", test files (TEST_GLOBS below) and symlinks. A deleted file that was edited here, or a
-# folder over MAX_FILES files or MAX_MB, stops that skill with a message instead. "manual": "<why>" in
+# folder over MAX_FILES files or MAX_MB, stops that skill with a message instead ("max_files" and "max_mb" in
+# source.json raise the limit for a skill whose size was looked at and accepted). "manual": "<why>" in
 # source.json marks a skill the merge cannot carry (generated files): it is reported as behind, never
 # written. A skill whose SKILL.md sits at the repo root keeps its own list, since its folder is the repo.
 #
@@ -352,8 +353,10 @@ for source_file in "$SKILLS_DIR"/*/source.json "$SKILLS_DIR"/*/skills/*/source.j
         [[ ! -f "$skill_dir/$f" ]] || cmp -s "$skill_dir/$f" "$base_dir/$f" || blocked+=" $f"
     done
     [[ -z "$blocked" ]] || { failed+=("$skill_name — removed upstream but edited here:$blocked; move the edit elsewhere, delete the file and its .upstream copy, take it out of source.json's files, and sync again"); continue; }
-    if [[ "$upstream_dir" != "." && ${#files[@]} -gt $MAX_FILES ]]; then
-        failed+=("$skill_name — ${#files[@]} files upstream, over $MAX_FILES; add \"ignore\" globs to source.json, or \"manual\"")
+    max_files=$(jq -r --argjson d "$MAX_FILES" '.max_files // $d' "$source_file")
+    max_mb=$(jq -r --argjson d "$MAX_MB" '.max_mb // $d' "$source_file")
+    if [[ "$upstream_dir" != "." && ${#files[@]} -gt $max_files ]]; then
+        failed+=("$skill_name — ${#files[@]} files upstream, over $max_files; add \"ignore\" globs to source.json, or raise \"max_files\" there")
         continue
     fi
 
@@ -374,8 +377,8 @@ for source_file in "$SKILLS_DIR"/*/source.json "$SKILLS_DIR"/*/skills/*/source.j
     fi
     if [[ "$upstream_dir" != "." && ${#added[@]} -gt 0 ]]; then
         kb=$(du -sk "$tmp_new" | cut -f1)
-        if [[ $kb -gt $((MAX_MB * 1024)) ]]; then
-            failed+=("$skill_name — $((kb / 1024)) MB of changed files, over $MAX_MB; add \"ignore\" globs to source.json, or \"manual\"")
+        if [[ $kb -gt $((max_mb * 1024)) ]]; then
+            failed+=("$skill_name — $((kb / 1024)) MB of changed files, over $max_mb; add \"ignore\" globs to source.json, or raise \"max_mb\" there")
             rm -rf "$tmp_new"; continue
         fi
     fi

@@ -64,7 +64,8 @@ has read it. Never run `sync-external-skills.sh` itself here, except `--check-li
    - *gone upstream*: the skill was removed, renamed or merged into another. Read upstream's README for
      where it went, then ask the user, per skill: follow upstream, or keep the copy frozen.
    - *removed upstream but edited here*: move our edit to where upstream moved the text.
-   - *over the size cap*: `ignore` globs in `source.json` for what the skill does not need.
+   - *over the size cap*: `ignore` globs in `source.json` for what the skill does not need; when it needs
+     all of it, `max_files` or `max_mb` there, set just above the real size.
    - *Behind, updated by hand*: `"manual"` in `source.json` says why; the skill's own `LOCAL.md` has the steps.
    - *Notes, kept our own file*: compare it with the one upstream now ships and keep one on purpose.
    New upstream skills are the user's call, per skill, in Skill Tree's **Upstream** view; do not ask in bulk.

@@ -127,6 +127,7 @@ as conflict markers in the working file and reported — never silently lost.
 - `path` — upstream-repo path of the primary file. Its dirname is the upstream skill directory.
 - `files` — skill-dir-relative list of what is vendored. A sync keeps it equal to upstream's skill directory; local-only artifacts (`.venv/`, gitignored) are never listed and never touched. A skill whose `SKILL.md` sits at the repo root keeps a hand-made list, since its directory is the whole repo.
 - `ignore` — optional, skill-dir-relative globs for upstream files deliberately not vendored. Upstream's test files (`*.test.mjs`, `test_*.py`, …) are left out without being listed here. A file already in `files` is never dropped by `ignore`.
+- `max_files`, `max_mb` — optional, raise the sync's size limit (500 files, 20 MB of changes) for a skill whose size was looked at and accepted.
 - `manual` — optional, the reason this skill cannot be merged by the script (generated files, a build step). A sync reports it as behind and never writes it; the steps are in the skill's `LOCAL.md`.
 
 **Adding a new external skill.** This is the only way a third-party skill is installed: never
@@ -154,7 +155,7 @@ bash scripts/sync-external-skills.sh --list-new-skills   # all, with every new u
 or `CONFLICT`.
 Files added to upstream's skill directory come in and files deleted there are dropped, except a deleted
 file that was edited here, which stops that skill. So does a skill that is gone upstream, or a folder over
-500 files or 20 MB.
+500 files or 20 MB that has no `max_files` or `max_mb` of its own.
 A full run (no name) also counts, per upstream repo, the `SKILL.md` files that no `source.json`
 vendors (new upstream skills such as a repo's new sibling skills); `--list-new-skills` prints every
 path. Decide them in the **Upstream** view of the Skill Tree
