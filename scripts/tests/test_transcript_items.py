@@ -566,5 +566,86 @@ class ToolRowsTest(unittest.TestCase):
         self.assertIn("drop --kinds", self.run_cli("--tool", "Bash", "--kinds", "calls").stderr)
         self.assertIn("repeat the flag", self.run_cli("--tool", "Bash,Read").stderr)
 
+    def test_json_inputs_are_uncut_unless_a_limit_is_given(self):
+        ask = self.rows("--tool", "AskUserQuestion")[0]
+        self.assertEqual(ask["input"]["questions"][0]["question"], self.LONG)
+        ask = self.rows("--tool", "AskUserQuestion", "--max-chars", "100")[0]
+        self.assertIn("more]", ask["input"]["questions"][0]["question"])
+
+
+class SkillRunsAndRefusalsTest(unittest.TestCase):
+    REFUSED = ('PreToolUse:Bash hook error: [f="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/paths.local.sh"; '
+               'exec "$AGENTS_SHARED_DIR/hooks/show-rule-at-action.sh"; exit 0]: BLOCKED once: read hooks/other.sh')
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+
+        def reply(second, id_, body, error=False):
+            return {"type": "user", "timestamp": f"2026-10-01T10:00:{second}Z",
+                    "message": {"content": [{**result(id_, body), "is_error": error}]}}
+
+        def command(second, name):
+            return user(f"2026-10-01T10:00:{second}Z", f"<command-message>{name}</command-message>\n<command-name>/{name}</command-name>")
+        self.path = write_session(self.tmp.name, "-p", "s1", [
+            user("2026-10-01T10:00:00Z", "before"),
+            command("01", "recap"),
+            assistant("2026-10-01T10:00:02Z", [text("first run"), call("s1", "Skill", skill="recap")]),
+            reply("03", "s1", "loaded"),
+            user("2026-10-01T10:00:04Z", "Stop hook feedback:\nname what is open", isMeta=True),
+            assistant("2026-10-01T10:00:05Z", [call("q1", "AskUserQuestion", questions=[{"question": "which?"}])]),
+            reply("06", "q1", "A"),
+            command("07", "compact"),
+            assistant("2026-10-01T10:00:08Z", [text("still the first run")]),
+            user("2026-10-01T10:00:09Z", "another thing"),
+            assistant("2026-10-01T10:00:10Z", [text("between"), call("b1", "Bash", command="x")]),
+            reply("11", "b1", self.REFUSED, error=True),
+            assistant("2026-10-01T10:00:12Z", [call("b2", "Bash", command="cat log")]),
+            reply("13", "b2", self.REFUSED),  # printed by a command that worked: no refusal
+            assistant("2026-10-01T10:00:14Z", [call("s2", "Skill", skill="personal:recap")]),
+            assistant("2026-10-01T10:00:15Z", [text("second run")]),
+            command("16", "other"),
+            assistant("2026-10-01T10:00:17Z", [text("after")]),
+        ])
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_cli(self, *args):
+        return subprocess.run([sys.executable, str(EXTRACT), str(self.path), *args], capture_output=True, text=True)
+
+    def rows(self, *args):
+        out = self.run_cli(*args, "--json")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return [json.loads(line) for line in out.stdout.splitlines()]
+
+    def test_a_skill_run_ends_at_the_next_thing_the_user_types(self):
+        self.assertEqual([(r["run"], r["text"]) for r in self.rows("--skill", "recap", "--kinds", "assistant")],
+                         [(1, "first run"), (1, "still the first run"), (2, "second run")])
+        self.assertEqual({r["run"] for r in self.rows("--skill", "/recap")}, {1, 2})
+        self.assertIn("ASSISTANT 10:00:15 run 2 =====", self.run_cli("--skill", "recap").stdout)
+        self.assertEqual(self.rows("--skill", "missing"), [])
+
+    def test_a_skill_run_can_be_narrowed_to_a_tool(self):
+        self.assertEqual([(r["run"], r["label"]) for r in self.rows("--skill", "recap", "--tool", "AskUserQuestion")],
+                         [(1, "ASK"), (1, "RESULT AskUserQuestion")])
+
+    def test_refusals_are_refused_calls_and_ends_of_turn_with_the_hook(self):
+        self.assertEqual([(r["label"], r["hook"], r.get("tool_use_id")) for r in self.rows("--refusals")],
+                         [("META", "Stop", None), ("TOOL-RESULT Bash", "show-rule-at-action.sh", "b1")])
+        self.assertIn("refused by show-rule-at-action.sh", self.run_cli("--refusals").stdout)
+        self.assertEqual(len(self.rows("--refusals", "--skill", "recap")), 1)
+        self.assertIn("drop --kinds", self.run_cli("--refusals", "--kinds", "user").stderr)
+
+    def test_a_refusal_that_carries_only_a_reason_is_named_from_its_first_words(self):
+        sys.path.insert(0, str(EXTRACT.parent))
+        import transcript_items
+
+        def hook(text):
+            return transcript_items.refusing_hook({"group": "tools", "error": True, "meta": False,
+                                                   "text": "PreToolUse:Bash hook error: " + text})
+        self.assertEqual(hook("guard-x refused this call:\n- run hooks/tests/y.sh"), "guard-x")
+        self.assertEqual(hook("Not as a question: run hooks/tests/y.sh"), "?")
+
+
 if __name__ == "__main__":
     unittest.main()

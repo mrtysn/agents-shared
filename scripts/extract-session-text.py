@@ -42,14 +42,20 @@ kind holds them, so it takes no --kinds: --tool AskUserQuestion gives each quest
 answer. It does not parse lines that can hold neither, except with --next-user or
 --since-last-user, which need the rest of the session.
 
+--skill NAME keeps only the runs of that skill: from its /NAME or the Skill call that loads it, up to
+the next thing the user types. Each row's header (or its "run" in --json) says which run of the session
+it is. --refusals keeps only what a hook refused, a tool call or an end of turn, with the hook's
+name in the header (or "hook" in --json); --kinds hooks lists every Stop hook that ran instead.
+To see what a refused call was, look its tool_use_id up with --tool.
+
 Sidechain (sub-agent internal) entries are left out unless --subagents.
 
 --json prints one JSON object per line instead of text. A row has: session,
 project, time, cwd, group, label, text, sidechain, meta, origin, api_error, and
 on tool rows tool, tool_use_id and input. --next-user adds next_user to every
-row: the next typed prompt later in that session (null at the end). Tool inputs
-and results (calls and tools rows) are cut to --max-chars characters in --json
-(default 2000, 0 = no cut); user and assistant text is never cut. In agents rows a
+row: the next typed prompt later in that session (null at the end). The text of calls and
+tools rows is cut to --max-chars characters in --json (default 2000, 0 = no cut), and "input" only when
+--max-chars is given; user and assistant text is never cut. In agents rows a
 spawn prompt and a question are cut at 4000 characters and a SendMessage at 3000,
 unless --max-chars is 0 (which text output is by default). Text output also shortens a
 loaded skill's body in a user row to 300 characters.
@@ -77,7 +83,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from claude_dirs import config_dirs, find_transcript  # noqa: E402
-from transcript_items import add_next_user, clip_input, items, since_last_user, transcripts  # noqa: E402
+from transcript_items import (  # noqa: E402
+    add_next_user, clip_input, items, refusing_hook, since_last_user, skill_runs, transcripts)
 
 KINDS = ("user", "assistant", "agents", "calls", "tools", "attachments", "hooks", "thinking")
 UUID_ONLY = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
@@ -145,8 +152,8 @@ def is_noise(label, text):
 def session_rows(path, project, session, want, a):
     """One session's kept rows, in order."""
     # items() can skip the other tools' lines unless something needs the rest of the session
-    only = None if a.next_user or a.since_last_user else a.tool
-    build = None if a.next_user else want | {"user"}
+    only = None if a.next_user or a.since_last_user or a.skill else a.tool
+    build = None if a.next_user else want | {"user"} | ({"calls"} if a.skill else set())
     if a.since_last_user and build is not None:
         build = build | {"agents"}  # the boundary is a typed prompt or an AskUserQuestion answer
     rows = list(items(str(path), project, session, build, tools=only, full=a.max_chars == 0))
@@ -154,6 +161,10 @@ def session_rows(path, project, session, want, a):
         add_next_user(rows)
     if a.since_last_user:
         rows = since_last_user(rows)
+    if a.skill:
+        rows = skill_runs(rows, a.skill)
+    if a.refusals:
+        rows = [{**r, "hook": hook} for r in rows if (hook := refusing_hook(r))]
     return [r for r in rows if r["group"] in want and (a.subagents or not r["sidechain"])
             and (not a.tool or r.get("tool") in a.tool)
             and (a.launch_receipts or not is_noise(r["label"], r["text"]))]
@@ -198,10 +209,12 @@ def main():
                     help=f"comma list of {','.join(KINDS)} (default: {DEFAULT_KINDS}); what each holds is listed above")
     ap.add_argument("--tool", action="append", metavar="NAME",
                     help="keep only the calls of this tool and their results (repeatable; not with --kinds)")
+    ap.add_argument("--skill", metavar="NAME", help="keep only the runs of this skill, up to the user's next message")
+    ap.add_argument("--refusals", action="store_true", help="keep only what a hook refused, with the hook's name (not with --kinds or --tool)")
     ap.add_argument("--json", action="store_true", help="print JSON rows, one per line, instead of text")
     ap.add_argument("--next-user", action="store_true", help="with --json: add next_user, the next typed prompt in the session")
     ap.add_argument("--max-chars", type=int, metavar="N",
-                    help=f"cut tool calls, tool results and tool inputs to N characters (default {JSON_MAX_CHARS} with --json, no cut in text; "
+                    help=f"cut tool calls, tool results and tool inputs to N characters (default {JSON_MAX_CHARS} with --json, inputs uncut; no cut in text; "
                          "0 = no cut anywhere, agents rows included)")
     ap.add_argument("--out", help="output file; stdout if omitted. With --chunk-chars, a prefix for <out>-001.txt, ...")
     ap.add_argument("--chunk-chars", type=int, metavar="N",
@@ -222,7 +235,11 @@ def main():
         ap.error("--tool keeps only those tools' rows, whatever kind holds them: drop --kinds")
     if a.tool and any("," in t or not t.strip() for t in a.tool):
         ap.error("--tool takes one tool name; repeat the flag for more")
-    kinds = "agents,calls,tools" if a.tool else DEFAULT_KINDS if a.kinds is None else a.kinds
+    if a.refusals and (a.tool or a.kinds is not None):
+        ap.error("--refusals picks its own rows: drop --kinds and --tool")
+    if a.skill:
+        a.skill = a.skill.lstrip("/").rsplit(":", 1)[-1]
+    kinds = "user,agents,tools" if a.refusals else "agents,calls,tools" if a.tool else DEFAULT_KINDS if a.kinds is None else a.kinds
     want = {k.strip() for k in kinds.split(",") if k.strip()}
     bad = want - set(KINDS)
     if bad or not want:
@@ -247,6 +264,7 @@ def main():
     since = a.since
     if a.days and not since:
         since = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=a.days)).strftime("%Y-%m-%dT%H:%M")
+    input_chars = a.max_chars or 0
     if a.max_chars is None:
         a.max_chars = JSON_MAX_CHARS if a.json else 0
     max_chars = a.max_chars
@@ -283,8 +301,8 @@ def main():
     def cut(r):
         if max_chars and r["group"] in ("calls", "tools") and len(r["text"]) > max_chars:
             r = {**r, "text": r["text"][:max_chars] + f"...[{len(r['text']) - max_chars} more]"}
-        if max_chars and "input" in r:
-            r = {**r, "input": clip_input(r["input"], max_chars)}
+        if input_chars and "input" in r:
+            r = {**r, "input": clip_input(r["input"], input_chars)}
         return r
 
     if a.json:
@@ -304,6 +322,8 @@ def main():
             text = text[:300]
         ts = r["time"]
         stamp = f"{r['session'][:8]} {ts[:10]} {ts[11:19]}" if a.all else (ts[11:19] if ts else "")
+        stamp += f" run {r['run']}" if "run" in r else ""
+        stamp += f" refused by {r['hook']}" if a.refusals else ""
         blocks.append(f"\n===== [{n}] {r['label']} {stamp} =====\n{text.strip()}\n")
     n = len(blocks)
 

@@ -498,6 +498,60 @@ def since_last_user(rows):
     return rows[last + 1:]
 
 
+def command_run(it):
+    """The name of the slash command a user row records, without its slash and plugin prefix; else None.
+
+    A queued command counts when it runs (Claude Code then writes it as a user entry), not while it waits."""
+    if it["group"] != "user" or it["sidechain"] or it["label"] != "USER":
+        return None
+    if not it["text"].lstrip().startswith("<command-"):
+        return None
+    ran = _COMMAND_NAME.search(it["text"])
+    return ran.group(1)[1:].rsplit(":", 1)[-1] if ran else None
+
+
+def skill_runs(rows, name):
+    """One session's rows that belong to a run of the skill NAME, each with run = 1, 2, ...
+
+    A run starts at its slash command, or at the Skill call that loads it, and ends before the next thing
+    the user types: a prompt or another command. /compact does not end it, nor does an injected message
+    (a hook, a heartbeat, an agent's report) or the answer to a question the run asked. A skill
+    loaded again inside its own run does not start another. rows must hold the user and calls groups."""
+    typed = {id(it) for it in typed_prompts(rows)}
+    kept, runs, running = [], 0, False
+    for it in rows:
+        ran = command_run(it)
+        if ran == name:
+            runs, running = runs + 1, True
+        elif id(it) in typed or (ran and ran != "compact"):
+            running = False
+        elif not running and it["label"] == "CALL Skill" and not it["sidechain"]:
+            if str((it.get("input") or {}).get("skill", "")).rsplit(":", 1)[-1] == name:
+                runs, running = runs + 1, True
+        if running:
+            kept.append({**it, "run": runs})
+    return kept
+
+
+_TOOL_REFUSAL = re.compile(r"\s*(?:Pre|Post)ToolUse:\S+ hook error: ")
+
+
+def refusing_hook(it):
+    """The script that refused, for a row that records a hook's refusal ("?" when it names none); else None.
+
+    A refused tool call is its error result; a refused end of turn is the feedback Claude Code injects."""
+    if it["group"] in ("tools", "agents") and it.get("error") and _TOOL_REFUSAL.match(it["text"]):
+        said = it["text"][_TOOL_REFUSAL.match(it["text"]).end():]
+        if said.startswith("["):  # [the hook's command]: its words
+            named = re.findall(r"hooks/(?:[\w.-]+/)*([\w.-]+\.\w+)", said.split("]: ", 1)[0])
+            return named[-1] if named else "?"
+        named = re.match(r"([\w.-]+) refused ", said)  # a JSON denial holds its reason only
+        return named[1] if named else "?"
+    if it["group"] == "user" and it["meta"] and it["text"].lstrip().startswith("Stop hook feedback"):
+        return "Stop"
+    return None
+
+
 def clip_input(value, limit):
     """Copy of a tool input with every string value cut to limit characters."""
     if isinstance(value, str):
