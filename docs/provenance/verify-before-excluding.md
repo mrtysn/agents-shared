@@ -14,3 +14,8 @@ trying the user's Chrome. The verdict was never written as a prose claim: it was
 generator script's data, so the launch-time rule did not fire at the moment of writing. The traffic
 rule covered 403 and 429 but not the gateway's own 502 and 503 backoff, and its advice to wait
 named no next route.
+
+Dec 31 2026: the trigger is a note, no longer a refusal. The words it matches also stand in quoted
+text, code and pages about something else: of its 15 refusals in 45 days, 14 were such writes and one was a line in a
+shopping note, and each cost the whole file (up to 20,000 characters) a second time. A file can be
+corrected after the note arrives.
