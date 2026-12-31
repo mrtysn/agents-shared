@@ -9,6 +9,9 @@ is not running; it runs but is locked; it runs and its approval prompt was dismi
 agent once told the user to "unlock 1Password" when the app was not running at all (2026-12-02; see
 docs/provenance/end-every-turn-with-a-next-step.md).
 
+A command that only prints such lines (a transcript, a log) failed at nothing: the note needs a git command that
+signs in the call, or a call that failed itself, as a script that commits does.
+
 After a Bash call whose output holds such a line, this hook checks one thing, read-only: whether a
 process named 1Password runs (`pgrep -x 1Password`). It adds one `additionalContext` note for that state.
 Locked and prompt-unanswered cannot be told apart without asking 1Password, which shows a prompt on the
@@ -24,6 +27,9 @@ import sys
 
 SIGN_ERROR = re.compile(r"(?m)^error: 1Password: ?(?P<reason>[^\n]*)")
 WHAT = re.compile(r"fatal: failed to (?:write (?:commit|tag) object|sign)|failed to sign")
+# a git command that writes a signed object: git, its own options, then the verb
+SIGNS = re.compile(r"(?<![\w.-])git(?:\s+-[cC]\s+(?:\"[^\"]*\"|'[^']*'|\S+)|\s+--?[\w-]+(?:=\S+)?)*"
+                   r"\s+(?:commit|tag|merge|rebase|cherry-pick|revert|am|pull|stash)(?![\w-])")
 LAUNCH = "open-app-for-user -a 1Password"
 
 
@@ -78,6 +84,9 @@ def main():
         text = "\n".join(texts([payload.get("tool_response"), payload.get("error")]))
         m = SIGN_ERROR.search(text)
         if not m or not WHAT.search(text):
+            return
+        command = str((payload.get("tool_input") or {}).get("command") or "")
+        if payload.get("hook_event_name") != "PostToolUseFailure" and not SIGNS.search(command):
             return
         reason = m.group("reason").strip()[:80] or "no reason given"
         state = app_running()

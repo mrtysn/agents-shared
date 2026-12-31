@@ -49,6 +49,12 @@ CASES = [
     ("other signing failure", failed("error: gpg failed to sign the data\nfatal: failed to write commit object\n"), 1, None, []),
     ("1Password named in a log line", ok(command="git log", stdout="docs: note the 1Password setup\n"), 1, None, []),
     ("error line with no git failure", ok(command="cat notes.md", stdout="error: 1Password: example in a doc\n"), 1, None, []),
+    ("a transcript that holds the failure", ok(command="extract-session-text.py 1a2b --tool Bash", stdout="== RESULT\n" + BUFFER), 1, None, []),
+    ("the failure printed", ok(command="printf 'error: 1Password: x\\n'; git log -1", stdout=BUFFER), 1, None, []),
+    ("git with options in front", ok(command='cd x && git -C "/a b" -c user.name=T commit -F m.txt 2>&1 | tail -5', stdout=BUFFER), 1,
+     ["not running"], []),
+    ("a rebase that signs", ok(command="git rebase origin/main | tail -3", stdout=BUFFER), 1, ["not running"], []),
+    ("a script that commits and stops", {**failed(BUFFER), "tool_input": {"command": "tools/publish.zsh"}}, 1, ["not running"], []),
     ("not Bash", {"tool_name": "Read", "tool_response": BUFFER}, 1, None, []),
     ("garbage stdin", "{", 1, None, []),
 ]
