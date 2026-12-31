@@ -86,7 +86,8 @@ question of its own. The owner test in the skill's `project-section.md` applies.
 **The gate:** `project-lifecycle test` before each commit, on the tree it commits.
 
 **Fresh-session tests** run headless on made-up projects only, never on a real repo or a real transcript,
-with the version under test loaded for that session alone. The run's cap on sessions is in its log.
+with the version under test loaded for that session alone. A cap on sessions holds only for the
+run the user set it for; with none set there is no cap.
 
 **Machine limits:** at most 4 agents and 4 test sessions at once. A command is stuck after `45` minutes, a
 silent agent after `20`.
