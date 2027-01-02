@@ -1,0 +1,16 @@
+{
+  "repo": "mankidev/antialgorithm",
+  "path": "SKILL.md",
+  "commit": "f01c0ae312d9c70a54c5b8633e857e5e960449c2",
+  "updated": "2027-01-02",
+  "files": [
+    "SKILL.md",
+    "visuals.md",
+    "scripts/check.py",
+    "scripts/history.py",
+    "scripts/moves.py",
+    "scripts/pyproject.toml",
+    "scripts/rough.py",
+    "scripts/seed.py"
+  ]
+}
