@@ -50,7 +50,7 @@ failed=0
 mk() { local f="$TMP/$1.jsonl"; shift; { for line in "$@"; do printf '%s\n' "$line"; done; } > "$f"; printf '%s' "$f"; }
 
 # check NAME WANT TOOL TRANSCRIPT [SESSION] [KIND] [COMMAND]: each case gets its own session id so markers never collide.
-# KIND (show, draft or work) says which refusal message a refusal must carry; COMMAND is a Bash call's command.
+# KIND (show, draft, work, question, either or impatient) says which refusal message a refusal must carry; COMMAND is a Bash call's command.
 check() {
     local name=$1 want=$2 tool=$3 file=$4 session=${5:-case-$total} kind=${6:-show} cmd=${7:-} payload got=0 err remedy
     payload=$(jq -cn --arg t "$tool" --arg f "$file" --arg s "$session" --arg c "$cmd" --arg id "${TID:-}" '{tool_name:$t, session_id:$s, transcript_path:$f, tool_input:(if $c == "" then {} else {command:$c} end)} + (if $id == "" then {} else {tool_use_id:$id} end)')
@@ -63,6 +63,7 @@ check() {
         [ "$kind" = draft ] && [ "$tool" = AskUserQuestion ] && remedy='move it into the question'
         [ "$kind" = work ] && remedy='Deliver the requested content as text first'
         [ "$kind" = question ] && remedy='Reply to it in text first'
+        [ "$kind" = impatient ] && remedy='the user asked a question. Answer it in text and end the turn'
         [ "$kind" = either ] && remedy='End this turn with your answer as plain text and no tool call'
         if [ "$want" = 2 ] && ! printf '%s' "$err" | grep -q "$remedy"; then
             failed=$((failed + 1)); printf 'FAIL  %s: refusal gives no remedy\n' "$name"
@@ -412,6 +413,41 @@ f=$(mk either-order "$(prompt 'fix the lint. should we also bump the version or 
 check 'either/or after an order allows AskUserQuestion' 0 AskUserQuestion "$f"
 f=$(mk either-then "$(prompt 'should we bump X or not, then deploy')" "$(say "$VERDICT")" "$(ask q1)")
 check 'either/or followed by an order allows AskUserQuestion' 0 AskUserQuestion "$f"
+
+# Trigger 5: the first change after an impatient why or when question. NAME WANT PROMPT, then an Edit call. A case
+# that wants the call allowed has an answer delivered first, so trigger 3 (no content yet) stays out of it.
+imp() {
+    local f said=()
+    [ "$2" = 0 ] && said=("$(say "$CONTENT$CONTENT$CONTENT")")
+    f=$(mk "imp-$total" "$(prompt "$3")" ${said[@]+"${said[@]}"} "$(call t1 Edit '{"file_path":"/x"}')")
+    check "$1" "$2" Edit "$f" "s-imp-$total" impatient
+}
+imp 'when will you, with a complaint, refuses' 2 'when will you ship this, you keep putting it off'
+imp 'why is it still failing refuses' 2 'why is the export still failing'
+imp '"claude," before why refuses' 2 'claude, why is the sidebar still empty'
+imp '"ok so" before how come refuses' 2 'ok so how come the tests take this long'
+imp 'why question after a pasted image refuses' 2 '[Image #2] why is the header cut off'
+imp '"when I am on local" is an order' 0 'when I am on local, give me a toggle'
+imp '"can you fix it?" allows' 0 'can you fix it?'
+imp 'a question followed by an order allows' 0 'why is the export still failing? fix it'
+imp 'an order after a comma allows' 0 'why is the export still failing, just revert that change'
+imp 'an order on the next line allows' 0 $'why is the page so slow\nship the cached version'
+imp '"why dont you" is an order' 0 'why dont you install it'
+imp '"why not" is an order' 0 'why not add a toggle'
+imp 'a restated order ("i said") allows' 0 'why are we still on the old page, i said open the new one'
+imp 'why mid-prompt is not an opening' 0 'the export fails and nobody knows why?'
+f=$(mk imp-answered "$(prompt 'why is the export still failing')" "$(say "$CONTENT$CONTENT$CONTENT")" "$(call t1 Bash '{"command":"git commit -m x"}')")
+check 'an answer in the turn does not lift it: git commit refuses' 2 Bash "$f" s-imp-said impatient 'git commit -m x'
+check 'and the repeat is allowed, once per turn' 0 Bash "$f" s-imp-said impatient 'git commit -m x'
+f=$(mk imp-read "$(prompt 'when will you ship this')" "$(call t1 Bash '{"command":"git log"}')")
+check 'a read-only call after the question allows' 0 Bash "$f" s-imp-read impatient 'git log --oneline | head -3'
+check 'and the read did not use up the refusal' 2 Write "$f" s-imp-read impatient
+f=$(mk imp-pick "$(prompt 'why is the export still failing')" "$(ask q1)" "$(result q1 'Your questions have been answered: "Next?"="Fix it"')" "$(call t1 Edit '{"file_path":"/x"}')")
+check 'a question form the user answered lifts it' 0 Edit "$f" s-imp-pick
+f=$(mk imp-queued "$(prompt 'why is the export still failing')" "$(queued 'go ahead and fix it')" "$(say "$CONTENT$CONTENT$CONTENT")" "$(call t1 Edit '{"file_path":"/x"}')")
+check 'an order queued mid-turn lifts it' 0 Edit "$f" s-imp-queued
+f=$(mk imp-old "$(prompt 'why is the export still failing' 2026-11-10T09:00:00.000Z)" "$(prompt 'fix the build' 2026-11-10T10:00:00.000Z)" "$(call t1 Edit '{"file_path":"/x"}')")
+check 'a question from an earlier turn does not count' 0 Edit "$f" s-imp-old
 
 # Late text: the content reaches the transcript file a moment after the hook starts, and is still caught.
 f=$(mk late "$(prompt 'list me all the names')")

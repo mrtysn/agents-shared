@@ -1,5 +1,5 @@
 #!/bin/bash
-# DESC: PreToolUse hook on AskUserQuestion|Skill|Agent|SendMessage|Bash|Edit|Write — refuses requested content, or a copy-ready draft, written in the same turn as a tool call, and any change made before the user's question is answered
+# DESC: PreToolUse hook on AskUserQuestion|Skill|Agent|SendMessage|Bash|Edit|Write — refuses requested content, or a copy-ready draft, written in the same turn as a tool call, and any change made before the user's question is answered, and the first change after an impatient why or when question
 #
 # The failure this prevents (survey of 12 sessions since 2026-09-11, 14 instances): the user asked to see content
 # ("list me all the names you suggested chronologically", "give me the text already", "claude why do you ignore my
@@ -65,6 +65,18 @@
 #      "can you open the correct link") and read-only calls, and a note about other work passed as an answer. Whether a
 #      message is a question is judged by the agent under claude/rules/question-handling.md; this trigger checks only
 #      that a mid-turn message got a reply. No once-per-turn marker: it ends when the reply exists.
+#   5. impatient question: the call is Edit, Write, or a Bash call that is not obviously read-only, and
+#      - the last typed prompt, of 400 characters or fewer, matches hooks/plain-question-pattern.txt and opens,
+#        optionally after "claude", "so" or "ok", with why, how come, or when before will, are, do, did, is, does,
+#        can or would;
+#      - it carries no order: not "why not" or "why don't you", no "i said" or "as i requested", and no order verb
+#        after punctuation or after "and", "so", "then", "just";
+#      - since the prompt, no question form was answered and no queued message that is not itself a question came in.
+#      Delivered content does not lift it: the answer to the question authorizes nothing. It is judged before
+#      trigger 3, whose refusal says to carry on with the work. The refusal says a call that only reads for the
+#      answer can be repeated, since the read-only checker does not know every reading program.
+#      Incident (2027-01-02): "why" and "when" complaints taken as permission to act, against
+#      claude/rules/question-handling.md: work was started and an agreed step was dropped.
 # Reply text written between tool calls can be stored in the transcript as a thinking block holding the server's short
 # summary of it, with no text block (2026-11-15, session 75b44d1f-4c1d-4a8f-ad27-84c543a389e5: five of ten replies;
 # the reader's NARRATION rows, told from reasoning by the block's signature). Trigger 1 counts a NARRATION row as text
@@ -197,17 +209,23 @@ if [ -z "$PATTERN" ]; then SHOW=false; WORK=false; fi
 # A choice question ("do we keep X or swap to Y") is answered with the verdict as text; a question after it asks back
 # what the user asked. Only AskUserQuestion is refused for it, never a Skill, Agent or edit.
 EITHER=""
+# Trigger 5: how an impatient question opens, and what in the same prompt makes it an order after all.
+PLAIN=""
+[ "$WORK" = true ] && [ -r "$HERE/plain-question-pattern.txt" ] && PLAIN=$(head -n1 "$HERE/plain-question-pattern.txt")
+OPENING='(?i)\A\s*(?:(?:claude|so|ok|okay)\b[\s,.:!]*){0,3}(?:why\b|how come\b|when\s+(?:will|are|do|did|is|does|can|would)\b)'
+ORDER='(?i)\bwhy\s+(?:not\b|don.?t\s+(?:you|we|u)\b)|\bi\s+(?:said|told\s+(?:you|u)|asked|requested)\b|\bas\s+(?:i\s+)?(?:said|asked|requested)\b|(?:[,.!?;:\n]|\s-\s|\b(?:and|so|then|just)\b)\s*(?:(?:just|go)\s+)?(?:add|answer|apply|build|change|check|close|commit|continue|delete|deploy|do(?!\s+(?:you|we|i|they)\b)|drop|finish|fix|install|kill|make|merge|move|open|proceed|push|put|rebuild|remove|rename|restart|revert|rewrite|run|send|set|ship|spawn|start|stop|switch|try|undo|update|use|write)\b'
 if [ "$SHOW" = true ] && [ "$TOOL" = AskUserQuestion ] && [ -r "$EITHER_FILE" ]; then EITHER=$(head -n1 "$EITHER_FILE"); fi
 # A state-changing Bash, Edit or Write call with no pattern to test still runs the draft check, which needs the fence.
 if [ "$SHOW" = false ] && [ "$WORK" = false ]; then grep -q '```' "$TRANSCRIPT" 2>/dev/null || exit 0; fi
 
 # Prints "skip" when the call is allowed whatever is read next, "show<TAB><prompt time>" when the turn holds requested
 # content ahead of this call, "draft<TAB><prompt time>" when it holds a fenced draft, "retry" when the prompt asks for
-# content that is not seen (yet). Return 3 when the transcript could not be read.
+# content that is not seen (yet), "impatient<TAB><prompt time>" for a change after an impatient question. Return 3 when the transcript could not be read.
 verdict() {
     local rows
     rows=$(python3 "$READER" "$TRANSCRIPT" --kinds user,assistant,agents,calls,tools,thinking --json --max-chars 400 2>/dev/null) || return 3
-    printf '%s' "$rows" | jq -rs --arg pat "$PATTERN" --arg either "$EITHER" --argjson show "$SHOW" --argjson work "$WORK" '
+    printf '%s' "$rows" | jq -rs --arg pat "$PATTERN" --arg either "$EITHER" --argjson show "$SHOW" --argjson work "$WORK" \
+        --arg plain "$PLAIN" --arg opening "$OPENING" --arg order "$ORDER" '
       def answered($turn; $from; $pred):
         [ range($from; $turn | length) as $i | $turn[$i]
           | select(.label | test($pred))
@@ -224,7 +242,14 @@ verdict() {
          | sub("^(\\s*\\[Image #[0-9]+\\])+"; "")) as $prompt
         | ($rows[$p].time // "x") as $time
         | $rows[$p + 1:] as $turn
-        | (if $work and ($prompt | test($pat)) then
+        | (if $work and $plain != "" and ($prompt | length) <= 400 and ($prompt | test($opening)) and ($prompt | test($plain))
+              and ($prompt | test($order) | not)
+              and ($turn | any((.label == "RESULT AskUserQuestion" and ((.text // "") | test("answered")))
+                               or (.label == "USER(queued)" and (.meta | not)
+                                   and ((.text // "") | test("^\\s*(<|Another Claude session sent|Stop hook feedback:|\\[Request interrupted)") | not)
+                                   and ((.text // "") | test($plain) | not))) | not)
+           then "impatient\t" + $time
+           elif $work and ($prompt | test($pat)) then
             (if ([ $turn[] | select(.group == "assistant") ]
                  | any(((.text // "") | length) >= 200
                        or (((.text // "") | [ scan("(?m)^\\s*([-*•]|[0-9]+[.)])\\s+\\S|^\\s*\\|.*\\|") ] | length) >= 2)))
@@ -241,7 +266,7 @@ verdict() {
               if answered($turn; $t + 1; "^(ASK|CALL Skill|SENDMSG|AGENT-SPAWN)$") > 0 then "skip" else $k + "\t" + $time end
               end
           end) as $s
-        | if ($s | startswith("show") or startswith("either") or startswith("work")) then $s else
+        | if ($s | startswith("show") or startswith("either") or startswith("work") or startswith("impatient")) then $s else
           ([ range(0; $turn | length) as $i | $turn[$i]
              | select(.group == "user" and .origin != "human"
                       and (.label == "NOTIFY" or ((.text // "") | test("^\\s*(Stop hook feedback:|<task-notification|<agent-message)")))) | $i ] | max // -1) as $c
@@ -257,7 +282,7 @@ OUT=""
 for attempt in 0 1 2 3; do
     OUT=$(verdict); rc=$?
     [ "$rc" = 3 ] && exit 0
-    case "$OUT" in show*|either*|draft*|work*) break ;; esac
+    case "$OUT" in show*|either*|draft*|work*|impatient*) break ;; esac
     # Only the four tools wait for text still being written, and only when the prompt asked for content.
     [ "$OUT" = retry ] && [ "$attempt" != 3 ] || exit 0
     sleep "${REFUSE_RETRY_SLEEP:-1}"   # the tests set it to 0
@@ -271,7 +296,11 @@ KEY=$(printf '%s_%s' "${SESSION:-nosession}" "$STAMP" | tr -c 'A-Za-z0-9._-' '_'
 [ -e "$DIR/$KEY" ] && exit 0
 mkdir -p "$DIR" 2>/dev/null && : > "$DIR/$KEY" 2>/dev/null || exit 0
 
-if [ "$KIND" = work ]; then
+if [ "$KIND" = impatient ]; then
+cat >&2 <<MSG
+BLOCKED: the user asked a question. Answer it in text and end the turn: it authorizes no change and drops no step, however impatient it sounds (claude/rules/question-handling.md). If this call only reads to find that answer, repeat it, then answer.
+MSG
+elif [ "$KIND" = work ]; then
 cat >&2 <<MSG
 BLOCKED: you were asked to show content and have not delivered it: this call changes state before the content is in the turn. Deliver the requested content as text first (the list, table or answer itself; a short announcement does not count), then continue with the work. Content written in the same message as a tool call can be stored, and shown, as a short summary, and then it is not counted as delivered. Reading calls (ls, cat, grep, git status or log) that gather the data for the answer are fine.
 MSG
